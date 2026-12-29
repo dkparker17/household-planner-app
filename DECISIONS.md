@@ -14,7 +14,7 @@ Each entry says what was chosen, what was rejected, why, and what it costs us.
 
 ## 2. No Postgres row-level security yet
 
-**Status: revisit before Milestone 6.**
+**Status: revisit before Milestone 7, the public demo.**
 
 **Chosen:** access rules live in the application, backed by tests.
 
@@ -24,7 +24,7 @@ Each entry says what was chosen, what was rejected, why, and what it costs us.
 
 **Cost:** there is no second barrier. A query that forgets its filter could leak private items.
 
-**What to ask before Milestone 6:** has the number of queries grown past what we can review? Has any test caught a missing filter? The demo has its own database, so it can't expose household data, but it will have strangers using it.
+**What to ask before Milestone 7:** has the number of queries grown past what we can review? Has any test caught a missing filter? The demo has its own database, so it can't expose household data, but it will have strangers using it.
 
 ## 3. Better Auth with Google sign-in
 
@@ -137,6 +137,24 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** migrating after the switch, when new code could look for a table that doesn't exist yet.
 
 **Cost:** if the build fails after the migration, the database is ahead of the code. The rule above is what makes that harmless.
+
+## 16. Task notes are a Markdown page
+
+**Chosen:** the existing `notes` column holds up to 100,000 characters of Markdown, saved exactly as written. Titles are still trimmed, but notes aren't, because spaces and line breaks can mean something in Markdown.
+
+**Lists leave the page out.** They say only whether a task has notes. The page is loaded when the task is opened, so checking for changes every 5 seconds doesn't resend long documents.
+
+**Rejected:** a separate pages table. It would need its own copy of the access rules, for no gain yet.
+
+**Cost:** fields and page share one version. If one person changes the due date while the other is writing, the writer sees a conflict and reapplies their text.
+
+## 17. Four item types, each with its own table
+
+**Chosen:** tasks, events, notes and dashboards stay separate. Any item can link to any other. Link and tag tables will use a real foreign key for each type, including the household, so Postgres refuses a link to something missing or in another household. `tasks` is already unique on household and ID together to allow that.
+
+**Rejected:** one table for every item, because rules such as "assigned to the other person means shared" become harder to express. A link table holding only a type name and an ID, because Postgres can't check that the item exists. Merging notes and dashboards into one type, because they are used differently.
+
+**Cost:** each new type adds columns to the link and tag tables.
 
 ## Known issues
 
