@@ -25,12 +25,14 @@ describe("allowlist", () => {
 });
 
 describe("database guard", () => {
-  const PRODUCTION_DATABASE_HOST = "ep-prod-1.us-east-2.aws.neon.tech";
-  const prodPooled = "postgresql://u:p@ep-prod-1-pooler.us-east-2.aws.neon.tech/planner";
-  const prodDirect = "postgresql://u:p@ep-prod-1.us-east-2.aws.neon.tech/planner";
-  const dev = "postgresql://u:p@ep-dev-1-pooler.us-east-2.aws.neon.tech/planner";
+  const PRODUCTION_DATABASE_HOST = "ep-old-bird-abc123.us-east-2.aws.neon.tech";
+  const prodPooled = "postgresql://u:p@ep-old-bird-abc123-pooler.us-east-2.aws.neon.tech/planner";
+  const prodDirect = "postgresql://u:p@ep-old-bird-abc123.us-east-2.aws.neon.tech/planner";
+  const prodCompute = "postgresql://u:p@ep-old-bird-abc123-tvs.us-east-2.aws.neon.tech/planner";
+  const prodComputePooled = "postgresql://u:p@ep-old-bird-abc123-tvs-pooler.us-east-2.aws.neon.tech/planner";
+  const dev = "postgresql://u:p@ep-new-fish-def456-pooler.us-east-2.aws.neon.tech/planner";
 
-  it.each([prodPooled, prodDirect])("keeps previews and laptops off production", (url) => {
+  it.each([prodPooled, prodDirect, prodCompute, prodComputePooled])("keeps previews and laptops off production", (url) => {
     for (const VERCEL_ENV of ["preview", "development", undefined]) {
       expect(() =>
         assertDatabaseMatchesEnvironment(url, { VERCEL_ENV, PRODUCTION_DATABASE_HOST }),
@@ -41,6 +43,12 @@ describe("database guard", () => {
   it("allows previews on dev, and production on production", () => {
     assertDatabaseMatchesEnvironment(dev, { VERCEL_ENV: "preview", PRODUCTION_DATABASE_HOST });
     assertDatabaseMatchesEnvironment(prodPooled, { VERCEL_ENV: "production", PRODUCTION_DATABASE_HOST });
+  });
+
+  it("refuses a Neon hostname it can't identify", () => {
+    expect(() =>
+      assertDatabaseMatchesEnvironment("postgresql://u:p@odd.neon.tech/planner", { PRODUCTION_DATABASE_HOST }),
+    ).toThrow("Unrecognized");
   });
 
   it("refuses production on the dev database, and Vercel with no host set", () => {

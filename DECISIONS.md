@@ -68,7 +68,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 7. Previews can never reach production data
 
-**Chosen:** compare the host in the connection string with `PRODUCTION_DATABASE_HOST`. Only Vercel's production deployment may use that host, and it may use no other. The app and the migration script both check. On Vercel, a missing value stops the app.
+**Chosen:** compare the Neon endpoint in the connection string with the one in `PRODUCTION_DATABASE_HOST`. Only Vercel's production deployment may use that endpoint, and it may use no other. We compare endpoint IDs rather than whole hostnames because Neon gives each database several hostnames. The app and the migration script both check. On Vercel, a missing value stops the app.
 
 **Rejected:** relying only on Vercel's per-environment variables, where one wrong paste would go unnoticed. A label such as `DATABASE_ENV=dev` can be wrong in the same way.
 

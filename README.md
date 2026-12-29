@@ -6,14 +6,14 @@ A calm planner for a two-person household. See [SPEC.md](SPEC.md) for what it do
 
 You need Node 24, a Neon project and a Google OAuth client.
 
-1. **Neon:** create a project, then a `dev` branch from its main branch.
+1. **Neon:** create a project whose default branch is `production`, then a `dev` branch from it. **Reset the role's password on `dev`**, because a new branch starts with the same password as its parent.
 2. **Google Cloud:** create an OAuth client of type "Web application" with the redirect URI `http://localhost:3000/api/auth/callback/google`.
 3. Run `npm install`.
 4. Run `cp .env.example .env.local` and fill it in:
    - `DATABASE_URL`: the dev branch's **pooled** connection string (its host contains `-pooler`)
    - `DATABASE_URL_UNPOOLED`: the dev branch's **direct** connection string
    - `BETTER_AUTH_URL`: `http://localhost:3000`
-   - `PRODUCTION_DATABASE_HOST`: the host of the **main** branch, with no password or path
+   - `PRODUCTION_DATABASE_HOST`: the host of the **production** branch, with no password or path
 5. Run `npm run db:migrate`, then `npm run dev`.
 
 `.env.local` is ignored by Git. Never commit it.
@@ -32,8 +32,8 @@ You need Node 24, a Neon project and a Google OAuth client.
 
 | Variable | Production | Preview |
 |---|---|---|
-| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | Main branch | **Dev branch** |
-| `PRODUCTION_DATABASE_HOST` | Main branch host | Main branch host |
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | `production` branch | **`dev` branch** |
+| `PRODUCTION_DATABASE_HOST` | `production` branch host | `production` branch host |
 | `BETTER_AUTH_SECRET` | Its own value | A different value |
 | `BETTER_AUTH_URL` | The live address | `http://localhost:3000` |
 

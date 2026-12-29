@@ -1,15 +1,21 @@
-/** Neon's pooled and direct hosts differ only by a "-pooler" suffix on the first label. */
-function databaseHost(value: string): string {
-  const host = value.includes("://") ? new URL(value).hostname : value.trim();
-  const [first, ...rest] = host.toLowerCase().split(".");
-  return [first.replace(/-pooler$/, ""), ...rest].join(".");
+/**
+ * One Neon database answers to several hostnames: direct, "-pooler", and
+ * per-compute ("ep-old-bird-abc123-tvs"). All start with the same endpoint ID,
+ * so that is what identifies the database.
+ */
+function databaseId(value: string): string {
+  const host = (value.includes("://") ? new URL(value).hostname : value.trim()).toLowerCase();
+  if (!host.endsWith(".neon.tech")) return host;
+  const endpoint = /^ep-[a-z]+-[a-z]+-[a-z0-9]+/.exec(host);
+  if (!endpoint) throw new Error("Unrecognized Neon hostname.");
+  return endpoint[0];
 }
 
 type GuardEnv = Record<string, string | undefined>;
 
 /**
  * Only the Vercel production deployment may use the production database, and it
- * may use nothing else. This compares real hosts, so a connection string pasted
+ * may use nothing else. This compares real endpoints, so a connection string pasted
  * into the wrong Vercel environment stops the app instead of exposing data.
  */
 export function assertDatabaseMatchesEnvironment(connectionString: string, env: GuardEnv): void {
@@ -19,7 +25,7 @@ export function assertDatabaseMatchesEnvironment(connectionString: string, env: 
     if (env.VERCEL_ENV) throw new Error("PRODUCTION_DATABASE_HOST must be set on Vercel.");
     return;
   }
-  const isProductionDatabase = databaseHost(connectionString) === databaseHost(productionHost);
+  const isProductionDatabase = databaseId(connectionString) === databaseId(productionHost);
   const isProductionDeployment = env.VERCEL_ENV === "production";
   if (isProductionDatabase && !isProductionDeployment) {
     throw new Error("Refusing to use the production database outside production.");
