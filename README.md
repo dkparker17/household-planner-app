@@ -39,6 +39,12 @@ You need Node 24, a Neon project and a Google OAuth client.
 
 The build stops if a preview points at the production database. Google sign-in works locally and on the live site, not on preview links.
 
+## Deploying
+
+- **Merging to `main` deploys the live site** and applies any new migrations to the production database. Pushing another branch creates a preview, which applies them to `dev`.
+- Changing an environment variable, including `ALLOWED_EMAILS`, needs a redeploy.
+- Google needs both redirect addresses on the same client: the localhost one and `https://<live address>/api/auth/callback/google`. Changes there can take from minutes to a few hours, and cause `redirect_uri_mismatch` until they apply.
+
 ## Checking that strangers are refused
 
 Google can block an account before our code sees it, which would make this test meaningless. So:
