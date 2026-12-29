@@ -222,7 +222,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 26. We run the chat loop ourselves
 
-**Status:** approved, not built yet.
+**Status:** built on the server and tested with a fake Claude. Not tried with the real one yet.
 
 **Chosen:** our server calls the Claude API and runs each tool as the signed-in person, through the access layer from decision 1. Tools never accept a user or household ID.
 
@@ -232,7 +232,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 27. The server holds risky chat actions until a button is pressed
 
-**Status:** approved, not built yet.
+**Status:** built on the server and tested with a fake Claude. Not tried with the real one yet.
 
 **Chosen:** deleting, changing more than 5 items from one message, and making a private item shared are held by the server. Text in a shared task could try to trick Claude, so instructions in the prompt aren't enough.
 
@@ -242,13 +242,37 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 28. Start with Claude Opus 5.6
 
-**Status:** approved, not built yet.
+**Status:** built on the server and tested with a fake Claude. Not tried with the real one yet.
 
 **Chosen:** the strongest of the three models we compared, because mistakes change real tasks. Privacy and confirmations don't depend on the model.
 
 **Rejected for now:** Sonnet 5.6, at about half the price, and Haiku 5.5, which is far cheaper and probably fine for simple requests.
 
 **Cost:** an estimated $17 a month at 10 messages a day, not yet measured. The model is one setting, so this is easy to revisit.
+
+## 29. A chat message is saved before Claude is asked
+
+**Chosen:** the browser picks the message's ID and the server saves the message first. The same ID is then the batch ID for every change it causes. Sending it again after a lost connection is recognized and can't add a task twice. Each person can have one message being answered at a time, checked under a lock together with the daily limit. If the phone disconnects, the server still finishes and saves the answer.
+
+**Rejected:** saving only finished answers, because a crash would leave changes with no message to undo them from. Resuming an answer after a crash, which is a lot of machinery for a rare case.
+
+**Cost:** a message cut off by a crash blocks the next one for 5 minutes, then shows as interrupted. Anything it had saved can still be undone.
+
+## 30. Claude has to look before it changes anything
+
+**Chosen:** the server remembers which version of each task Claude has read while answering the current message. Changing a task it hasn't read is refused. So is replacing notes it hasn't opened, or editing a task that changed since it was read. Held changes keep that version too, so approving can't overwrite a newer edit. Completing and deleting don't need the latest version, as on screen (decision 12).
+
+**Rejected:** letting Claude send the version number, because the server would have to trust it. Remembering tasks between messages, because they may be out of date.
+
+**Cost:** one extra step, usually a list, before most changes.
+
+## 31. Tests use a fake Claude
+
+**Chosen:** tests script what Claude does, including things it should never do, and check that the server's rules hold. A second set runs the official SDK against a pretend API on the same machine. Neither needs a key or costs anything.
+
+**Rejected:** testing against the real Claude on every pull request, which costs money, needs a secret in GitHub and gives different answers each time.
+
+**Cost:** these tests say nothing about how well Claude understands requests, or whether the real API accepts ours. That needs a small paid check before chat goes live.
 
 ## Known issues
 
