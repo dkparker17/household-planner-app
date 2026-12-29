@@ -202,6 +202,54 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** if both people rename the same tag at once, the later name wins. There's no undo for deleting a tag.
 
+## 24. The activity log is written with the change itself
+
+**Chosen:** every change to a task, from the screen or from Claude, adds a row to `activity_log` in the same transaction. Both are saved or neither is. All task changes already pass through one save function, so the log is written there and no caller can forget it.
+
+**Who sees an entry:** if the task was private before or after the change, only its owner. Otherwise both people, for as long as they can both still see the task. The visibility is stored with the entry, because the task's own visibility can change later.
+
+**Rejected:** database triggers, which don't know whether Claude or a person made the change. Writing the log after the change, which can miss entries if the server stops in between.
+
+**Cost:** an edit to a long page stores the old and new text again. Nothing trims the log yet.
+
+## 25. One undo for everything a message changed
+
+**Chosen:** changes made from one chat message share a batch ID. Undo restores each item to how it was before the message, in one transaction. An item is skipped if anything else has changed it since, using the version numbers from decision 12. Only the person who sent the message can undo it, and pressing twice is harmless.
+
+**Rejected:** all or nothing, because one edited task would block undoing the rest. Restoring regardless, because it would erase the other person's work.
+
+**Cost:** a tag deleted since then can't be put back. The rest of the task is still restored.
+
+## 26. We run the chat loop ourselves
+
+**Status:** approved, not built yet.
+
+**Chosen:** our server calls the Claude API and runs each tool as the signed-in person, through the access layer from decision 1. Tools never accept a user or household ID.
+
+**Rejected:** Anthropic's hosted agents, which keep conversation history on their side and add a beta dependency. A raw SQL tool, which would bypass every permission check.
+
+**Cost:** we write and test the loop, its limits and its error handling.
+
+## 27. The server holds risky chat actions until a button is pressed
+
+**Status:** approved, not built yet.
+
+**Chosen:** deleting, changing more than 5 items from one message, and making a private item shared are held by the server. Text in a shared task could try to trick Claude, so instructions in the prompt aren't enough.
+
+**Rejected:** asking Claude to check first, because a model can be talked out of it. Accepting a typed "yes", because the server would have to trust Claude's reading of it.
+
+**Cost:** Claude works in steps, so up to 5 changes may be saved before the rest are held. Undo covers those.
+
+## 28. Start with Claude Opus 5.6
+
+**Status:** approved, not built yet.
+
+**Chosen:** the strongest of the three models we compared, because mistakes change real tasks. Privacy and confirmations don't depend on the model.
+
+**Rejected for now:** Sonnet 5.6, at about half the price, and Haiku 5.5, which is far cheaper and probably fine for simple requests.
+
+**Cost:** an estimated $17 a month at 10 messages a day, not yet measured. The model is one setting, so this is easy to revisit.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
