@@ -1,11 +1,12 @@
 import "server-only";
 import { and, asc, desc, eq, getTableColumns, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { householdMembers, tags, tasks, taskTags } from "../db/schema";
+import { activityLog, householdMembers, tags, tasks, taskTags, type Snapshot } from "../db/schema";
 import type { Database } from "../db/types";
+import { accessibleTo } from "./access";
+import { FROM_USER, record, type Origin, type Tx } from "./activity";
 import type { Viewer } from "./viewer";
 
-type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Row = typeof tasks.$inferSelect;
 type TaggedRow = Row & { tagIds: string[] };
 
@@ -98,13 +99,6 @@ function toTask(row: TaggedRow): Task {
   return { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version, tagIds, completedAt };
 }
 
-/** The permission rule. Every query on tasks in this file goes through it. */
-const accessibleTo = (viewer: Viewer) =>
-  and(
-    eq(tasks.householdId, viewer.householdId),
-    or(eq(tasks.visibility, "shared"), eq(tasks.ownerId, viewer.userId)),
-  );
-
 /** Open tasks, plus recently finished ones. The device decides which of those were today. */
 export async function listTasks(db: Database, viewer: Viewer): Promise<TaskSummary[]> {
   const rows = await db
@@ -164,9 +158,27 @@ async function lockTask(tx: Tx, viewer: Viewer, id: string, state: "current" | "
   return { ...row, tagIds: found.map((t) => t.tagId) };
 }
 
-type Changes = Partial<typeof tasks.$inferInsert> & { tagIds?: string[] };
+const LOGGED = [
+  "title",
+  "notes",
+  "dueDate",
+  "priority",
+  "assigneeId",
+  "visibility",
+  "completedAt",
+  "deletedAt",
+  "tagIds",
+] as const;
+type Changes = Partial<Pick<TaggedRow, (typeof LOGGED)[number]>>;
+type Action = (typeof activityLog.$inferSelect)["action"];
+type By = { viewer: Viewer; origin: Origin; action: Action };
 
-async function save(tx: Tx, row: TaggedRow, { tagIds, ...values }: Changes): Promise<Task> {
+const pick = (row: Changes, keys: readonly (typeof LOGGED)[number][]): Snapshot =>
+  Object.fromEntries(keys.map((key) => [key, row[key]]));
+
+/** The only way an existing task changes, so nothing can be saved without being logged. */
+async function save(tx: Tx, row: TaggedRow, changes: Changes, by: By): Promise<Task> {
+  const { tagIds, ...values } = changes;
   if (tagIds) {
     await tx.delete(taskTags).where(eq(taskTags.taskId, row.id));
     await addTags(tx, row, tagIds);
@@ -176,7 +188,20 @@ async function save(tx: Tx, row: TaggedRow, { tagIds, ...values }: Changes): Pro
     .set({ ...values, version: row.version + 1 })
     .where(eq(tasks.id, row.id)) // Already checked and locked by lockTask.
     .returning();
-  return toTask({ ...saved, tagIds: tagIds ?? row.tagIds });
+  const next = { ...saved, tagIds: tagIds ?? row.tagIds };
+  const changed = LOGGED.filter((key) => JSON.stringify(row[key]) !== JSON.stringify(next[key]));
+  await record(tx, by.viewer, by.origin, {
+    action: by.action,
+    itemType: "task",
+    itemId: row.id,
+    itemOwnerId: row.ownerId,
+    // Private on either side of the change means the entry could reveal something private.
+    visibility: row.visibility === "private" || next.visibility === "private" ? "private" : "shared",
+    version: next.version,
+    before: pick(row, changed),
+    after: pick(next, changed),
+  });
+  return toTask(next);
 }
 
 async function addTags(tx: Tx, { householdId, id }: Pick<Row, "householdId" | "id">, tagIds: string[]) {
@@ -223,7 +248,12 @@ async function checkAssignment(
   return null;
 }
 
-export async function createTask(db: Database, viewer: Viewer, input: NewTask): Promise<Result> {
+export async function createTask(
+  db: Database,
+  viewer: Viewer,
+  input: NewTask,
+  origin: Origin = FROM_USER,
+): Promise<Result> {
   const parsed = newTask.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid" };
   const { tagIds, ...rest } = parsed.data;
@@ -234,6 +264,16 @@ export async function createTask(db: Database, viewer: Viewer, input: NewTask): 
     if (refusal) return refusal;
     const [row] = await tx.insert(tasks).values(values).returning();
     await addTags(tx, row, tagIds);
+    await record(tx, viewer, origin, {
+      action: "create",
+      itemType: "task",
+      itemId: row.id,
+      itemOwnerId: row.ownerId,
+      visibility: row.visibility,
+      version: row.version,
+      before: {},
+      after: pick({ ...row, tagIds }, LOGGED),
+    });
     return { ok: true, task: toTask({ ...row, tagIds }) };
   });
 }
@@ -245,6 +285,7 @@ export async function updateTask(
   id: string,
   seenVersion: number,
   input: TaskChanges,
+  origin: Origin = FROM_USER,
 ): Promise<Result> {
   const changes = taskChanges.safeParse(input);
   if (!changes.success || !taskId.safeParse(id).success || !versionNumber.safeParse(seenVersion).success) {
@@ -262,7 +303,7 @@ export async function updateTask(
     const refusal =
       (await checkAssignment(tx, viewer, next)) ?? (await checkTags(tx, viewer, changes.data.tagIds));
     if (refusal) return refusal;
-    return { ok: true, task: await save(tx, row, changes.data) };
+    return { ok: true, task: await save(tx, row, changes.data, { viewer, origin, action: "update" }) };
   });
 }
 
@@ -272,6 +313,7 @@ export async function setTaskCompleted(
   viewer: Viewer,
   id: string,
   completed: boolean,
+  origin: Origin = FROM_USER,
 ): Promise<ToggleResult> {
   if (!taskId.safeParse(id).success || typeof completed !== "boolean") return { ok: false, reason: "invalid" };
   return db.transaction(async (tx): Promise<ToggleResult> => {
@@ -279,18 +321,24 @@ export async function setTaskCompleted(
     if (!row) return { ok: false, reason: "not_found" };
     // Both people ticking the same task is fine. The first time is kept.
     if ((row.completedAt !== null) === completed) return { ok: true, task: toTask(row), changed: false };
-    const task = await save(tx, row, { completedAt: completed ? new Date() : null });
+    const action = completed ? "complete" : "reopen";
+    const task = await save(tx, row, { completedAt: completed ? new Date() : null }, { viewer, origin, action });
     return { ok: true, task, changed: true };
   });
 }
 
 /** Hides the task rather than erasing it, so it can be undone. */
-export async function deleteTask(db: Database, viewer: Viewer, id: string): Promise<Result> {
+export async function deleteTask(
+  db: Database,
+  viewer: Viewer,
+  id: string,
+  origin: Origin = FROM_USER,
+): Promise<Result> {
   if (!taskId.safeParse(id).success) return { ok: false, reason: "invalid" };
   return db.transaction(async (tx): Promise<Result> => {
     const row = await lockTask(tx, viewer, id, "current");
     if (!row) return { ok: false, reason: "not_found" };
-    return { ok: true, task: await save(tx, row, { deletedAt: new Date() }) };
+    return { ok: true, task: await save(tx, row, { deletedAt: new Date() }, { viewer, origin, action: "delete" }) };
   });
 }
 
@@ -317,6 +365,7 @@ export async function undoTask(
     if (!row) return { ok: false, reason: "not_found" };
     if (row.version !== seenVersion) return { ok: false, reason: "conflict", latest: toTask(row) };
     const undone = action === "delete" ? { deletedAt: null } : { completedAt: null };
-    return { ok: true, task: await save(tx, row, undone) };
+    const by = { viewer, origin: FROM_USER, action: action === "delete" ? "restore" : "reopen" } as const;
+    return { ok: true, task: await save(tx, row, undone, by) };
   });
 }

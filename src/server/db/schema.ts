@@ -6,6 +6,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -216,5 +217,61 @@ export const taskTags = pgTable(
       foreignColumns: [tags.householdId, tags.id],
     }).onDelete("cascade"),
     index("task_tags_tag_id_idx").on(t.tagId),
+  ],
+);
+
+/** Only the fields a change touched, with times as text. */
+export type Snapshot = Record<string, unknown>;
+
+/**
+ * One row for every change to an item, saved in the same transaction. Rows are
+ * only ever added. `item_id` has no foreign key because it can point at any item type.
+ */
+export const activityLog = pgTable(
+  "activity_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    source: text("source", { enum: ["user", "claude"] }).notNull(),
+    /** Shared by every change made from one chat message, so they can be undone together. */
+    batchId: uuid("batch_id"),
+    action: text("action", {
+      enum: ["create", "update", "complete", "reopen", "delete", "restore", "undo"],
+    }).notNull(),
+    itemType: text("item_type", { enum: ["task"] }).notNull(),
+    itemId: uuid("item_id").notNull(),
+    itemOwnerId: uuid("item_owner_id").notNull(),
+    /** Private if the item was private before or after the change. Never updated later. */
+    visibility: text("visibility", { enum: ["private", "shared"] }).notNull(),
+    /** The version this change gave the item. */
+    version: integer("version").notNull(),
+    before: jsonb("before").$type<Snapshot>().notNull(),
+    after: jsonb("after").$type<Snapshot>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "activity_log_actor_in_household",
+      columns: [t.householdId, t.actorId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "activity_log_owner_in_household",
+      columns: [t.householdId, t.itemOwnerId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    check("activity_log_claude_has_batch", sql`${t.source} = 'user' or ${t.batchId} is not null`),
+    check("activity_log_source_known", sql`${t.source} in ('user', 'claude')`),
+    check("activity_log_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
+    check("activity_log_item_type_known", sql`${t.itemType} in ('task')`),
+    check(
+      "activity_log_action_known",
+      sql`${t.action} in ('create', 'update', 'complete', 'reopen', 'delete', 'restore', 'undo')`,
+    ),
+    // Each version of an item comes from exactly one change.
+    unique("activity_log_item_version_unique").on(t.itemType, t.itemId, t.version),
+    index("activity_log_household_created_idx").on(t.householdId, t.createdAt),
+    index("activity_log_batch_id_idx").on(t.batchId),
   ],
 );
