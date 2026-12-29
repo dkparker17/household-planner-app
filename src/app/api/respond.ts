@@ -1,6 +1,7 @@
 import type { Refusal, TagRefusal } from "@/server/data";
 
-type Reason = Refusal["reason"] | TagRefusal["reason"] | "signed_out";
+type ChatReason = "already_sent" | "busy" | "daily_limit" | "chat_off" | "decided" | "expired";
+type Reason = Refusal["reason"] | TagRefusal["reason"] | ChatReason | "signed_out";
 type Result = { ok: true } | { ok: false; reason: Reason };
 
 const STATUS: Record<Reason, number> = {
@@ -13,6 +14,12 @@ const STATUS: Record<Reason, number> = {
   must_be_shared: 422,
   unknown_assignee: 422,
   unknown_tag: 422,
+  already_sent: 409,
+  busy: 409,
+  decided: 409,
+  expired: 410,
+  daily_limit: 429,
+  chat_off: 503,
 };
 
 export async function respond(run: Promise<Result>) {
@@ -28,9 +35,15 @@ export async function respondToChange(
   request: Request,
   run: (body: Record<string, unknown>) => Promise<Result>,
 ) {
+  const body = await readChange(request);
+  return body instanceof Response ? body : respond(run(body));
+}
+
+/** The body of a request that changes something, or the refusal to send back. */
+export async function readChange(request: Request): Promise<Record<string, unknown> | Response> {
   // The session cookie is already withheld from other sites' requests. This is a second lock.
   const from = request.headers.get("sec-fetch-site");
   if (from && from !== "same-origin") return new Response(null, { status: 403 });
   const body: unknown = await request.json().catch(() => null);
-  return respond(run(body && typeof body === "object" ? { ...body } : {}));
+  return body && typeof body === "object" ? { ...body } : {};
 }

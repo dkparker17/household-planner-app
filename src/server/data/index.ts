@@ -3,8 +3,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getAuth } from "../auth";
+import { answerMessage, type ChatEvent } from "../chat/answer";
+import { connectToClaude } from "../chat/claude";
 import { getDb } from "../db/client";
 import { getEnv } from "../env";
+import * as chat from "./chat";
 import * as household from "./household";
 import * as tags from "./tags";
 import * as tasks from "./tasks";
@@ -80,6 +83,28 @@ export const tagApi = {
   remove: (id: string) => asViewer((v) => tags.deleteTag(getDb(), v, id)),
 };
 
+export const chatApi = {
+  /** `available` is false until an API key is set. */
+  list: () =>
+    asViewer(async (v) => ({
+      ok: true as const,
+      available: getEnv().claude !== null,
+      exchanges: await chat.listExchanges(getDb(), v),
+    })),
+  send: (id: unknown, text: unknown, timeZone: unknown, emit: (event: ChatEvent) => void) =>
+    asViewer(async (v) => {
+      const settings = getEnv().claude;
+      if (!settings) return { ok: false as const, reason: "chat_off" as const };
+      const deps = { db: getDb(), claude: connectToClaude(settings) };
+      return answerMessage(deps, v, { id, text } as chat.NewMessage, timeZone, emit);
+    }),
+  decide: (id: string, approve: unknown) => asViewer((v) => chat.decide(getDb(), v, id, approve as boolean)),
+  /** Everything one message changed, including what was approved later. */
+  undo: (id: string) => asViewer((v) => tasks.undoBatch(getDb(), v, id)),
+};
+
+export type { ChatEvent } from "../chat/answer";
+export type { Confirmation, Exchange, Problem } from "./chat";
 export type { Member } from "./household";
 export type { NewTag, Tag, TagRefusal } from "./tags";
 export type { NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
