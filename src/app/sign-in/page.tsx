@@ -23,12 +23,12 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
         <p className="mt-2 text-muted">To-dos, calendar and notes for the two of you.</p>
       </div>
       {message && (
-        <p role="alert" className="rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">
+        <p role="alert" className="rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">
           {message}
         </p>
       )}
       <form action={signInWithGoogle}>
-        <button className="min-h-12 w-full cursor-pointer rounded-lg bg-accent px-4 font-medium text-white hover:opacity-90">
+        <button className="min-h-target w-full cursor-pointer rounded-control bg-accent px-4 font-medium text-on-accent hover:opacity-90">
           Continue with Google
         </button>
       </form>

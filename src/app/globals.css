@@ -4,7 +4,12 @@
   color-scheme: light;
 }
 
+/*
+ * The whole look is set here. Tailwind's own colors, radii and shadows are switched
+ * off, so a one-off like `bg-red-500` or `rounded-xl` does nothing.
+ */
 @theme {
+  --color-*: initial;
   --color-canvas: #f3f6f5;
   --color-surface: #ffffff;
   --color-line: #dbe3e0;
@@ -12,11 +17,58 @@
   --color-muted: #586762;
   --color-accent: #17594d;
   --color-accent-soft: #e0ece8;
+  --color-on-accent: #ffffff;
   --color-danger: #9b2c1f;
   --color-danger-soft: #fbeae7;
   --color-member-teal: #1b7a6a;
   --color-member-coral: #b84a32;
+  --color-backdrop: rgb(23 34 31 / 0.4);
+
+  --radius-*: initial;
+  --radius-control: 0.5rem;
+  --radius-panel: 0.75rem;
+  --radius-pill: 999px;
+
+  /* Every numbered step (p-4, gap-2) is a multiple of this. */
+  --spacing: 0.25rem;
+  --spacing-gutter: 1.25rem;
+  --spacing-panel: 1rem;
+  --spacing-section: 1.5rem;
+  --spacing-target: 2.75rem;
+  --spacing-tabbar: 3.5rem;
+  --spacing-sidebar: 14rem;
+  --spacing-chat: 20rem;
+
+  --shadow-*: initial;
+  --shadow-panel: 0 1px 2px rgb(23 34 31 / 0.05);
+  --shadow-raised: 0 8px 28px rgb(23 34 31 / 0.18);
+
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@utility panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+}
+
+@utility panel-raised {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-raised);
+}
+
+@utility field {
+  min-height: var(--spacing-target);
+  width: 100%;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+  /* Below 16px, iPhones zoom the page when a field is focused. */
+  font-size: 1rem;
 }
 
 body {

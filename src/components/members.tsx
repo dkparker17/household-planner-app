@@ -9,7 +9,7 @@ export function Members({ members }: { members: Member[] }) {
         <li key={member.id} className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
-            className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white ${COLORS[member.color]}`}
+            className={`grid size-6 shrink-0 place-items-center rounded-pill text-xs font-semibold text-on-accent ${COLORS[member.color]}`}
           >
             {member.name.trim().charAt(0).toUpperCase()}
           </span>

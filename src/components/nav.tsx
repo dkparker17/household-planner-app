@@ -25,7 +25,7 @@ export function Nav() {
             <Link
               href={href}
               aria-current={pathname === href ? "page" : undefined}
-              className="flex min-h-14 flex-col items-center justify-center gap-1 text-xs text-muted aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-lg lg:px-3 lg:text-sm lg:hover:bg-accent-soft lg:aria-[current=page]:bg-accent-soft"
+              className="flex min-h-tabbar flex-col items-center justify-center gap-1 text-xs text-muted aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-control lg:px-3 lg:text-sm lg:hover:bg-accent-soft lg:aria-[current=page]:bg-accent-soft"
             >
               <svg
                 viewBox="0 0 24 24"

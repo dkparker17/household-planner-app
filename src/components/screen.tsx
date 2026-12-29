@@ -9,7 +9,7 @@ export function Screen({ title, children }: { title: string; children: React.Rea
 
 export function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-xl border border-dashed border-line px-5 py-10 text-center text-muted text-pretty">
+    <p className="rounded-panel border border-dashed border-line px-5 py-10 text-center text-muted text-pretty">
       {children}
     </p>
   );
