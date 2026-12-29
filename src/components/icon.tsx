@@ -5,6 +5,7 @@ const PATHS = {
   check: "M6 12.5 10.5 17 18.5 8",
   plus: "M12 5v14M5 12h14",
   notes: "M5 7h14M5 12h14M5 17h8",
+  send: "M12 19V5M6 11l6-6 6 6",
 };
 
 export function Icon({ name, className = "size-4" }: { name: keyof typeof PATHS; className?: string }) {
