@@ -154,7 +154,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Rejected:** one table for every item, because rules such as "assigned to the other person means shared" become harder to express. A link table holding only a type name and an ID, because Postgres can't check that the item exists. Merging notes and dashboards into one type, because they are used differently.
 
-**Cost:** each new type adds columns to the link and tag tables.
+**Cost:** each new type adds columns to the link table, and its own small table for tags (see decision 22).
 
 ## 18. API routes, not server actions, for tasks
 
@@ -185,6 +185,22 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Chosen:** colors, corner radius, spacing and panel styles are variables in `globals.css`. Tailwind's own colors, radii and shadows are switched off, so a one-off value has no effect.
 
 **Cost:** a new color has to be named before it can be used. That is the point.
+
+## 22. A small table connects tags to each item type
+
+**Chosen:** `task_tags` pairs a task with a tag. Both of its foreign keys include the household, so Postgres refuses to connect a task to another household's tag. Events, notes and dashboards will each get a table like it.
+
+**Rejected:** one table for every type, with a mostly empty column for each. It allows rows that point at nothing, or at two things, unless more rules are added. Storing tag names in a list on the task, because renaming a tag would mean changing every task.
+
+**Cost:** one more table for each item type.
+
+## 23. Changing a task's tags is an edit; changing a tag is not
+
+**Chosen:** a task's tags are saved as a whole set, with the same version check as its title. Renaming, recoloring or deleting a tag doesn't change the version of any task, so it never causes someone an edit conflict.
+
+**Deleting a tag is permanent** and takes it off everything, so the app asks first. It never says how many tasks use the tag, because that would reveal the other person's private ones.
+
+**Cost:** if both people rename the same tag at once, the later name wins. There's no undo for deleting a tag.
 
 ## Known issues
 
