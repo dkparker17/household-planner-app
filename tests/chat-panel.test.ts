@@ -133,6 +133,7 @@ describe("what the button will do", () => {
     expect(say(change({ notes: "", tagIds: [], assigneeId: null, visibility: "private" }))).toBe(
       "Change “Milk” | For nobody in particular | No tags | Clear the notes | Hidden from Sam",
     );
+    expect(say(change({ assigneeId: "both" }))).toBe("Change “Milk” | For both of you");
     expect(say({ action: "create", input: { title: "Gift", visibility: "private", dueDate: "2026-12-31" }, title: "Gift" })).toMatch(
       /^Add “Gift” \| Private \| Due .*31/,
     );

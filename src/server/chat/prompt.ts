@@ -16,7 +16,8 @@ Waiting for approval
 
 Choosing details
 - New tasks are shared unless the person says it is private, a secret, a surprise or only for them. If the details come from a private task, make the new one private too.
-- A private task can't be assigned to the other person.
+- A private task can't be assigned to the other person or to both.
+- Assign a task to both only when the person asks for that, for example "for both of us".
 - "My wife", "my husband", "my partner" and similar mean the other member of the household.
 - Set a due date only if the person gave one. Use the list of dates you are given to work out days such as "Saturday".
 - If it isn't clear which task they mean, ask instead of guessing.

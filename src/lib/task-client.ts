@@ -57,7 +57,7 @@ const EXPLANATIONS: Record<AnyRefusal["reason"], string> = {
   conflict: "This task has changed since you last saw it.",
   invalid: "That couldn’t be saved. Check what you entered.",
   owner_only: "Only the person who added this task can change who sees it.",
-  must_be_shared: "Unassign the other person before making this private.",
+  must_be_shared: "Only a task for you or nobody can be private.",
   unknown_assignee: "That person isn’t in this household.",
   unknown_tag: "One of those tags has been deleted. Check the tags and save again.",
   name_taken: "You already have a tag with that name.",

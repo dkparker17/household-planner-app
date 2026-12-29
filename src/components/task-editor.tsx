@@ -7,7 +7,7 @@ import { changedFields, knownTags, toDraft, unsavedEdits, type Draft } from "@/l
 import { explain, NO_CONNECTION } from "@/lib/task-client";
 import { useTags } from "@/lib/use-tags";
 import { useDeleteTask, useTask, useUpdateTask } from "@/lib/use-tasks";
-import { firstName } from "./avatar";
+import { assigneeName, firstName } from "./avatar";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { useMembers } from "./planner-provider";
@@ -51,7 +51,7 @@ function Message({ children, onClose }: { children: React.ReactNode; onClose: ()
 type FormProps = { ref: React.Ref<Closer>; task: Task; today: string; onClose: () => void };
 
 function EditorForm({ ref, task, today, onClose }: FormProps) {
-  const { find } = useMembers();
+  const { members, find, assigned } = useMembers();
   const update = useUpdateTask();
   const remove = useDeleteTask();
   const tags = useTags();
@@ -72,8 +72,7 @@ function EditorForm({ ref, task, today, onClose }: FormProps) {
   const busy = update.isPending || remove.isPending;
 
   const owner = find(saved.ownerId);
-  const assignee = find(draft.assigneeId);
-  const other = assignee && !assignee.isViewer ? firstName(assignee) : undefined;
+  const mustShare = assigned(draft.assigneeId).some((person) => !person.isViewer);
 
   function requestClose() {
     if ((hasChanges || hasKept) && !confirming && !unavailable) setConfirming(true);
@@ -134,10 +133,7 @@ function EditorForm({ ref, task, today, onClose }: FormProps) {
     notes: (v: Draft) => v.notes || "No notes",
     dueDate: (v: Draft) => (v.dueDate ? formatDay(v.dueDate, today) : "No date"),
     priority: (v: Draft) => (v.priority === "high" ? "High" : "Normal"),
-    assigneeId: (v: Draft) => {
-      const person = find(v.assigneeId);
-      return person ? (person.isViewer ? "Me" : firstName(person)) : "Nobody";
-    },
+    assigneeId: (v: Draft) => assigneeName(v.assigneeId, members),
     visibility: (v: Draft) => (v.visibility === "shared" ? "Shared" : "Private"),
     tagIds: (v: Draft) =>
       tags.filter((tag) => v.tagIds.includes(tag.id)).map((tag) => tag.name).join(", ") || "No tags",
@@ -221,13 +217,13 @@ function EditorForm({ ref, task, today, onClose }: FormProps) {
           onlyViewer={draft.visibility === "private"}
         />
         {draft.visibility === "private" && (
-          <p className="mt-1 text-sm text-muted">To assign this to someone else, share it first.</p>
+          <p className="mt-1 text-sm text-muted">To assign this to anyone else, share it first.</p>
         )}
       </div>
       {owner?.isViewer ? (
         <VisibilityField
           value={draft.visibility}
-          assignedTo={other}
+          mustShare={mustShare}
           onChange={(visibility) => set({ visibility })}
         />
       ) : (

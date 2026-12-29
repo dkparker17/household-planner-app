@@ -69,6 +69,7 @@ describe("the sections of Today", () => {
 describe("Mine and Everyone", () => {
   it.each([
     ["assigned to me", { ownerId: "them", assigneeId: "me" }, true],
+    ["for both of us", { ownerId: "them", assigneeId: "both" }, true],
     ["shared and unassigned", { ownerId: "them" }, true],
     ["my own private task", { visibility: "private" }, true],
     ["assigned to the other person", { assigneeId: "them" }, false],

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Task } from "@/server/data";
+import type { Assignee, Task } from "@/server/data";
 import { knownTags } from "@/lib/draft";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
 import { useTags } from "@/lib/use-tags";
@@ -19,7 +19,7 @@ type NewDraft = Pick<Task, "title" | "dueDate" | "assigneeId" | "visibility" | "
 const EMPTY: NewDraft = { title: "", dueDate: null, assigneeId: null, visibility: "shared", tagIds: [] };
 
 function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () => void }) {
-  const { find } = useMembers();
+  const { assigned } = useMembers();
   const toast = useToast();
   const create = useCreateTask();
   const tags = useTags();
@@ -27,14 +27,14 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
   const [switched, setSwitched] = useState(false);
   const [problem, setProblem] = useState("");
 
-  const assignee = find(draft.assigneeId);
-  const other = assignee && !assignee.isViewer ? firstName(assignee) : undefined;
+  /** The other person, if it is for them or for both, which means it has to be shared. */
+  const otherIn = (to: Assignee) => assigned(to).find((person) => !person.isViewer);
+  const other = otherIn(draft.assigneeId);
 
-  function assign(assigneeId: string | null) {
-    const person = find(assigneeId);
-    const mustShare = draft.visibility === "private" && person !== undefined && !person.isViewer;
-    setDraft({ ...draft, assigneeId, visibility: mustShare ? "shared" : draft.visibility });
-    setSwitched(mustShare);
+  function assign(assigneeId: Assignee) {
+    const mustSwitch = draft.visibility === "private" && otherIn(assigneeId) !== undefined;
+    setDraft({ ...draft, assigneeId, visibility: mustSwitch ? "shared" : draft.visibility });
+    setSwitched(mustSwitch);
   }
 
   async function submit(event: React.FormEvent) {
@@ -44,7 +44,8 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
     try {
       const answer = await create.mutateAsync({ ...draft, tagIds: knownTags(draft.tagIds, tags) });
       if (!answer.ok) return setProblem(explain(answer));
-      toast(`Added “${answer.task.title}”${other ? ` for ${other}` : ""}`);
+      const who = answer.task.assigneeId === "both" ? "both of you" : other && firstName(other);
+      toast(`Added “${answer.task.title}”${who ? ` for ${who}` : ""}`);
       setDraft(EMPTY);
       setSwitched(false);
       onDone?.();
@@ -71,7 +72,7 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
         <div className="sm:col-span-2 lg:col-span-1">
           <VisibilityField
             value={draft.visibility}
-            assignedTo={other}
+            mustShare={other !== undefined}
             onChange={(visibility) => setDraft({ ...draft, visibility })}
           />
         </div>
@@ -79,7 +80,7 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
       <TagPicker value={draft.tagIds} onChange={(tagIds) => setDraft((current) => ({ ...current, tagIds }))} />
       <div className="flex flex-wrap items-center justify-end gap-3">
         <p role="status" className="mr-auto text-sm text-muted">
-          {switched && other && `Switched to shared so ${other} can see it.`}
+          {switched && other && `Switched to shared so ${firstName(other)} can see it.`}
         </p>
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
         <Button type="submit" look="primary" busy={create.isPending}>

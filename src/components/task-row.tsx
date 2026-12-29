@@ -4,7 +4,7 @@ import type { TaskSummary } from "@/server/data";
 import { formatDay, overdueBy } from "@/lib/dates";
 import { useTags } from "@/lib/use-tags";
 import { useCompleteTask } from "@/lib/use-tasks";
-import { Avatar, firstName } from "./avatar";
+import { Avatar, assigneeName } from "./avatar";
 import { Icon, StateIcon } from "./icon";
 import { useMembers } from "./planner-provider";
 import { TagLabel } from "./tag-chip";
@@ -22,11 +22,11 @@ type Props = {
 };
 
 export function TaskRow({ task, today, leaving, fresh, onSeen, onDone, onOpen }: Props) {
-  const { find } = useMembers();
+  const { members, assigned } = useMembers();
   const tags = useTags().filter((tag) => task.tagIds.includes(tag.id));
   const complete = useCompleteTask(task.id);
   const done = task.completedAt !== null;
-  const assignee = find(task.assigneeId);
+  const people = assigned(task.assigneeId);
   const overdue = !done && task.dueDate !== null && task.dueDate < today;
 
   return (
@@ -89,10 +89,14 @@ export function TaskRow({ task, today, leaving, fresh, onSeen, onDone, onOpen }:
             ))}
           </p>
         </div>
-        {assignee && (
+        {people.length > 0 && (
           <span className="flex items-center gap-2 py-3.5 text-sm text-muted">
-            <Avatar member={assignee} />
-            <span className="sr-only sm:not-sr-only">{assignee.isViewer ? "Me" : firstName(assignee)}</span>
+            <span className="flex gap-1">
+              {people.map((person) => (
+                <Avatar key={person.id} member={person} />
+              ))}
+            </span>
+            <span className="sr-only sm:not-sr-only">{assigneeName(task.assigneeId, members)}</span>
           </span>
         )}
       </div>

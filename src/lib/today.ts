@@ -4,13 +4,13 @@ import { addDays, localDate } from "./dates";
 export type TodayView = "mine" | "everyone";
 
 /**
- * Mine: assigned to me, shared and unassigned, or my own private tasks. The other
+ * Mine: assigned to me or to both of us, shared and unassigned, or my own private tasks. The other
  * person's private tasks never reach the browser, so neither view can show them.
  */
 export function inView(task: TaskSummary, view: TodayView, viewerId: string): boolean {
   if (view === "everyone") return true;
   if (task.visibility === "private") return task.ownerId === viewerId;
-  return task.assigneeId === null || task.assigneeId === viewerId;
+  return task.assigneeId === null || task.assigneeId === "both" || task.assigneeId === viewerId;
 }
 
 /** Tasks with any of the chosen tags. With none chosen, everything passes. */

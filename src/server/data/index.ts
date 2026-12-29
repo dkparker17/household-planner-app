@@ -136,5 +136,5 @@ export type {
 } from "./events";
 export type { Member } from "./household";
 export type { NewTag, Tag, TagRefusal } from "./tags";
-export type { NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
+export type { Assignee, NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
 export type { BatchUndo } from "./undo";

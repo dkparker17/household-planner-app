@@ -1,8 +1,8 @@
 "use client";
 
 import { useId } from "react";
-import type { Task } from "@/server/data";
-import { firstName } from "./avatar";
+import type { Assignee, Task } from "@/server/data";
+import { assigneeName } from "./avatar";
 import { GlidePill } from "./glide-pill";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
@@ -38,9 +38,9 @@ export function DueDateField({ value, onChange }: { value: string | null; onChan
 }
 
 type AssigneeProps = {
-  value: string | null;
-  onChange: (id: string | null) => void;
-  /** Leaves out the other person, for a private task. */
+  value: Assignee;
+  onChange: (to: Assignee) => void;
+  /** Leaves out the other person and both, for a private task. */
   onlyViewer?: boolean;
 };
 
@@ -55,9 +55,10 @@ export function AssigneeField({ value, onChange, onlyViewer }: AssigneeProps) {
             .filter((member) => member.isViewer || !onlyViewer)
             .map((member) => (
               <option key={member.id} value={member.id}>
-                {member.isViewer ? "Me" : firstName(member)}
+                {assigneeName(member.id, members)}
               </option>
             ))}
+          {members.length > 1 && !onlyViewer && <option value="both">{assigneeName("both", members)}</option>}
         </select>
       )}
     </Field>
@@ -67,11 +68,11 @@ export function AssigneeField({ value, onChange, onlyViewer }: AssigneeProps) {
 type VisibilityProps = {
   value: Task["visibility"];
   onChange: (value: Task["visibility"]) => void;
-  /** Name of the other person if the task is assigned to them, which rules out private. */
-  assignedTo?: string;
+  /** The task is for the other person or for both, which rules out private. */
+  mustShare: boolean;
 };
 
-export function VisibilityField({ value, onChange, assignedTo }: VisibilityProps) {
+export function VisibilityField({ value, onChange, mustShare }: VisibilityProps) {
   const name = useId();
   return (
     <fieldset className="min-w-0">
@@ -89,7 +90,7 @@ export function VisibilityField({ value, onChange, assignedTo }: VisibilityProps
               name={name}
               className="sr-only"
               checked={value === option}
-              disabled={option === "private" && assignedTo !== undefined}
+              disabled={option === "private" && mustShare}
               onChange={() => onChange(option)}
             />
             <Icon name={option} />
@@ -97,7 +98,9 @@ export function VisibilityField({ value, onChange, assignedTo }: VisibilityProps
           </label>
         ))}
       </div>
-      {assignedTo && <p className="mt-1 text-sm text-muted">Unassign {assignedTo} to make this private.</p>}
+      {mustShare && (
+        <p className="mt-1 text-sm text-muted">To make this private, assign it to yourself or nobody.</p>
+      )}
     </fieldset>
   );
 }

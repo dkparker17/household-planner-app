@@ -32,7 +32,9 @@ export const MAX_CALLS = 25;
 const LISTED = 200;
 
 const id = z.string().describe("The task's ID, from list_tasks.");
-const assignee = z.enum(["me", "other", "nobody"]).describe('"me" is the signed-in person.');
+const assignee = z
+  .enum(["me", "other", "both", "nobody"])
+  .describe('"me" is the signed-in person. "both" is for the two of them together. "nobody" is unassigned.');
 const visibility = z.enum(["shared", "private"]).describe("Private means only its owner can see it.");
 const tagNames = z.array(z.string()).describe("Names of existing tags. This is the full set, not additions.");
 const details = {
@@ -102,7 +104,7 @@ const PROBLEMS: Record<string, string> = {
   not_found: "No such task.",
   invalid: "Something in that wasn't valid. Titles are 1 to 200 characters and dates are YYYY-MM-DD.",
   owner_only: "Only the task's owner can change who sees it.",
-  must_be_shared: "A task for the other person has to be shared.",
+  must_be_shared: "A task for the other person, or for both, has to be shared.",
   unknown_assignee: "That person isn't in this household.",
   unknown_tag: "One of those tags no longer exists.",
 };
@@ -127,6 +129,7 @@ export function createToolbox({ db, viewer, members, messageId }: Setting) {
 
   const person = (userId: string | null) => {
     if (!userId) return "nobody";
+    if (userId === "both") return "both";
     if (userId === viewer.userId) return "me";
     return other?.id === userId ? firstName(other.name) : "someone else";
   };
@@ -170,11 +173,11 @@ export function createToolbox({ db, viewer, members, messageId }: Setting) {
   }
 
   /** Turns "other" and tag names into IDs, so Claude never handles a person's ID. */
-  async function resolve(input: { assignee?: "me" | "other" | "nobody"; tags?: string[] }) {
+  async function resolve(input: { assignee?: z.infer<typeof assignee>; tags?: string[] }) {
     const ids: { assigneeId?: string | null; tagIds?: string[] } = {};
-    if (input.assignee === "other" && !other) return "Nobody else has joined this household yet.";
+    if ((input.assignee === "other" || input.assignee === "both") && !other) return "Nobody else has joined this household yet.";
     if (input.assignee) {
-      ids.assigneeId = { me: viewer.userId, other: other?.id ?? null, nobody: null }[input.assignee];
+      ids.assigneeId = { me: viewer.userId, other: other?.id ?? null, both: "both", nobody: null }[input.assignee];
     }
     if (input.tags) {
       tags = await listTags(db, viewer);
