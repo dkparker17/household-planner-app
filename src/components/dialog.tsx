@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 type Props = {
   label: string;
@@ -14,11 +14,12 @@ type Props = {
 export function Dialog({ label, focusFirstField = false, onClose, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     if (!focusFirstField) dialog.focus();
-    return () => dialog.close(); // Returns focus to whatever opened it.
+    // A layout effect, because focus only returns to the opener if this runs before removal.
+    return () => dialog.close();
   }, [focusFirstField]);
 
   return (
