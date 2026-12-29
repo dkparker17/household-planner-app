@@ -23,7 +23,7 @@ You need Node 24, a Neon project and a Google OAuth client.
 | Command | What it does |
 |---|---|
 | `npm test` | Unit and permission tests; needs no setup |
-| `npm run test:neon` | Simultaneous sign-in test on the Neon dev branch |
+| `npm run test:neon` | Tests of simultaneous sign-ins and task changes on the Neon dev branch |
 | `npm run typecheck`, `npm run lint` | Static checks |
 | `npm run db:generate` | Creates a migration after a schema change |
 | `npm run db:migrate` | Applies migrations |

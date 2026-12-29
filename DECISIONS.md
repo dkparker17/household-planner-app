@@ -98,7 +98,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Chosen:** every pull request and every merge to `main` runs the unit and permission tests, type checks, lint and build. The workflow has no database, Google or auth secrets, and its token can only read the code.
 
-**Rejected:** running the Neon test there too. It would mean storing a database password on GitHub to test code that rarely changes. Run `npm run test:neon` by hand after changing how people join a household.
+**Rejected:** running the Neon test there too. It would mean storing a database password on GitHub to test code that rarely changes. Run `npm run test:neon` by hand after changing how people join a household or how tasks are saved.
 
 **Cost:** a failed check is a warning, not a barrier. GitHub's free plan can't block merging on a private repo, and Vercel deploys `main` without waiting for the checks. Look for the green tick before merging.
 
@@ -127,6 +127,16 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** WebSockets or a realtime service, which add another service, and another place to enforce privacy, to save a few seconds for two people. Hand-written polling, which means rebuilding focus handling and rollback.
 
 **Why pause:** Neon sleeps after 5 minutes without queries. An open tab would otherwise keep it running all day.
+
+## 15. Migrations run before the new code goes live
+
+**Chosen:** Vercel's build applies migrations, then builds the app, and only then switches visitors to it. If a migration or build fails, the old version stays live.
+
+**The rule this creates:** every migration must work with the version already running, because that version keeps serving while the build finishes. Adding a table or an optional column is fine. Removing or renaming something takes two releases: first stop using it, then remove it.
+
+**Rejected:** migrating after the switch, when new code could look for a table that doesn't exist yet.
+
+**Cost:** if the build fails after the migration, the database is ahead of the code. The rule above is what makes that harmless.
 
 ## Known issues
 
