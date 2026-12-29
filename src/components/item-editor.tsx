@@ -1,0 +1,211 @@
+"use client";
+
+import { useImperativeHandle, useRef, useState } from "react";
+import { changedFields, knownTags, unsavedEdits } from "@/lib/draft";
+import { NO_CONNECTION } from "@/lib/task-client";
+import { useTags } from "@/lib/use-tags";
+import { Button } from "./button";
+import { Dialog } from "./dialog";
+import { SkeletonForm } from "./skeleton";
+
+type Item = { id: string; version: number };
+type Fields = { tagIds: string[] };
+type Refused = { ok: false; reason: string };
+
+/** What differs between a task and an event. Everything about saving safely is the same. */
+type Kind<T extends Item, D extends Fields> = {
+  noun: "task" | "event";
+  toDraft: (item: T) => D;
+  labels: Record<keyof D, string>;
+  describe: { [Field in keyof D]: (draft: D) => string };
+  /** Undefined if the save worked. Otherwise the latest version, or why it was refused. */
+  save: (item: T, changes: Partial<D>) => Promise<{ latest: T } | Refused | undefined>;
+  saving: boolean;
+  remove: (id: string) => Promise<Refused | undefined>;
+  removing: boolean;
+  explain: (refusal: Refused) => string;
+  /** Anything else worth saying when it changed while open. */
+  news?: (before: T, latest: T) => string;
+  fields: (draft: D, set: (values: Partial<D>) => void, item: T) => React.ReactNode;
+};
+
+type Props<T extends Item, D extends Fields> = Kind<T, D> & {
+  /** Undefined while it loads. */
+  item: T | undefined;
+  /** Why it can't be opened, if it can't. */
+  unopened: string;
+  from: Element | null;
+  onClose: () => void;
+};
+type Closer = { requestClose: () => void };
+
+/** Opens one item for editing: loading, conflicts, unsaved text and deleting, for every type. */
+export function ItemEditor<T extends Item, D extends Fields>({ item, unopened, from, onClose, ...kind }: Props<T, D>) {
+  const form = useRef<Closer>(null); // The form may want to ask about unsaved text first.
+  return (
+    <Dialog
+      label={item ? `Edit ${kind.noun}` : kind.noun === "task" ? "Task" : "Event"}
+      from={from}
+      onClose={() => (form.current ? form.current.requestClose() : onClose())}
+    >
+      {item ? (
+        <EditorForm ref={form} item={item} kind={kind} onClose={onClose} />
+      ) : unopened ? (
+        <Message onClose={onClose}>{unopened}</Message>
+      ) : (
+        <SkeletonForm label="Opening…" />
+      )}
+    </Dialog>
+  );
+}
+
+function Message({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  return (
+    <div className="grid gap-4">
+      <p role="status">{children}</p>
+      <Button onClick={onClose}>Close</Button>
+    </div>
+  );
+}
+
+type FormProps<T extends Item, D extends Fields> = {
+  ref: React.Ref<Closer>;
+  item: T;
+  kind: Kind<T, D>;
+  onClose: () => void;
+};
+
+function EditorForm<T extends Item, D extends Fields>({ ref, item, kind, onClose }: FormProps<T, D>) {
+  const { noun, toDraft, labels, describe } = kind;
+  const tags = useTags();
+
+  // `saved` is the item as last seen on the server. `kept` is text a conflict left unsaved.
+  const [saved, setSaved] = useState(item);
+  const [draft, setDraft] = useState(() => toDraft(item));
+  const [kept, setKept] = useState<Partial<D>>({});
+  const [conflict, setConflict] = useState("");
+  const [problem, setProblem] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  const set = (values: Partial<D>) => setDraft((current) => ({ ...current, ...values }));
+  const changes = changedFields(toDraft(saved), draft);
+  const hasChanges = Object.keys(changes).length > 0;
+  const hasKept = Object.keys(kept).length > 0;
+  const busy = kind.saving || kind.removing;
+
+  function requestClose() {
+    if ((hasChanges || hasKept) && !confirming && !unavailable) setConfirming(true);
+    else onClose();
+  }
+  useImperativeHandle(ref, () => ({ requestClose }));
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    const dialog = (event.currentTarget as HTMLElement).closest("dialog");
+    if (busy) return;
+    if (!hasChanges) return onClose();
+    setProblem("");
+    const sent = changes.tagIds ? { ...changes, tagIds: knownTags(changes.tagIds, tags) } : changes;
+    try {
+      const answer = await kind.save(saved, sent);
+      if (!answer) return onClose();
+      if (!("latest" in answer)) {
+        return answer.reason === "not_found" ? setUnavailable(true) : setProblem(kind.explain(answer));
+      }
+
+      const { latest } = answer;
+      const news = kind.news?.(saved, latest) ?? "";
+      setConflict(`This ${noun} changed while you were editing. This is the latest version.${news}`);
+      setKept(unsavedEdits(toDraft(saved), draft, toDraft(latest), kept));
+      setSaved(latest);
+      setDraft(toDraft(latest));
+      dialog?.scrollTo({ top: 0 }); // Save is at the bottom, and the explanation is at the top.
+    } catch {
+      setProblem(`${NO_CONNECTION} Your text is still here.`);
+    }
+  }
+
+  async function deleteItem() {
+    setProblem("");
+    try {
+      const refusal = await kind.remove(saved.id);
+      if (!refusal) onClose();
+      else if (refusal.reason === "not_found") setUnavailable(true);
+      else setProblem(kind.explain(refusal));
+    } catch {
+      setProblem(NO_CONNECTION);
+    }
+  }
+
+  function reapply(fields: Partial<D>) {
+    set(fields);
+    setKept((current) =>
+      Object.fromEntries(Object.entries(current).filter(([field]) => !(field in fields))) as Partial<D>,
+    );
+  }
+
+  if (unavailable) {
+    return <Message onClose={onClose}>This {noun} is unavailable.</Message>;
+  }
+
+  return (
+    <form onSubmit={save} className="arrive grid gap-4">
+      {conflict && (
+        <div role="alert" className="grid gap-3 rounded-panel bg-accent-soft p-panel text-sm">
+          <p>{conflict}</p>
+          {hasKept && (
+            <>
+              <p className="font-semibold">Your unsaved changes</p>
+              <ul className="grid gap-3">
+                {(Object.keys(kept) as (keyof D & string)[]).map((field) => (
+                  <li key={field} className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-muted">{labels[field]}</p>
+                      <p className="max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
+                        {describe[field]({ ...draft, ...kept })}
+                      </p>
+                    </div>
+                    <Button className="shrink-0" onClick={() => reapply({ [field]: kept[field] } as Partial<D>)}>
+                      Use mine
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {Object.keys(kept).length > 1 && <Button onClick={() => reapply(kept)}>Use all of mine</Button>}
+            </>
+          )}
+        </div>
+      )}
+
+      {kind.fields(draft, set, saved)}
+
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+      {confirming ? (
+        <div role="alert" className="flex flex-wrap items-center justify-end gap-3">
+          <p className="mr-auto">Discard your changes?</p>
+          <Button look="danger" onClick={onClose}>
+            Discard
+          </Button>
+          <Button look="primary" onClick={() => setConfirming(false)}>
+            Keep editing
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={deleteItem}>
+            Delete
+          </Button>
+          <Button onClick={requestClose}>Cancel</Button>
+          <Button type="submit" look="primary" busy={kind.saving} disabled={busy}>
+            {hasKept ? "Save without the rest" : "Save"}
+          </Button>
+        </div>
+      )}
+    </form>
+  );
+}

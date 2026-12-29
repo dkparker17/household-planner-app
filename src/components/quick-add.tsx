@@ -1,29 +1,62 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import type { Assignee, Task } from "@/server/data";
+import { formatDay, localDate } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
+import { explainEvent } from "@/lib/event-client";
+import { newTimes, toWhen, type EventDraft } from "@/lib/event-draft";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
+import { useCreateEvent } from "@/lib/use-events";
 import { useTags } from "@/lib/use-tags";
 import { useCreateTask } from "@/lib/use-tasks";
 import { firstName } from "./avatar";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
+import { EventFields } from "./event-fields";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
+import { Switch } from "./switch";
 import { TagPicker } from "./tag-picker";
 import { AssigneeField, DueDateField, VisibilityField } from "./task-fields";
 import { useToast } from "./toasts";
 
-type NewDraft = Pick<Task, "title" | "dueDate" | "assigneeId" | "visibility" | "tagIds">;
-const EMPTY: NewDraft = { title: "", dueDate: null, assigneeId: null, visibility: "shared", tagIds: [] };
+const KINDS = { task: "Task", event: "Event" };
+export type Kind = keyof typeof KINDS;
 
-function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () => void }) {
+type FormProps = {
+  /** Kept when switching between a task and an event. */
+  title: string;
+  setTitle: (title: string) => void;
+  day: string | null;
+  onDone?: () => void;
+  onCancel?: () => void;
+};
+type NewDraft = Pick<Task, "dueDate" | "assigneeId" | "visibility" | "tagIds">;
+const EMPTY: NewDraft = { dueDate: null, assigneeId: null, visibility: "shared", tagIds: [] };
+
+function TitleField({ kind, value, onChange }: { kind: Kind; value: string; onChange: (title: string) => void }) {
+  return (
+    <input
+      aria-label={`New ${kind}`}
+      placeholder={kind === "task" ? "Add a task" : "Add an event"}
+      required
+      maxLength={200}
+      autoComplete="off"
+      className="field"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+function AddTaskForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
   const { assigned } = useMembers();
   const toast = useToast();
   const create = useCreateTask();
   const tags = useTags();
-  const [draft, setDraft] = useState(EMPTY);
+  const [draft, setDraft] = useState({ ...EMPTY, dueDate: day });
   const [switched, setSwitched] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -39,13 +72,14 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (create.isPending || !draft.title.trim()) return;
+    if (create.isPending || !title.trim()) return;
     setProblem("");
     try {
-      const answer = await create.mutateAsync({ ...draft, tagIds: knownTags(draft.tagIds, tags) });
+      const answer = await create.mutateAsync({ ...draft, title, tagIds: knownTags(draft.tagIds, tags) });
       if (!answer.ok) return setProblem(explain(answer));
       const who = answer.task.assigneeId === "both" ? "both of you" : other && firstName(other);
       toast(`Added “${answer.task.title}”${who ? ` for ${who}` : ""}`);
+      setTitle("");
       setDraft(EMPTY);
       setSwitched(false);
       onDone?.();
@@ -56,16 +90,7 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
 
   return (
     <form onSubmit={submit} className="grid gap-4">
-      <input
-        aria-label="New task"
-        placeholder="Add a task"
-        required
-        maxLength={200}
-        autoComplete="off"
-        className="field"
-        value={draft.title}
-        onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-      />
+      <TitleField kind="task" value={title} onChange={setTitle} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr]">
         <DueDateField value={draft.dueDate} onChange={(dueDate) => setDraft({ ...draft, dueDate })} />
         <AssigneeField value={draft.assigneeId} onChange={assign} />
@@ -96,28 +121,110 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
   );
 }
 
-/** A box at the top of every screen on a computer, and an Add button on a phone. */
+/** Shared, for both and an hour long, unless changed. */
+const newEvent = (day: string | null): Omit<EventDraft, "title" | "page"> => ({
+  when: newTimes(day, new Date()),
+  person: "both",
+  visibility: "shared",
+  location: "",
+  tagIds: [],
+});
+
+function AddEventForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
+  const { viewer } = useMembers();
+  const toast = useToast();
+  const create = useCreateEvent();
+  const tags = useTags();
+  const [draft, setDraft] = useState(() => newEvent(day));
+  const [problem, setProblem] = useState("");
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (create.isPending || !title.trim()) return;
+    setProblem("");
+    const { when, tagIds, ...rest } = draft;
+    try {
+      const answer = await create.mutateAsync({ ...rest, title, when: toWhen(when), tagIds: knownTags(tagIds, tags) });
+      if (!answer.ok) return setProblem(explainEvent(answer));
+      // It may be on a day that isn't on screen, so say which.
+      toast(`Added “${answer.event.title}” on ${formatDay(when.start.slice(0, 10), localDate(new Date()))}`);
+      setTitle("");
+      setDraft(newEvent(day));
+      onDone?.();
+    } catch {
+      setProblem(NO_CONNECTION);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <TitleField kind="event" value={title} onChange={setTitle} />
+      <EventFields
+        draft={{ ...draft, title, page: "" }}
+        set={(values) => setDraft((current) => ({ ...current, ...values }))}
+        ownerId={viewer?.id ?? ""}
+      />
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+        <Button type="submit" look="primary" busy={create.isPending}>
+          {draft.visibility === "shared" ? "Add shared event" : "Add private event"}
+        </Button>
+      </div>
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+    </form>
+  );
+}
+
+type AddProps = { initialKind?: Kind; day?: string | null; onDone?: () => void; onCancel?: () => void };
+
+function AddForm({ initialKind = "task", day = null, onDone, onCancel }: AddProps) {
+  const [kind, setKind] = useState(initialKind);
+  const [title, setTitle] = useState("");
+  const props = { title, setTitle, day, onDone, onCancel };
+  return (
+    <div className="grid gap-4">
+      <div className="flex">
+        <Switch label="What to add" options={KINDS} value={kind} onChange={setKind} />
+      </div>
+      {kind === "task" ? <AddTaskForm {...props} /> : <AddEventForm {...props} />}
+    </div>
+  );
+}
+
+type DialogProps = { from: Element; initialKind: Kind; day?: string | null; onClose: () => void };
+
+export function AddDialog({ from, initialKind, day, onClose }: DialogProps) {
+  return (
+    <Dialog label="Add a task or event" from={from} focusFirstField onClose={onClose}>
+      <AddForm initialKind={initialKind} day={day} onDone={onClose} onCancel={onClose} />
+    </Dialog>
+  );
+}
+
+/** A box at the top of most screens on a computer, and an Add button on a phone. */
 export function QuickAdd() {
   const [from, setFrom] = useState<Element | null>(null); // Set while the dialog is open.
-  const close = () => setFrom(null);
+  const onCalendar = usePathname() === "/calendar"; // It needs the room, and has its own Add button.
   return (
     <>
-      <div className="panel mb-section hidden p-panel lg:block">
-        <AddTaskForm />
-      </div>
+      {!onCalendar && (
+        <div className="panel mb-section hidden p-panel lg:block">
+          <AddForm />
+        </div>
+      )}
       <button
         type="button"
-        aria-label="Add a task"
+        aria-label="Add a task or event"
         onClick={(event) => setFrom(event.currentTarget)}
         className="fixed right-gutter bottom-[calc(var(--spacing-tabbar)+var(--spacing-gutter)+env(safe-area-inset-bottom))] z-10 grid size-tabbar cursor-pointer place-items-center rounded-pill bg-accent text-on-accent shadow-accent transition-transform duration-(--motion-quick) motion-safe:active:scale-90 lg:hidden"
       >
         <Icon name="plus" className="size-6" />
       </button>
-      {from && (
-        <Dialog label="Add a task" from={from} focusFirstField onClose={close}>
-          <AddTaskForm onDone={close} onCancel={close} />
-        </Dialog>
-      )}
+      {from && <AddDialog from={from} initialKind={onCalendar ? "event" : "task"} onClose={() => setFrom(null)} />}
     </>
   );
 }

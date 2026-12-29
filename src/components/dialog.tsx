@@ -20,7 +20,7 @@ export function Dialog({ label, from, focusFirstField = false, onClose, children
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    if (!focusFirstField) dialog.focus();
+    (focusFirstField ? (dialog.querySelector("input") ?? dialog) : dialog).focus();
     growFrom(dialog, from);
     // A layout effect, because focus only returns to the opener if this runs before removal.
     return () => {

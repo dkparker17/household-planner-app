@@ -1,0 +1,151 @@
+"use client";
+
+import { useState } from "react";
+import type { EventWhen, Person } from "@/server/data";
+import { moveStart, type EventDraft, type EventTimes } from "@/lib/event-draft";
+import { originalTime } from "@/lib/time-zone";
+import { assigneeName, firstName } from "./avatar";
+import { useMembers } from "./planner-provider";
+import { TagPicker } from "./tag-picker";
+import { Field, OwnerVisibility } from "./task-fields";
+
+type MomentProps = {
+  label: string;
+  value: string;
+  allDay: boolean;
+  min?: string;
+  onChange: (clock: string) => void;
+};
+
+/** A date, and a time unless it is all day. */
+function MomentField({ label, value, allDay, min = "2000-01-01", onChange }: MomentProps) {
+  const [date, time] = value.split("T");
+  return (
+    <Field label={label}>
+      {(id) => (
+        <div className="flex flex-wrap gap-2">
+          <input
+            id={id}
+            type="date"
+            required
+            min={min}
+            max="2100-12-31"
+            className="field w-auto flex-[2_1_10rem]"
+            value={date}
+            onChange={(event) => onChange(`${event.target.value}T${time}`)}
+          />
+          {!allDay && (
+            <input
+              type="time"
+              required
+              aria-label={`${label} at`}
+              className="field w-auto flex-[1_1_8rem]"
+              value={time}
+              onChange={(event) => onChange(`${date}T${event.target.value}`)}
+            />
+          )}
+        </div>
+      )}
+    </Field>
+  );
+}
+
+function WhenFields({ value, onChange }: { value: EventTimes; onChange: (value: EventTimes) => void }) {
+  return (
+    <div className="grid gap-4">
+      <label className="flex min-h-target cursor-pointer items-center gap-3">
+        <input
+          type="checkbox"
+          className="size-5 accent-accent"
+          checked={value.allDay}
+          onChange={(event) => onChange({ ...value, allDay: event.target.checked })}
+        />
+        All day
+      </label>
+      <div className="grid gap-4">
+        <MomentField
+          label="Starts"
+          value={value.start}
+          allDay={value.allDay}
+          onChange={(start) => onChange(moveStart(value, start))}
+        />
+        <MomentField
+          label="Ends"
+          value={value.end}
+          allDay={value.allDay}
+          min={value.start.split("T")[0] || undefined}
+          onChange={(end) => onChange({ ...value, end })}
+        />
+      </div>
+    </div>
+  );
+}
+
+type Props = {
+  draft: EventDraft;
+  set: (values: Partial<EventDraft>) => void;
+  ownerId: string;
+  /** When it was before editing, to say which time zone it was planned in. */
+  saved?: EventWhen;
+};
+
+/** Everything about an event except its title and notes. */
+export function EventFields({ draft, set, ownerId, saved }: Props) {
+  const { members, viewer } = useMembers();
+  const [switched, setSwitched] = useState("");
+  const other = members.find((member) => !member.isViewer);
+  const planned = saved && !saved.allDay ? originalTime(saved.startsAt, saved.timeZone) : "";
+
+  // A private event can only be for its owner, so changing one may change the other.
+  function choosePerson(person: Person) {
+    const mustShare = draft.visibility === "private" && person !== viewer?.id;
+    set({ person, ...(mustShare && { visibility: "shared" }) });
+    setSwitched(mustShare ? `Switched to shared so ${other ? firstName(other) : "the other person"} can see it.` : "");
+  }
+  function chooseVisibility(visibility: EventDraft["visibility"]) {
+    const onlyMe = visibility === "private" && viewer && draft.person !== viewer.id;
+    set({ visibility, ...(onlyMe && { person: viewer.id }) });
+    setSwitched(onlyMe ? "A private event is just for you, so it’s now for you only." : "");
+  }
+
+  return (
+    <>
+      <div>
+        <WhenFields value={draft.when} onChange={(when) => set({ when })} />
+        {planned && !draft.when.allDay && (
+          <p className="mt-1 text-sm text-muted">These times are where you are now. It starts at {planned}.</p>
+        )}
+      </div>
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <Field label="Who it’s for">
+          {(id) => (
+            <select id={id} className="field" value={draft.person} onChange={(e) => choosePerson(e.target.value)}>
+              {["both", ...members.map((member) => member.id)].map((person) => (
+                <option key={person} value={person}>
+                  {assigneeName(person, members)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <OwnerVisibility ownerId={ownerId} value={draft.visibility} mustShare={false} onChange={chooseVisibility} />
+      </div>
+      <p role="status" className="text-sm text-muted empty:hidden">
+        {switched}
+      </p>
+      <Field label="Place">
+        {(id) => (
+          <input
+            id={id}
+            maxLength={200}
+            autoComplete="off"
+            className="field"
+            value={draft.location}
+            onChange={(event) => set({ location: event.target.value })}
+          />
+        )}
+      </Field>
+      <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
+    </>
+  );
+}

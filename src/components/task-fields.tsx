@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import type { Assignee, Task } from "@/server/data";
-import { assigneeName } from "./avatar";
+import { assigneeName, firstName } from "./avatar";
 import { GlidePill } from "./glide-pill";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
@@ -102,5 +102,33 @@ export function VisibilityField({ value, onChange, mustShare }: VisibilityProps)
         <p className="mt-1 text-sm text-muted">To make this private, assign it to yourself or nobody.</p>
       )}
     </fieldset>
+  );
+}
+
+/** Only the owner can change who sees an item. The other person is told whose it is. */
+export function OwnerVisibility({ ownerId, ...props }: VisibilityProps & { ownerId: string }) {
+  const owner = useMembers().find(ownerId);
+  if (owner?.isViewer) return <VisibilityField {...props} />;
+  return (
+    <p className="text-sm text-muted">
+      Shared by {owner ? firstName(owner) : "the other person"}, who is the only one who can make it private.
+    </p>
+  );
+}
+
+export function NotesField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <Field label="Notes">
+      {(id) => (
+        <textarea
+          id={id}
+          rows={6}
+          maxLength={100_000}
+          className="field resize-y"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </Field>
   );
 }

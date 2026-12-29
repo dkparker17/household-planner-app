@@ -322,14 +322,16 @@ dialog::backdrop {
   }
 }
 
-/* iPhones otherwise draw date fields wider than their column, over whatever is beside them. */
-input[type="date"] {
+/* iPhones otherwise draw date and time fields wider than their column, over whatever is beside them. */
+input[type="date"],
+input[type="time"] {
   appearance: none;
   min-width: 0;
   max-width: 100%;
 }
 
-input[type="date"]::-webkit-date-and-time-value {
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
   text-align: start;
 }
 

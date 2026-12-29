@@ -1,6 +1,7 @@
 const STYLES = {
   primary: "bg-accent px-4 text-on-accent hover:opacity-90",
   secondary: "border border-line bg-surface px-4 hover:bg-accent-soft",
+  icon: "grid w-target shrink-0 place-items-center border border-line bg-surface hover:bg-accent-soft",
   danger: "px-3 text-danger hover:bg-danger-soft",
 };
 
