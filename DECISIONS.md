@@ -372,6 +372,16 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** the screen has to drop the few extra events it is sent.
 
+## 43. A task can be for both people
+
+**Chosen:** a task can be assigned to one person, both or nobody. A task for both shows both icons, appears in each person's Mine, and must be shared. It is still one task, so either person can finish it for both.
+
+**Stored as its own yes-or-no column.** For events, an empty person means both (decision 38). For tasks, empty already means nobody in particular, and "nobody has picked this up" is worth telling apart from "we're both doing it". The database refuses a task that is for both and also for one person.
+
+**Rejected:** a table of assignees, which can't enforce the sharing rule with a simple constraint. A separate tick for each person, which turns one task into two. Someone who needs that can add two tasks.
+
+**Cost:** two columns describe one thing, so all changes go through one function that sets them together.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
