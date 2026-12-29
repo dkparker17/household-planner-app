@@ -298,6 +298,22 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** each check ran once, so this is a good sign and not a guarantee. The privacy and approval rules don't depend on it, because the server enforces them. Prepaid credit is shared with other projects on the account, and chat stops if it runs out.
 
+## 35. Motion without an animation library
+
+**Chosen:** plain CSS and the browser's own animation tools, with every duration, distance and easing set as a variable in `globals.css`. Each animation explains a change: the highlight slides between options, a view comes in from its tab's side, a task grows into its dialog, and a finished task shows its tick before folding away. Reduced motion sets the distances to zero, so new animations that use the variables follow it too.
+
+**Rejected:** an animation library, which every page would have to load for effects this small. The browser's View Transitions, which freeze the page while they run and would sit awkwardly over open dialogs.
+
+**Cost:** closing a dialog animates a copy of it that can't be clicked, because the real one has already gone. A finished task stays in its section for just under a second, although it is saved at once.
+
+## 36. Hold to delete only when there is no undo
+
+**Chosen:** deleting a tag needs a press and hold, because it can't be undone. The keyboard and screen readers confirm with one press, since they have already passed the question beside it. Deleting a task stays a single press with Undo.
+
+**Rejected:** holding for every delete, which slows down something that is easy to reverse.
+
+**Cost:** two ways of deleting to learn.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
