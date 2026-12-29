@@ -1,0 +1,78 @@
+import "server-only";
+import { asc, count, eq, sql } from "drizzle-orm";
+import { MAX_MEMBERS } from "../allowlist";
+import { householdMembers, households, users } from "../db/schema";
+import type { Database } from "../db/types";
+import type { Viewer } from "./viewer";
+
+export class HouseholdFullError extends Error {
+  constructor() {
+    super("This household already has two members.");
+    this.name = "HouseholdFullError";
+  }
+}
+
+// Any fixed number works, as long as nothing else in this database uses it.
+const JOIN_LOCK = 4_815_001;
+
+async function findHouseholdId(db: Pick<Database, "select">, userId: string) {
+  const [row] = await db
+    .select({ householdId: householdMembers.householdId })
+    .from(householdMembers)
+    .where(eq(householdMembers.userId, userId));
+  return row?.householdId;
+}
+
+/**
+ * Returns the user's household. The first person creates it, the second joins.
+ * Safe to call on every request. Only call it for a user who passed the allowlist.
+ */
+export async function ensureMembership(db: Database, userId: string): Promise<string> {
+  const existing = await findHouseholdId(db, userId);
+  if (existing) return existing;
+
+  return db.transaction(async (tx) => {
+    // Transaction-level, so it is released at commit or rollback. A session-level
+    // lock would break here: the pooler can give each transaction a different connection.
+    await tx.execute(sql`select pg_advisory_xact_lock(${JOIN_LOCK})`);
+
+    // Look again: another request may have finished while this one waited.
+    const joined = await findHouseholdId(tx, userId);
+    if (joined) return joined;
+
+    const [found] = await tx
+      .select({ id: households.id })
+      .from(households)
+      .orderBy(asc(households.createdAt))
+      .limit(1);
+    const household =
+      found ??
+      (await tx.insert(households).values({ name: "Our household" }).returning({ id: households.id }))[0];
+
+    const [{ members }] = await tx
+      .select({ members: count() })
+      .from(householdMembers)
+      .where(eq(householdMembers.householdId, household.id));
+    if (members >= MAX_MEMBERS) throw new HouseholdFullError();
+
+    await tx.insert(householdMembers).values({ householdId: household.id, userId });
+    await tx
+      .update(users)
+      .set({ color: members === 0 ? "teal" : "coral" })
+      .where(eq(users.id, userId));
+    return household.id;
+  });
+}
+
+export type Member = { id: string; name: string; color: "teal" | "coral"; isViewer: boolean };
+
+/** The people in the viewer's own household, with no emails or other account details. */
+export async function listMembers(db: Database, viewer: Viewer): Promise<Member[]> {
+  const rows = await db
+    .select({ id: users.id, name: users.name, color: users.color })
+    .from(householdMembers)
+    .innerJoin(users, eq(users.id, householdMembers.userId))
+    .where(eq(householdMembers.householdId, viewer.householdId))
+    .orderBy(asc(householdMembers.joinedAt));
+  return rows.map((row) => ({ ...row, isViewer: row.id === viewer.userId }));
+}
