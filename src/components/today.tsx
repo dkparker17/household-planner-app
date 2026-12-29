@@ -1,17 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import type { TaskSummary } from "@/server/data";
+import type { EventSummary, TaskSummary } from "@/server/data";
 import { useToday, useTodayView } from "@/lib/browser-state";
+import { onDay, toEntries } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
-import { groupTasks, hasAnyTag, inView, type Section } from "@/lib/today";
-import { SignedOutError } from "@/lib/task-client";
+import { eventInView, groupTasks, hasAnyTag, inView, type Section } from "@/lib/today";
+import { useCalendar } from "@/lib/use-events";
 import { useFresh } from "@/lib/use-fresh";
 import { useTags } from "@/lib/use-tags";
 import { useTaskList } from "@/lib/use-tasks";
+import { EventEditor } from "./event-editor";
+import { EventRow } from "./event-row";
 import { useMembers } from "./planner-provider";
-import { EmptyState } from "./screen";
+import { EmptyState, LoadProblem } from "./screen";
 import { SkeletonList } from "./skeleton";
 import { Slide } from "./slide";
 import { Switch } from "./switch";
@@ -31,10 +34,15 @@ const SECTIONS: { key: Section; title: string; collapsed?: boolean }[] = [
   { key: "done", title: "Done today", collapsed: true },
 ];
 
-export function Today({ initialTasks }: { initialTasks: TaskSummary[] }) {
+type Props = { initialTasks: TaskSummary[]; initialEvents: EventSummary[] };
+
+export function Today({ initialTasks, initialEvents }: Props) {
   const { viewer } = useMembers();
-  const { data: tasks, error } = useTaskList(initialTasks);
+  const { data: tasks, error: taskError } = useTaskList(initialTasks);
   const today = useToday();
+  const calendar = useCalendar(today ? { from: today, to: today } : null, { events: initialEvents, finished: [] });
+  const events = calendar.data?.events ?? initialEvents;
+  const error = taskError ?? calendar.error;
   const [view, setView] = useTodayView();
   const tags = useTags();
   const [chosen, setChosen] = useState<string[]>([]);
@@ -42,7 +50,9 @@ export function Today({ initialTasks }: { initialTasks: TaskSummary[] }) {
   const [managing, setManaging] = useState<{ from: Element } | null>(null);
   const [opened, setOpened] = useState<{ id: string; from: Element | null } | null>(null);
   const [leaving, setLeaving] = useState<string[]>([]);
+  const [openedEvent, setOpenedEvent] = useState<{ id: string; from: Element | null } | null>(null);
   const [fresh, seen] = useFresh(tasks);
+  const [freshEvents, eventSeen] = useFresh(events, today ?? "");
 
   function finish(id: string) {
     setLeaving((ids) => [...ids, id]);
@@ -53,6 +63,12 @@ export function Today({ initialTasks }: { initialTasks: TaskSummary[] }) {
   if (!today || !viewer) return <SkeletonList label="Loading your tasks…" />;
 
   const filter = knownTags(chosen, tags); // A deleted tag must not keep hiding things.
+  // The server sends a day to spare on each side, because only the device knows its date.
+  const eventsToday = onDay(toEntries(events, []), today).flatMap((entry) =>
+    entry.kind === "event" && eventInView(entry.event, view, viewer.id) && hasAnyTag(entry.event, filter)
+      ? [entry.event]
+      : [],
+  );
   const inThisView = tasks.filter((task) => inView(task, view, viewer.id));
   const visible = inThisView.filter((task) => hasAnyTag(task, filter));
   // A task just ticked off keeps its place for a moment, so the tick can be seen.
@@ -98,25 +114,32 @@ export function Today({ initialTasks }: { initialTasks: TaskSummary[] }) {
           {tags.length > 0 ? "Edit tags" : "Add tags"}
         </button>
       </div>
-      {error && (
-        <p role="alert" className="mb-section rounded-panel bg-danger-soft p-panel text-sm text-danger">
-          {error instanceof SignedOutError ? (
-            <>
-              You’ve been signed out. <a href="/sign-in" className="font-semibold underline">Sign in</a>
-            </>
-          ) : (
-            "Can’t reach the planner. This list may be out of date."
-          )}
-        </p>
-      )}
+      {error && <LoadProblem error={error} />}
       <Slide at={Object.keys(VIEWS).indexOf(view)}>
+        {eventsToday.length > 0 && (
+          <section aria-label="Events today" className="mb-section">
+            <h2 className="mb-2 font-semibold">Events today</h2>
+            <ul className="panel overflow-hidden">
+              {eventsToday.map((event) => (
+                <EventRow
+                  key={event.id}
+                  event={event}
+                  today={today}
+                  fresh={freshEvents.includes(event.id)}
+                  onSeen={() => eventSeen(event.id)}
+                  onOpen={(from) => setOpenedEvent({ id: event.id, from })}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
         {nothing ? (
           <EmptyState>
             {filter.length > 0
-              ? "Nothing here with those tags."
+              ? "No tasks here with those tags."
               : othersOnly
                 ? "Nothing for you right now. Everyone’s tasks are one tap away."
-                : "Nothing to do. Add a task to get started."}
+                : "No tasks to do. Add one to get started."}
           </EmptyState>
         ) : (
           <div className="grid gap-section">
@@ -164,6 +187,9 @@ export function Today({ initialTasks }: { initialTasks: TaskSummary[] }) {
       </Slide>
       {managing && <TagManager from={managing.from} onClose={() => setManaging(null)} />}
       {opened && <TaskEditor key={opened.id} {...opened} today={today} onClose={() => setOpened(null)} />}
+      {openedEvent && (
+        <EventEditor key={openedEvent.id} {...openedEvent} today={today} onClose={() => setOpenedEvent(null)} />
+      )}
     </div>
   );
 }

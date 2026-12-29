@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { EmptyState, Screen } from "@/components/screen";
-import { requireViewer } from "@/server/data";
+import { Calendar } from "@/components/calendar";
+import { Screen } from "@/components/screen";
+import { getTasks } from "@/server/data";
 
 export const metadata: Metadata = { title: "Calendar" };
 
 export default async function CalendarPage() {
-  await requireViewer(); // Layouts don't re-run on navigation, so each page checks too.
+  const tasks = await getTasks(); // Checks who is asking, like every function in @/server/data.
   return (
     <Screen title="Calendar">
-      <EmptyState>The calendar isn’t ready yet.</EmptyState>
+      <Calendar initialTasks={tasks} />
     </Screen>
   );
 }

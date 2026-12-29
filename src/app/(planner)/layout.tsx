@@ -25,7 +25,7 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
         <main className="max-lg:has-data-chat-tab:hidden px-gutter pt-section pb-40 lg:overflow-x-clip lg:overflow-y-auto lg:px-10 lg:py-8">
-          <div className="mx-auto max-w-2xl">
+          <div className="mx-auto max-w-2xl has-data-wide:max-w-7xl">
             <QuickAdd />
             <PageSlide>{children}</PageSlide>
           </div>

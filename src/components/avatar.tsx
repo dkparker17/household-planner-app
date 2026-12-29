@@ -11,11 +11,11 @@ export function assigneeName(to: Assignee, members: Member[]): string {
   return !member ? "Nobody" : member.isViewer ? "Me" : firstName(member);
 }
 
-export function Avatar({ member }: { member: Member }) {
+export function Avatar({ member, small }: { member: Member; small?: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`grid size-6 shrink-0 place-items-center rounded-pill text-xs font-semibold text-on-accent ${COLORS[member.color]}`}
+      className={`grid ${small ? "size-5" : "size-6"} shrink-0 place-items-center rounded-pill text-xs font-semibold text-on-accent ${COLORS[member.color]}`}
     >
       {member.name.trim().charAt(0).toUpperCase()}
     </span>
