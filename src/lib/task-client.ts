@@ -10,13 +10,13 @@ import type {
   UndoAction,
 } from "@/server/data";
 
-type SignedOut = { ok: false; reason: "signed_out" };
+export type SignedOut = { ok: false; reason: "signed_out" };
 type Answer<T, R = Refusal> = ({ ok: true } & T) | R | SignedOut;
 
 export class SignedOutError extends Error {}
 
 /** Refusals are returned, because the screen has to explain them. Broken connections throw. */
-async function send<T, R = Refusal>(method: string, path: string, body?: unknown): Promise<Answer<T, R>> {
+export async function send<T, R = Refusal>(method: string, path: string, body?: unknown): Promise<Answer<T, R>> {
   const response = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },

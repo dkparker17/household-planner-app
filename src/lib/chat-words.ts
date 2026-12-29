@@ -1,0 +1,167 @@
+import type { Activity, Confirmation, Exchange, Member, Problem, Tag } from "@/server/data";
+import type { ChatRefusal } from "./chat-client";
+import { formatDay, localDate } from "./dates";
+
+// Everything the chat says about changes is worded here, from saved data and never from Claude's reply.
+
+const PROBLEMS: Record<Problem, string> = {
+  setup: "Chat needs attention: check the Claude API key and credit.",
+  unavailable: "Claude is busy or can’t be reached. Try again in a few minutes.",
+  declined: "Claude couldn’t help with that one.",
+  too_long: "That turned out too long to answer. Try asking for less at once.",
+  timeout: "That took too long, so it was stopped.",
+  interrupted: "This was interrupted before it finished.",
+  error: "Something went wrong with this answer.",
+};
+export const explainProblem = (problem: Problem | null) => PROBLEMS[problem ?? "error"];
+
+const REFUSALS: Record<ChatRefusal["reason"], string> = {
+  invalid: "That message couldn’t be sent.",
+  already_sent: "That message was already sent.",
+  busy: "Claude is still answering your last message.",
+  daily_limit: "You’ve reached today’s limit of 40 messages. Try again later.",
+  chat_off: "Chat isn’t turned on yet.",
+  signed_out: "You’ve been signed out. Sign in again in another tab, then retry.",
+};
+export const explainRefusal = (refusal: ChatRefusal) => REFUSALS[refusal.reason];
+
+/** "a, b and c" */
+export function listed(words: string[]): string {
+  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+const FIELDS: Record<string, string> = {
+  title: "title",
+  notes: "notes",
+  dueDate: "due date",
+  priority: "priority",
+  assigneeId: "person",
+  visibility: "who can see it",
+  tagIds: "tags",
+};
+const fields = (names: string[]) => listed(names.map((name) => FIELDS[name] ?? "").filter(Boolean)) || "details";
+
+export type ChangeLine = { id: string; what: string; title: string; undone: boolean };
+
+/** One line per task: what this message did to it, in total. Expects the oldest change first. */
+export function summarize(changes: Activity[]): ChangeLine[] {
+  const ids = [...new Set(changes.map((change) => change.itemId))];
+  return ids.map((id) => {
+    const all = changes.filter((change) => change.itemId === id);
+    const lastUndo = all.findLastIndex((change) => change.action === "undo");
+    const undone = lastUndo === all.length - 1;
+    const made = undone ? all.filter((change) => change.action !== "undo") : all.slice(lastUndo + 1);
+    const did = (action: Activity["action"]) => made.some((change) => change.action === action);
+    const edited = [...new Set(made.flatMap((change) => (change.action === "update" ? change.changed : [])))];
+    const what = did("delete")
+      ? "Deleted"
+      : did("create")
+        ? "Added"
+        : [
+            edited.length > 0 && `Changed ${fields(edited)}`,
+            did("complete") && "Completed",
+            did("reopen") && "Marked not done",
+          ]
+            .filter(Boolean)
+            .join(", ");
+    return { id, what, title: all[0].title, undone };
+  });
+}
+
+type Held = Confirmation["changes"][number];
+type Known = { members: Member[]; tags: Tag[]; today: string };
+
+/** Spells out what the button will do, with the new values, so nobody approves something they can't see. */
+export function describeHeld(change: Held, { members, tags, today }: Known): { what: string; details: string[] } {
+  const name = change.title === null ? "a task that’s no longer available" : `“${change.title}”`;
+  const other = members.find((member) => !member.isViewer);
+  const others = other ? other.name.trim().split(/\s+/)[0] : "the other person";
+  if (change.action === "delete") return { what: `Delete ${name}`, details: [] };
+  if (change.action === "complete") {
+    return { what: change.completed ? `Complete ${name}` : `Mark ${name} as not done`, details: [] };
+  }
+
+  const values = change.action === "create" ? change.input : change.changes;
+  const details: string[] = [];
+  if (change.action === "update" && values.title !== undefined) details.push(`New title: “${values.title}”`);
+  if (values.dueDate !== undefined) {
+    details.push(values.dueDate ? `Due ${formatDay(String(values.dueDate), today)}` : "No due date");
+  }
+  if (values.assigneeId !== undefined) {
+    const person = members.find((member) => member.id === values.assigneeId);
+    details.push(person ? `For ${person.isViewer ? "you" : others}` : "For nobody in particular");
+  }
+  if (values.priority !== undefined) details.push(values.priority === "high" ? "High priority" : "Normal priority");
+  if (Array.isArray(values.tagIds)) {
+    const names = tags.filter((tag) => (values.tagIds as string[]).includes(tag.id)).map((tag) => tag.name);
+    details.push(names.length > 0 ? `Tags: ${names.join(", ")}` : "No tags");
+  }
+  if (values.notes) details.push(change.action === "create" ? "With notes" : "Replace the notes");
+  else if (values.notes === "" && change.action === "update") details.push("Clear the notes");
+
+  if (change.action === "create") {
+    return { what: `Add ${name}`, details: [values.visibility === "private" ? "Private" : "Shared", ...details] };
+  }
+  if (values.visibility === "shared") return { what: `Share ${name} with ${others}`, details };
+  if (values.visibility === "private") details.push(`Hidden from ${others}`);
+  return { what: `Change ${name}`, details };
+}
+
+/** Says what the button does instead of a bare "OK". */
+export function approveLabel(changes: Held[]): string {
+  const all = (test: (change: Held) => boolean) => changes.every(test);
+  const many = changes.length > 1 ? ` ${changes.length}` : "";
+  if (all((c) => c.action === "delete")) return many ? `Delete${many} tasks` : "Delete task";
+  if (all((c) => c.action === "create")) return many ? `Add${many} tasks` : "Add task";
+  if (!many && changes[0]?.action === "update" && changes[0].changes.visibility === "shared") return "Share task";
+  return many ? `Approve${many} changes` : "Approve change";
+}
+
+const name = (title: string | null | undefined) => (title ? `“${title}”` : "a task that’s no longer available");
+
+/** Which approved changes couldn't be made. Empty if all of them were. */
+export function explainRefused(changes: Held[], refused: { index: number; reason: string }[]): string {
+  if (refused.length === 0) return "";
+  const parts = refused.map(({ index, reason }) =>
+    reason === "conflict" ? `${name(changes[index]?.title)} (changed since)` : name(changes[index]?.title),
+  );
+  return `Not done: ${listed(parts)}.`;
+}
+
+export function explainSkipped(exchange: Exchange, skipped: { id: string; latest: { title: string } | null }[]): string {
+  if (skipped.length === 0) return "";
+  const titles = skipped.map(({ id, latest }) =>
+    name(latest?.title ?? exchange.changes.find((change) => change.itemId === id)?.title),
+  );
+  return `Left as it is, because it changed since: ${listed(titles)}.`;
+}
+
+const DID: Record<Activity["action"], string> = {
+  create: "added",
+  update: "changed",
+  complete: "completed",
+  reopen: "marked not done:",
+  delete: "deleted",
+  restore: "brought back",
+  undo: "undid a change to",
+};
+
+/** For example: who "Claude, for you", did "changed", title, and detail "due date". */
+export function describeActivity(entry: Activity, members: Member[]) {
+  const actor = members.find((member) => member.id === entry.actorId);
+  const person = !actor ? "Someone" : actor.isViewer ? "You" : actor.name.trim().split(/\s+/)[0];
+  return {
+    actor,
+    who: entry.source === "claude" ? `Claude, for ${person === "You" ? "you" : person},` : person,
+    did: DID[entry.action],
+    detail: entry.action === "update" ? fields(entry.changed) : "",
+  };
+}
+
+/** The time for today, and the day too for anything older. */
+export function formatWhen(iso: string, today: string): string {
+  const at = new Date(iso);
+  const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(at);
+  const day = localDate(at);
+  return day === today ? time : `${formatDay(day, today)}, ${time}`;
+}
