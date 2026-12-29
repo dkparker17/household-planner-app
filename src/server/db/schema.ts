@@ -220,6 +220,94 @@ export const taskTags = pgTable(
   ],
 );
 
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    /** Who it is for. Empty means both people, which the access layer always spells out. */
+    personId: uuid("person_id"),
+    // No default: code has to say which one it means.
+    visibility: text("visibility", { enum: ["private", "shared"] }).notNull(),
+    title: text("title").notNull(),
+    location: text("location").notNull().default(""),
+    /** The event's Markdown page, stored exactly as written. */
+    page: text("page").notNull().default(""),
+    allDay: boolean("all_day").notNull(),
+    // Timed events: exact moments, plus the time zone it was planned in.
+    startsAt: instant("starts_at"),
+    endsAt: instant("ends_at"),
+    timeZone: text("time_zone"),
+    // All-day events: plain dates, so no time zone can shift them. The end is the last day.
+    startDate: date("start_date", { mode: "string" }),
+    endDate: date("end_date", { mode: "string" }),
+    /** Goes up by one with every change, so a stale edit or undo can be refused. */
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: instant("deleted_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "events_owner_in_household",
+      columns: [t.householdId, t.ownerId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "events_person_in_household",
+      columns: [t.householdId, t.personId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    // "Is not null" matters: Postgres accepts a check whose answer is empty, so without
+    // it a private event for both people would be let through.
+    check(
+      "events_for_other_or_both_is_shared",
+      sql`${t.visibility} = 'shared' or (${t.personId} is not null and ${t.personId} = ${t.ownerId})`,
+    ),
+    check("events_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
+    check("events_title_length", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
+    check("events_location_length", sql`char_length(${t.location}) <= 200`),
+    check("events_page_length", sql`char_length(${t.page}) <= 100000`),
+    check(
+      "events_all_day_or_timed",
+      sql`case when ${t.allDay}
+        then num_nonnulls(${t.startDate}, ${t.endDate}) = 2 and num_nonnulls(${t.startsAt}, ${t.endsAt}, ${t.timeZone}) = 0
+        else num_nonnulls(${t.startDate}, ${t.endDate}) = 0 and num_nonnulls(${t.startsAt}, ${t.endsAt}, ${t.timeZone}) = 3
+      end`,
+    ),
+    // One of these is always empty, and an empty answer passes.
+    check("events_dates_in_order", sql`${t.endDate} >= ${t.startDate}`),
+    check("events_times_in_order", sql`${t.endsAt} > ${t.startsAt}`),
+    // Lets tags and links reference an event together with its household.
+    unique("events_household_id_id_unique").on(t.householdId, t.id),
+  ],
+);
+
+/** Both keys include the household, so a tag can't be put on another household's event. */
+export const eventTags = pgTable(
+  "event_tags",
+  {
+    householdId: uuid("household_id").notNull(),
+    eventId: uuid("event_id").notNull(),
+    tagId: uuid("tag_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.tagId] }),
+    foreignKey({
+      name: "event_tags_event_in_household",
+      columns: [t.householdId, t.eventId],
+      foreignColumns: [events.householdId, events.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "event_tags_tag_in_household",
+      columns: [t.householdId, t.tagId],
+      foreignColumns: [tags.householdId, tags.id],
+    }).onDelete("cascade"),
+    index("event_tags_tag_id_idx").on(t.tagId),
+  ],
+);
+
 /** Only the fields a change touched, with times as text. */
 export type Snapshot = Record<string, unknown>;
 
@@ -239,7 +327,7 @@ export const activityLog = pgTable(
     action: text("action", {
       enum: ["create", "update", "complete", "reopen", "delete", "restore", "undo"],
     }).notNull(),
-    itemType: text("item_type", { enum: ["task"] }).notNull(),
+    itemType: text("item_type", { enum: ["task", "event"] }).notNull(),
     itemId: uuid("item_id").notNull(),
     itemOwnerId: uuid("item_owner_id").notNull(),
     /** Private if the item was private before or after the change. Never updated later. */
@@ -264,7 +352,7 @@ export const activityLog = pgTable(
     check("activity_log_claude_has_batch", sql`${t.source} = 'user' or ${t.batchId} is not null`),
     check("activity_log_source_known", sql`${t.source} in ('user', 'claude')`),
     check("activity_log_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
-    check("activity_log_item_type_known", sql`${t.itemType} in ('task')`),
+    check("activity_log_item_type_known", sql`${t.itemType} in ('task', 'event')`),
     check(
       "activity_log_action_known",
       sql`${t.action} in ('create', 'update', 'complete', 'reopen', 'delete', 'restore', 'undo')`,
