@@ -1,4 +1,4 @@
-import type { TaskSummary } from "@/server/data";
+import type { EventSummary, TaskSummary } from "@/server/data";
 import { addDays, localDate } from "./dates";
 
 export type TodayView = "mine" | "everyone";
@@ -13,9 +13,13 @@ export function inView(task: TaskSummary, view: TodayView, viewerId: string): bo
   return task.assigneeId === null || task.assigneeId === "both" || task.assigneeId === viewerId;
 }
 
-/** Tasks with any of the chosen tags. With none chosen, everything passes. */
-export const hasAnyTag = (task: TaskSummary, tagIds: string[]) =>
-  tagIds.length === 0 || tagIds.some((id) => task.tagIds.includes(id));
+/** The same rule for events. Someone's private event is always for them. */
+export const eventInView = (event: Pick<EventSummary, "person">, view: TodayView, viewerId: string) =>
+  view === "everyone" || event.person === "both" || event.person === viewerId;
+
+/** Items with any of the chosen tags. With none chosen, everything passes. */
+export const hasAnyTag = (item: { tagIds: string[] }, tagIds: string[]) =>
+  tagIds.length === 0 || tagIds.some((id) => item.tagIds.includes(id));
 
 export type Section = "overdue" | "today" | "upcoming" | "undated" | "later" | "done";
 

@@ -7,3 +7,38 @@ export function isTimeZone(value: unknown): value is string {
     return false;
   }
 }
+
+export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** The clock and calendar in a time zone at one moment, such as "2027-01-14T14:00". */
+export function clockIn(iso: string, timeZone = deviceTimeZone()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((part) => part.type === type)!.value;
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+/** "America/New_York" becomes "New York". */
+const placeName = (timeZone: string) => timeZone.split("/").at(-1)!.replaceAll("_", " ");
+
+/** The start where it was planned, such as "5:00 PM in New York". Empty if the clocks agree. */
+export function originalTime(startsAt: string, timeZone: string): string {
+  if (!isTimeZone(timeZone)) return `planned in ${placeName(timeZone)} time`; // An outdated device.
+  const [here, there] = [clockIn(startsAt), clockIn(startsAt, timeZone)];
+  if (here === there) return "";
+  const otherDay = here.slice(0, 10) !== there.slice(0, 10);
+  const time = new Intl.DateTimeFormat(undefined, {
+    timeZone,
+    weekday: otherDay ? "short" : undefined,
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(startsAt));
+  return `${time} in ${placeName(timeZone)}`;
+}

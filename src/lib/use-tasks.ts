@@ -10,10 +10,11 @@ import {
 import { useToast } from "@/components/toasts";
 import type { NewTask, Task, TaskChanges, TaskSummary, UndoAction } from "@/server/data";
 import { useInUse } from "./browser-state";
+import type { CalendarItems } from "./event-client";
+import { CALENDAR, saveOptions, SAVING, TASKS } from "./refresh";
 import { explain, NO_CONNECTION, SignedOutError, taskClient } from "./task-client";
 import { TAGS } from "./use-tags";
 
-const LIST = ["tasks"];
 const POLL_EVERY = 5000;
 
 async function fetchList(client: QueryClient): Promise<TaskSummary[]> {
@@ -27,13 +28,13 @@ async function fetchList(client: QueryClient): Promise<TaskSummary[]> {
 export function useTaskList(initialData: TaskSummary[]) {
   const client = useQueryClient();
   const inUse = useInUse(() => {
-    void client.refetchQueries({ queryKey: LIST }, { cancelRefetch: false });
+    void client.refetchQueries({ queryKey: TASKS }, { cancelRefetch: false });
   });
   // A poll that overlaps a save could briefly bring back the old state.
-  const saving = useIsMutating({ mutationKey: LIST }) > 0;
+  const saving = useIsMutating({ mutationKey: SAVING }) > 0;
 
   return useQuery({
-    queryKey: LIST,
+    queryKey: TASKS,
     queryFn: () => fetchList(client),
     initialData,
     staleTime: POLL_EVERY,
@@ -59,33 +60,31 @@ function toSummary({ notes, ...rest }: Task): TaskSummary {
   return { ...rest, hasNotes: notes !== "" };
 }
 
-function putInList(client: QueryClient, summary: TaskSummary) {
-  client.setQueryData<TaskSummary[]>(LIST, (list) =>
-    list?.some((t) => t.id === summary.id)
-      ? list.map((t) => (t.id === summary.id ? summary : t))
-      : list && [...list, summary],
+/** The calendar has its own copy of finished tasks. */
+function changeFinished(client: QueryClient, change: (tasks: TaskSummary[]) => TaskSummary[]) {
+  client.setQueriesData<CalendarItems>({ queryKey: CALENDAR }, (items) =>
+    items && { ...items, finished: change(items.finished) },
   );
 }
 
-function removeFromList(client: QueryClient, id: string) {
-  client.setQueryData<TaskSummary[]>(LIST, (list) => list?.filter((t) => t.id !== id));
+function putInList(client: QueryClient, summary: TaskSummary) {
+  const swap = (list: TaskSummary[]) => list.map((t) => (t.id === summary.id ? summary : t));
+  client.setQueryData<TaskSummary[]>(TASKS, (list) =>
+    list?.some((t) => t.id === summary.id) ? swap(list) : list && [...list, summary],
+  );
+  changeFinished(client, swap);
 }
 
-/** Settings every save shares. The last one to finish fetches the true list. */
-function useSaveOptions() {
-  const client = useQueryClient();
-  return {
-    mutationKey: LIST,
-    onSettled: () => {
-      if (client.isMutating({ mutationKey: LIST }) === 1) void client.invalidateQueries({ queryKey: LIST });
-    },
-  };
+function removeFromList(client: QueryClient, id: string) {
+  const without = (list: TaskSummary[]) => list.filter((t) => t.id !== id);
+  client.setQueryData<TaskSummary[]>(TASKS, (list) => list && without(list));
+  changeFinished(client, without);
 }
 
 export function useCreateTask() {
   const client = useQueryClient();
   return useMutation({
-    ...useSaveOptions(),
+    ...saveOptions(client),
     mutationFn: (task: NewTask) => taskClient.create(task),
     onSuccess: (answer) => {
       if (answer.ok) putInList(client, toSummary(answer.task));
@@ -97,7 +96,7 @@ export function useCreateTask() {
 export function useUpdateTask() {
   const client = useQueryClient();
   return useMutation({
-    ...useSaveOptions(),
+    ...saveOptions(client),
     mutationFn: (save: { id: string; version: number; changes: TaskChanges }) =>
       taskClient.update(save.id, save.version, save.changes),
     onSuccess: (answer, { id }) => {
@@ -114,7 +113,7 @@ function useUndo() {
   const client = useQueryClient();
   const toast = useToast();
   const { mutate } = useMutation({
-    ...useSaveOptions(),
+    ...saveOptions(client),
     mutationFn: ({ task, action }: Undo) => taskClient.undo(task.id, action, task.version),
     onSuccess: (answer, { task }) => {
       if (answer.ok) putInList(client, toSummary(answer.task));
@@ -131,12 +130,17 @@ export function useCompleteTask(id: string) {
   const toast = useToast();
   const undo = useUndo();
   return useMutation({
-    ...useSaveOptions(),
+    ...saveOptions(client),
     scope: { id: `complete-${id}` }, // Quick double taps are sent in order.
     mutationFn: (completed: boolean) => taskClient.setCompleted(id, completed),
     onMutate: async (completed) => {
-      await client.cancelQueries({ queryKey: LIST });
-      const before = client.getQueryData<TaskSummary[]>(LIST)?.find((t) => t.id === id);
+      await client.cancelQueries({ queryKey: TASKS });
+      const finished = client.getQueriesData<CalendarItems>({ queryKey: CALENDAR });
+      const known = [
+        ...(client.getQueryData<TaskSummary[]>(TASKS) ?? []),
+        ...finished.flatMap(([, items]) => items?.finished ?? []),
+      ];
+      const before = known.find((t) => t.id === id);
       if (before) putInList(client, { ...before, completedAt: completed ? new Date().toISOString() : null });
       return before;
     },
@@ -165,7 +169,7 @@ export function useDeleteTask() {
   const toast = useToast();
   const undo = useUndo();
   return useMutation({
-    ...useSaveOptions(),
+    ...saveOptions(client),
     mutationFn: (id: string) => taskClient.remove(id),
     onSuccess: (answer, id) => {
       if (answer.ok) {

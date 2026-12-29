@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useInitialTags } from "@/components/planner-provider";
 import type { NewTag, Tag } from "@/server/data";
+import { refreshItems } from "./refresh";
 import { SignedOutError, taskClient } from "./task-client";
 
 export const TAGS = ["tags"];
@@ -19,6 +20,13 @@ export function useTags(): Tag[] {
     initialData: useInitialTags(),
     staleTime: 5000,
   }).data;
+}
+
+/** Puts chosen tags into words, such as "Health, Home". */
+export function useTagNames() {
+  const tags = useTags();
+  return (tagIds: string[]) =>
+    tags.filter((tag) => tagIds.includes(tag.id)).map((tag) => tag.name).join(", ") || "No tags";
 }
 
 export type TagChange =
@@ -43,10 +51,10 @@ export function useChangeTag() {
         return [...others, tag].sort((a, b) => a.name.localeCompare(b.name));
       });
     },
-    // Tasks too, because deleting a tag takes it off them.
+    // Items too, because deleting a tag takes it off them.
     onSettled: () => {
       void client.invalidateQueries({ queryKey: TAGS });
-      void client.invalidateQueries({ queryKey: ["tasks"] });
+      refreshItems(client);
     },
   });
 }

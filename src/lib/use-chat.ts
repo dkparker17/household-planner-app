@@ -6,11 +6,11 @@ import type { ChatEvent, Exchange } from "@/server/data";
 import { useInUse } from "./browser-state";
 import { chatClient } from "./chat-client";
 import { explainRefusal } from "./chat-words";
+import { refreshItems, SAVING } from "./refresh";
 import { NO_CONNECTION, SignedOutError } from "./task-client";
 
 const CHAT = ["chat"];
 const ACTIVITY = ["activity"];
-const TASKS = ["tasks"];
 
 type History = { available: boolean; exchanges: Exchange[] };
 type Live = { id: string; text: string; sentAt: string; reply: string };
@@ -44,7 +44,7 @@ export function useChat() {
   const exchanges = live ? [...saved.filter((e) => e.id !== live.id), inProgress(live, saved)] : saved;
 
   function refresh() {
-    void client.invalidateQueries({ queryKey: TASKS });
+    refreshItems(client);
     void client.invalidateQueries({ queryKey: ACTIVITY });
     return client.invalidateQueries({ queryKey: CHAT });
   }
@@ -102,9 +102,9 @@ function inProgress(live: Live, saved: Exchange[]): Exchange {
 function useRefreshAll() {
   const client = useQueryClient();
   return {
-    mutationKey: TASKS, // Pauses the task list's regular check while this saves.
+    mutationKey: SAVING, // Pauses the regular checks while this saves.
     onSettled: async () => {
-      void client.invalidateQueries({ queryKey: TASKS });
+      refreshItems(client);
       void client.invalidateQueries({ queryKey: ACTIVITY });
       await client.invalidateQueries({ queryKey: CHAT });
     },

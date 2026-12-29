@@ -1,9 +1,7 @@
 import type { Tag, Task } from "@/server/data";
 
-const FIELDS = ["title", "notes", "dueDate", "priority", "assigneeId", "visibility", "tagIds"] as const;
-
 /** The parts of a task a person can edit. */
-export type Draft = Pick<Task, (typeof FIELDS)[number]>;
+export type Draft = Pick<Task, "title" | "notes" | "dueDate" | "priority" | "assigneeId" | "visibility" | "tagIds">;
 
 export function toDraft(task: Task): Draft {
   const { title, notes, dueDate, priority, assigneeId, visibility, tagIds } = task;
@@ -11,28 +9,22 @@ export function toDraft(task: Task): Draft {
 }
 
 /** Tags are a set, so the order they were chosen in is not a change. */
-function same(a: Draft[keyof Draft], b: Draft[keyof Draft]): boolean {
+function same(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((id) => b.includes(id));
-  return a === b;
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** Only the fields that differ, so saving never sends something the person didn't touch. */
-export function changedFields(from: Draft, to: Draft): Partial<Draft> {
-  return Object.fromEntries(
-    FIELDS.filter((field) => !same(from[field], to[field])).map((field) => [field, to[field]]),
-  );
+export function changedFields<D extends object>(from: D, to: D): Partial<D> {
+  const changed = (Object.keys(from) as (keyof D)[]).filter((field) => !same(from[field], to[field]));
+  return Object.fromEntries(changed.map((field) => [field, to[field]])) as Partial<D>;
 }
 
 /**
  * After a conflict: the person's edits that the latest version doesn't already have.
  * `kept` holds edits still waiting from an earlier conflict; newer typing wins.
  */
-export function unsavedEdits(
-  base: Draft,
-  draft: Draft,
-  latest: Draft,
-  kept: Partial<Draft> = {},
-): Partial<Draft> {
+export function unsavedEdits<D extends object>(base: D, draft: D, latest: D, kept: Partial<D> = {}): Partial<D> {
   return changedFields(latest, { ...latest, ...kept, ...changedFields(base, draft) });
 }
 
