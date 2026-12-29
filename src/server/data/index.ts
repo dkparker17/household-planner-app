@@ -7,6 +7,7 @@ import { answerMessage, type ChatEvent } from "../chat/answer";
 import { connectToClaude } from "../chat/claude";
 import { getDb } from "../db/client";
 import { getEnv } from "../env";
+import * as activity from "./activity";
 import * as chat from "./chat";
 import * as household from "./household";
 import * as tags from "./tags";
@@ -83,6 +84,10 @@ export const tagApi = {
   remove: (id: string) => asViewer((v) => tags.deleteTag(getDb(), v, id)),
 };
 
+export const activityApi = {
+  list: () => asViewer(async (v) => ({ ok: true as const, activity: await activity.listActivity(getDb(), v) })),
+};
+
 export const chatApi = {
   /** `available` is false until an API key is set. */
   list: () =>
@@ -104,7 +109,8 @@ export const chatApi = {
 };
 
 export type { ChatEvent } from "../chat/answer";
-export type { Confirmation, Exchange, Problem } from "./chat";
+export type { Activity } from "./activity";
+export type { Confirmation, Decision, Exchange, Problem, SendRefusal } from "./chat";
 export type { Member } from "./household";
 export type { NewTag, Tag, TagRefusal } from "./tags";
-export type { NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
+export type { BatchUndo, NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
