@@ -94,6 +94,14 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** one connection only, hence the separate Neon test in decision 5.
 
+## 11. GitHub runs the checks, without any secrets
+
+**Chosen:** every pull request and every merge to `main` runs the unit and permission tests, type checks, lint and build. The workflow has no database, Google or auth secrets, and its token can only read the code.
+
+**Rejected:** running the Neon test there too. It would mean storing a database password on GitHub to test code that rarely changes. Run `npm run test:neon` by hand after changing how people join a household.
+
+**Cost:** a failed check is a warning, not a barrier. GitHub's free plan can't block merging on a private repo, and Vercel deploys `main` without waiting for the checks. Look for the green tick before merging.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.

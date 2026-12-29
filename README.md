@@ -28,6 +28,8 @@ You need Node 24, a Neon project and a Google OAuth client.
 | `npm run db:generate` | Creates a migration after a schema change |
 | `npm run db:migrate` | Applies migrations |
 
+GitHub runs the tests, type checks, lint and build on every pull request. It can't block a merge on the free plan, so check for the green tick first.
+
 ## Vercel environments
 
 | Variable | Production | Preview |
