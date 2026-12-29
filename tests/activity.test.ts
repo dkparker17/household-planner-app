@@ -1,11 +1,13 @@
 import { and, asc, eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listActivity, type Origin } from "@/server/data/activity";
+import { createTag, deleteTag } from "@/server/data/tags";
 import {
   createTask,
   deleteTask,
   getTask,
   setTaskCompleted,
+  undoBatch,
   undoTask,
   updateTask,
   type NewTask,
@@ -38,6 +40,7 @@ async function ok(result: Promise<Result>): Promise<Task> {
 }
 const add = (input: Partial<NewTask> = {}, origin?: Origin) =>
   ok(createTask(db, owner, { title: "Buy milk", visibility: "shared", ...input }, origin));
+const chat = (): Origin & { batchId: string } => ({ source: "claude", batchId: crypto.randomUUID() });
 const open = (task: Task, viewer = owner) => ok(getTask(db, viewer, task.id));
 const entries = (task: Task) =>
   db.select().from(activityLog).where(eq(activityLog.itemId, task.id)).orderBy(asc(activityLog.version));
@@ -154,5 +157,135 @@ describe("who can see an entry", () => {
       ["action", "actorId", "changed", "createdAt", "id", "itemId", "itemType", "source", "title"].sort(),
     );
     expect(JSON.stringify(latest)).not.toContain("A long page");
+  });
+});
+
+describe("undoing a chat message", () => {
+  it("restores every kind of change at once", async () => {
+    const red = await createTag(db, owner, { name: crypto.randomUUID().slice(0, 8), color: "coral" });
+    if (!red.ok) throw new Error(red.reason);
+    const edited = await add({ title: "Edit me", notes: "Page", dueDate: "2027-03-14", tagIds: [red.tag.id] });
+    const finished = await add({ title: "Finish me" });
+    const removed = await add({ title: "Delete me" });
+    const from = chat();
+    const created = await add({ title: "New" }, from);
+    await ok(
+      updateTask(
+        db,
+        owner,
+        edited.id,
+        1,
+        { title: "Edited", notes: "", dueDate: null, priority: "high", assigneeId: other.userId, tagIds: [] },
+        from,
+      ),
+    );
+    await ok(setTaskCompleted(db, owner, finished.id, true, from));
+    await ok(deleteTask(db, owner, removed.id, from));
+
+    const result = await undoBatch(db, owner, from.batchId);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.skipped).toEqual([]);
+    expect(result.undone.sort()).toEqual([edited.id, finished.id, removed.id, created.id].sort());
+    expect(await open(edited)).toEqual({ ...edited, version: 3 });
+    expect(await open(finished)).toEqual({ ...finished, version: 3 });
+    expect(await open(removed)).toEqual({ ...removed, version: 3 });
+    expect(await getTask(db, owner, created.id)).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  it("returns to how the task was before several changes in one message", async () => {
+    const task = await add({ title: "First", priority: "high" });
+    const from = chat();
+    await ok(updateTask(db, owner, task.id, 1, { title: "Second" }, from));
+    await ok(updateTask(db, owner, task.id, 2, { title: "Third", priority: "normal" }, from));
+    await ok(setTaskCompleted(db, owner, task.id, true, from));
+    await undoBatch(db, owner, from.batchId);
+    expect(await open(task)).toEqual({ ...task, version: 5 });
+  });
+
+  it("puts back the exact time a task was completed", async () => {
+    const task = await add();
+    const done = await ok(setTaskCompleted(db, owner, task.id, true));
+    const from = chat();
+    await ok(setTaskCompleted(db, owner, task.id, false, from));
+    await undoBatch(db, owner, from.batchId);
+    expect((await open(task)).completedAt).toBe(done.completedAt);
+  });
+
+  it("skips a task changed since, says which, and still undoes the rest", async () => {
+    const [kept, undone] = [await add({ title: "Kept" }), await add({ title: "Undone" })];
+    const from = chat();
+    await ok(updateTask(db, owner, kept.id, 1, { title: "By Claude" }, from));
+    await ok(updateTask(db, owner, undone.id, 1, { title: "By Claude" }, from));
+    const latest = await ok(updateTask(db, other, kept.id, 2, { notes: "Mine" }));
+    expect(await undoBatch(db, owner, from.batchId)).toEqual({
+      ok: true,
+      undone: [undone.id],
+      skipped: [{ id: kept.id, latest }],
+    });
+    expect(await open(kept)).toEqual(latest);
+    expect(await open(undone)).toMatchObject({ title: "Undone" });
+  });
+
+  it("skips a task someone else changed in the middle of the message", async () => {
+    const task = await add();
+    const from = chat();
+    await ok(updateTask(db, owner, task.id, 1, { title: "By Claude" }, from));
+    await ok(updateTask(db, other, task.id, 2, { notes: "Mine" }));
+    await ok(setTaskCompleted(db, owner, task.id, true, from));
+    expect(await undoBatch(db, owner, from.batchId)).toMatchObject({ undone: [], skipped: [{ id: task.id }] });
+    expect(await open(task)).toMatchObject({ title: "By Claude", notes: "Mine", version: 4 });
+  });
+
+  it("reveals nothing about a task the other person has since hidden", async () => {
+    const task = await add();
+    const from = chat();
+    await ok(updateTask(db, other, task.id, 1, { title: "By Claude" }, from));
+    await ok(updateTask(db, owner, task.id, 2, { visibility: "private", title: "Secret" }));
+    expect(await undoBatch(db, other, from.batchId)).toEqual({
+      ok: true,
+      undone: [],
+      skipped: [{ id: task.id, latest: null }],
+    });
+    expect(await open(task)).toMatchObject({ title: "Secret", version: 3 });
+  });
+
+  it("is harmless when pressed twice, and records a person, not Claude", async () => {
+    const task = await add();
+    const from = chat();
+    await ok(updateTask(db, owner, task.id, 1, { title: "By Claude" }, from));
+    const first = await undoBatch(db, owner, from.batchId);
+    expect(first).toEqual({ ok: true, undone: [task.id], skipped: [] });
+    expect(await undoBatch(db, owner, from.batchId)).toEqual(first);
+    const log = await entries(task);
+    expect(log.map((e) => [e.action, e.source])).toEqual([
+      ["create", "user"],
+      ["update", "claude"],
+      ["undo", "user"],
+    ]);
+  });
+
+  it("restores the rest of a task when one of its tags has been deleted", async () => {
+    const made = await Promise.all(
+      ["Home", "Work"].map((name) => createTag(db, owner, { name, color: "teal" })),
+    );
+    const [home, work] = made.map((r) => (r.ok ? r.tag.id : ""));
+    const task = await add({ tagIds: [home, work] });
+    const from = chat();
+    await ok(updateTask(db, owner, task.id, 1, { title: "By Claude", tagIds: [] }, from));
+    await deleteTag(db, owner, work);
+    expect(await undoBatch(db, owner, from.batchId)).toMatchObject({ undone: [task.id] });
+    expect(await open(task)).toMatchObject({ title: "Buy milk", tagIds: [home] });
+  });
+
+  it("belongs only to the person who sent the message", async () => {
+    const task = await add();
+    const from = chat();
+    await ok(updateTask(db, owner, task.id, 1, { title: "By Claude" }, from));
+    for (const viewer of [other, outsider]) {
+      expect(await undoBatch(db, viewer, from.batchId)).toEqual({ ok: false, reason: "not_found" });
+    }
+    expect(await undoBatch(db, owner, crypto.randomUUID())).toEqual({ ok: false, reason: "not_found" });
+    expect(await undoBatch(db, owner, "everything")).toEqual({ ok: false, reason: "invalid" });
+    expect(await open(task)).toMatchObject({ title: "By Claude" });
   });
 });

@@ -369,3 +369,104 @@ export async function undoTask(
     return { ok: true, task: await save(tx, row, undone, by) };
   });
 }
+
+export type BatchUndo =
+  | {
+      ok: true;
+      /** Tasks that are back as they were. A task the batch created is removed again. */
+      undone: string[];
+      /** Left alone. `latest` is the task as it is now, if the viewer can still see it. */
+      skipped: { id: string; latest: Task | null }[];
+    }
+  | { ok: false; reason: "invalid" | "not_found" };
+
+/**
+ * Reverses every change made from one chat message, for the person who sent it.
+ * A task that anything else has changed since is skipped, so nobody's work is lost.
+ */
+export async function undoBatch(db: Database, viewer: Viewer, batchId: string): Promise<BatchUndo> {
+  if (!z.uuid().safeParse(batchId).success) return { ok: false, reason: "invalid" };
+  const inBatch = and(
+    eq(activityLog.batchId, batchId),
+    eq(activityLog.householdId, viewer.householdId),
+    eq(activityLog.actorId, viewer.userId),
+    eq(activityLog.itemType, "task"),
+  );
+
+  return db.transaction(async (tx): Promise<BatchUndo> => {
+    const items = await tx.selectDistinct({ id: activityLog.itemId }).from(activityLog).where(inBatch);
+    if (items.length === 0) return { ok: false, reason: "not_found" };
+    const ids = items.map((item) => item.id).sort();
+
+    // Lock every task first, always in the same order, so two undos can't block each other.
+    const locked = await tx
+      .select()
+      .from(tasks)
+      .where(and(inArray(tasks.id, ids), accessibleTo(viewer)))
+      .orderBy(asc(tasks.id))
+      .for("update");
+    // Read after locking, so a second press sees what the first one did.
+    const entries = await tx.select().from(activityLog).where(inBatch).orderBy(asc(activityLog.version));
+    const current = await tx
+      .select({ taskId: taskTags.taskId, tagId: taskTags.tagId })
+      .from(taskTags)
+      .where(inArray(taskTags.taskId, ids))
+      .orderBy(asc(taskTags.tagId));
+
+    const undone: string[] = [];
+    const skipped: { id: string; latest: Task | null }[] = [];
+    const restore: { row: TaggedRow; changes: Changes }[] = [];
+    for (const id of ids) {
+      const made = entries.filter((entry) => entry.itemId === id);
+      if (made.some((entry) => entry.action === "undo")) {
+        undone.push(id); // Already done by an earlier press.
+        continue;
+      }
+      const found = locked.find((task) => task.id === id);
+      if (!found) {
+        skipped.push({ id, latest: null });
+        continue;
+      }
+      const row = { ...found, tagIds: current.filter((t) => t.taskId === id).map((t) => t.tagId) };
+      // Every change adds one to the version, so a gap or a higher number means someone else changed it.
+      const untouched = made.every((entry, i) => entry.version === row.version - (made.length - 1 - i));
+      if (!untouched) {
+        skipped.push({ id, latest: row.deletedAt ? null : toTask(row) });
+        continue;
+      }
+      restore.push({ row, changes: changesToUndo(row, made) });
+    }
+
+    // Deleting a tag doesn't change a task's version, so a tag to put back may be gone.
+    const wanted = [...new Set(restore.flatMap(({ changes }) => changes.tagIds ?? []))];
+    const existing =
+      wanted.length === 0
+        ? []
+        : await tx
+            .select({ id: tags.id })
+            .from(tags)
+            .where(and(eq(tags.householdId, viewer.householdId), inArray(tags.id, wanted)))
+            .orderBy(asc(tags.id))
+            .for("key share");
+    const kept = new Set(existing.map((tag) => tag.id));
+
+    for (const { row, changes } of restore) {
+      const tagIds = changes.tagIds?.filter((id) => kept.has(id));
+      // A person pressed the button, so the undo is theirs, not Claude's.
+      const by = { viewer, origin: { source: "user", batchId }, action: "undo" } as const;
+      await save(tx, row, tagIds ? { ...changes, tagIds } : changes, by);
+      undone.push(row.id);
+    }
+    return { ok: true, undone, skipped };
+  });
+}
+
+/** The oldest value of each field the batch touched. `made` is in version order. */
+function changesToUndo(row: TaggedRow, made: (typeof activityLog.$inferSelect)[]): Changes {
+  if (made[0].action === "create") return { deletedAt: row.deletedAt ?? new Date() };
+  const before: Snapshot = Object.assign({}, ...made.map((entry) => entry.before).reverse());
+  const instant = (value: unknown) => (typeof value === "string" ? new Date(value) : null);
+  if ("completedAt" in before) before.completedAt = instant(before.completedAt);
+  if ("deletedAt" in before) before.deletedAt = instant(before.deletedAt);
+  return before as Changes;
+}
