@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, use, useState } from "react";
-import type { Member, Tag } from "@/server/data";
+import type { Assignee, Member, Tag } from "@/server/data";
 import { ToastProvider } from "./toasts";
 
 const MembersContext = createContext<Member[]>([]);
@@ -17,6 +17,8 @@ export function useMembers() {
     members,
     viewer: members.find((m) => m.isViewer),
     find: (id: string | null) => members.find((m) => m.id === id),
+    /** Everyone a task is for: nobody, one person or both. */
+    assigned: (to: Assignee) => (to === "both" ? members : members.filter((m) => m.id === to)),
   };
 }
 

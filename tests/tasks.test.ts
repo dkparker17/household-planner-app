@@ -155,6 +155,56 @@ describe("assigning", () => {
   });
 });
 
+describe("a task for both people", () => {
+  it("says both, to each of them, in lists and when opened", async () => {
+    const task = await add({ assigneeId: "both" });
+    expect(task.assigneeId).toBe("both");
+    for (const viewer of [owner, other]) {
+      expect(await listTasks(db, viewer)).toMatchObject([{ assigneeId: "both" }]);
+      expect(await getTask(db, viewer, task.id)).toMatchObject({ ok: true, task: { assigneeId: "both" } });
+    }
+    expect(JSON.stringify(await listTasks(db, owner))).not.toContain("forBoth");
+  });
+
+  it("moves between both, one person and nobody, leaving nothing behind", async () => {
+    const task = await add({ assigneeId: other.userId });
+    const steps = [
+      ["both", { assigneeId: null, forBoth: true }],
+      [owner.userId, { assigneeId: owner.userId, forBoth: false }],
+      ["both", { assigneeId: null, forBoth: true }],
+      [null, { assigneeId: null, forBoth: false }],
+    ] as const;
+    for (const [i, [assigneeId, row]] of steps.entries()) {
+      expect(await updateTask(db, owner, task.id, i + 1, { assigneeId })).toMatchObject({ ok: true, task: { assigneeId } });
+      expect(await stored(task.id)).toMatchObject(row);
+    }
+  });
+
+  it("stays for both when an edit doesn't mention it", async () => {
+    const task = await add({ assigneeId: "both" });
+    expect(await updateTask(db, other, task.id, 1, { title: "New", assigneeId: undefined })).toMatchObject({
+      ok: true,
+      task: { title: "New", assigneeId: "both" },
+    });
+  });
+
+  it("can't be private", async () => {
+    const refusal = { ok: false, reason: "must_be_shared" };
+    expect(await createTask(db, owner, { title: "x", visibility: "private", assigneeId: "both" })).toEqual(refusal);
+    const both = await add({ assigneeId: "both" });
+    expect(await updateTask(db, owner, both.id, 1, { visibility: "private" })).toEqual(refusal);
+    expect(await updateTask(db, owner, both.id, 1, { visibility: "private", assigneeId: null })).toMatchObject({ ok: true });
+    const mine = await add({ visibility: "private" });
+    expect(await updateTask(db, owner, mine.id, 1, { assigneeId: "both" })).toEqual(refusal);
+  });
+
+  it("is finished for both when either person finishes it", async () => {
+    const task = await add({ assigneeId: "both" });
+    await setTaskCompleted(db, other, task.id, true);
+    expect(await getTask(db, owner, task.id)).toMatchObject({ task: { completedAt: expect.any(String) } });
+  });
+});
+
 describe("the database enforces the rules by itself", () => {
   const insert = (values: Partial<typeof tasks.$inferInsert>) =>
     db.insert(tasks).values({
@@ -173,6 +223,12 @@ describe("the database enforces the rules by itself", () => {
     await expect(
       db.update(tasks).set({ visibility: "private" }).where(eq(tasks.id, task.id)),
     ).rejects.toMatchObject(refusal);
+  });
+
+  it("private and for both, or for both and one person", async () => {
+    const refusal = refusedBy("tasks_for_both_is_shared");
+    await expect(insert({ visibility: "private", forBoth: true })).rejects.toMatchObject(refusal);
+    await expect(insert({ forBoth: true, assigneeId: owner.userId })).rejects.toMatchObject(refusal);
   });
 
   it("owner or assignee from another household", async () => {

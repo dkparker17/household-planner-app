@@ -104,6 +104,18 @@ describe("recording", () => {
   });
 });
 
+describe("undoing who a task is for", () => {
+  it("puts both back, and puts one person back", async () => {
+    for (const [was, now] of [["both", other.userId], [other.userId, "both"], [null, "both"]] as const) {
+      const task = await add({ assigneeId: was });
+      const from = chat();
+      await ok(updateTask(db, owner, task.id, 1, { assigneeId: now }, from));
+      expect(await undoBatch(db, owner, from.batchId)).toMatchObject({ ok: true, undone: [task.id] });
+      expect((await open(task)).assigneeId).toBe(was);
+    }
+  });
+});
+
 describe("who can see an entry", () => {
   it("never shows a private task's entries to anyone else", async () => {
     await add({ title: "Gift", visibility: "private" });

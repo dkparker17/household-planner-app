@@ -36,6 +36,7 @@ const FIELDS: Record<string, string> = {
   dueDate: "due date",
   priority: "priority",
   assigneeId: "person",
+  forBoth: "person",
   visibility: "who can see it",
   tagIds: "tags",
   location: "place",
@@ -100,7 +101,8 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
   }
   if (values.assigneeId !== undefined) {
     const person = members.find((member) => member.id === values.assigneeId);
-    details.push(person ? `For ${person.isViewer ? "you" : others}` : "For nobody in particular");
+    if (values.assigneeId === "both") details.push("For both of you");
+    else details.push(person ? `For ${person.isViewer ? "you" : others}` : "For nobody in particular");
   }
   if (values.priority !== undefined) details.push(values.priority === "high" ? "High priority" : "Normal priority");
   if (Array.isArray(values.tagIds)) {

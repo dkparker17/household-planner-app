@@ -21,11 +21,14 @@ import type { Viewer } from "./viewer";
 type Row = typeof tasks.$inferSelect;
 type TaggedRow = Tagged<Row>;
 
+/** One member's ID, "both", or null for nobody in particular. */
+export type Assignee = string | null;
+
 /** What leaves the server. Household and deletion details stay behind. */
 export type Task = Pick<
   Row,
-  "id" | "ownerId" | "assigneeId" | "visibility" | "title" | "notes" | "dueDate" | "priority" | "version"
-> & { completedAt: string | null; tagIds: string[] };
+  "id" | "ownerId" | "visibility" | "title" | "notes" | "dueDate" | "priority" | "version"
+> & { assigneeId: Assignee; completedAt: string | null; tagIds: string[] };
 
 /** A task in a list. Its page can be long, so it is loaded only when the task is opened. */
 export type TaskSummary = Omit<Task, "notes"> & { hasNotes: boolean };
@@ -42,7 +45,7 @@ const fields = {
   notes: page,
   dueDate: plainDate.nullable(),
   priority: z.enum(["normal", "high"]),
-  assigneeId: z.uuid().nullable(),
+  assigneeId: z.union([z.literal("both"), z.uuid()]).nullable(),
 };
 
 // Strict, so a caller that sends an owner or household is refused rather than ignored.
@@ -70,6 +73,7 @@ const summaryColumns = {
   id: tasks.id,
   ownerId: tasks.ownerId,
   assigneeId: tasks.assigneeId,
+  forBoth: tasks.forBoth,
   visibility: tasks.visibility,
   title: tasks.title,
   dueDate: tasks.dueDate,
@@ -80,9 +84,21 @@ const summaryColumns = {
   tagIds: tagIdsColumn,
 };
 
+const toAssignee = (row: Pick<Row, "assigneeId" | "forBoth">): Assignee => (row.forBoth ? "both" : row.assigneeId);
+
+/** Always sets both columns, so changing one can't leave the other behind. */
+const toColumns = <T extends { assigneeId?: Assignee }>({ assigneeId, ...rest }: T) => ({
+  ...rest,
+  ...(assigneeId !== undefined && {
+    assigneeId: assigneeId === "both" ? null : assigneeId,
+    forBoth: assigneeId === "both",
+  }),
+});
+
 function toTask(row: TaggedRow): Task {
-  const { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version, tagIds } = row;
+  const { id, ownerId, visibility, title, notes, dueDate, priority, version, tagIds } = row;
   const completedAt = row.completedAt?.toISOString() ?? null;
+  const assigneeId = toAssignee(row);
   return { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version, tagIds, completedAt };
 }
 
@@ -105,7 +121,11 @@ export async function listTasks(db: Database, viewer: Viewer): Promise<TaskSumma
       asc(tasks.createdAt),
       asc(tasks.id),
     );
-  return rows.map((row) => ({ ...row, completedAt: row.completedAt?.toISOString() ?? null }));
+  return rows.map(({ forBoth, ...row }) => ({
+    ...row,
+    assigneeId: toAssignee({ ...row, forBoth }),
+    completedAt: row.completedAt?.toISOString() ?? null,
+  }));
 }
 
 /** One task with its page, for opening it. */
@@ -122,16 +142,17 @@ export const taskStore = itemStore<Row, Task>({
   type: "task",
   table: tasks,
   tagPairs: { table: taskTags, itemKey: "taskId" },
-  fields: ["title", "notes", "dueDate", "priority", "assigneeId", "completedAt"],
+  fields: ["title", "notes", "dueDate", "priority", "assigneeId", "forBoth", "completedAt"],
   toItem: toTask,
 });
 
-/** The assignment rules. The database enforces the same two as constraints. */
+/** The assignment rules. The database enforces the same ones as constraints. */
 async function checkAssignment(
   db: Pick<Database, "select">,
   viewer: Viewer,
-  task: Pick<Row, "ownerId" | "assigneeId" | "visibility">,
+  task: Pick<Row, "ownerId" | "assigneeId" | "visibility"> & { forBoth?: boolean },
 ): Promise<Refusal | null> {
+  if (task.forBoth && task.visibility === "private") return { ok: false, reason: "must_be_shared" };
   if (!task.assigneeId) return null;
   if (!(await isMember(db, viewer, task.assigneeId))) return { ok: false, reason: "unknown_assignee" };
   if (task.visibility === "private" && task.assigneeId !== task.ownerId) {
@@ -149,12 +170,13 @@ export async function createTask(
   const parsed = newTask.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid" };
   const { tagIds, ...rest } = parsed.data;
+  const values = toColumns(rest);
 
   return db.transaction(async (tx): Promise<Result> => {
     const refusal =
-      (await checkAssignment(tx, viewer, { ...rest, ownerId: viewer.userId })) ?? (await checkTags(tx, viewer, tagIds));
+      (await checkAssignment(tx, viewer, { assigneeId: null, ...values, ownerId: viewer.userId })) ?? (await checkTags(tx, viewer, tagIds));
     if (refusal) return refusal;
-    return { ok: true, task: await taskStore.insert(tx, rest, tagIds, { viewer, origin }) };
+    return { ok: true, task: await taskStore.insert(tx, values, tagIds, { viewer, origin }) };
   });
 }
 
@@ -167,16 +189,17 @@ export async function updateTask(
   input: TaskChanges,
   origin: Origin = FROM_USER,
 ): Promise<Result> {
-  const changes = taskChanges.safeParse(input);
-  if (!changes.success) return { ok: false, reason: "invalid" };
+  const parsed = taskChanges.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  const changes = toColumns(parsed.data);
   return taskStore.withLocked(db, viewer, id, { seen: { version: seenVersion } }, async (tx, row): Promise<Result> => {
-    const next = { ...row, ...changes.data };
+    const next = { ...row, ...changes };
     const refusal =
       checkOwner(viewer, row, next) ??
       (await checkAssignment(tx, viewer, next)) ??
-      (await checkTags(tx, viewer, changes.data.tagIds));
+      (await checkTags(tx, viewer, changes.tagIds));
     if (refusal) return refusal;
-    return { ok: true, task: await taskStore.save(tx, row, changes.data, { viewer, origin, action: "update" }) };
+    return { ok: true, task: await taskStore.save(tx, row, changes, { viewer, origin, action: "update" }) };
   });
 }
 

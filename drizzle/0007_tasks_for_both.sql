@@ -1,0 +1,2 @@
+ALTER TABLE "tasks" ADD COLUMN "for_both" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "tasks" ADD CONSTRAINT "tasks_for_both_is_shared" CHECK (not "tasks"."for_both" or ("tasks"."assignee_id" is null and "tasks"."visibility" = 'shared'));

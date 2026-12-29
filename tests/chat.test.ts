@@ -81,6 +81,16 @@ describe("answering", () => {
     expect(events.at(-1)).toEqual({ type: "done", exchange });
   });
 
+  it("assigns a task to both, and tells Claude so in words", async () => {
+    const { asked } = await say([
+      { tools: [["create_task", { title: "Paint the hall", visibility: "shared", assignee: "both" }]] },
+      look,
+      { text: "Added it for both of you." },
+    ]);
+    expect(await listTasks(db, sam)).toMatchObject([{ title: "Paint the hall", assigneeId: "both" }]);
+    expect(results(asked[2]).at(-1)!.body).toMatchObject({ tasks: [{ assignee: "both" }] });
+  });
+
   it("sends Claude's own blocks back unchanged and only ever adds to the conversation", async () => {
     const { asked } = await say([look, look, done]);
     const [first, second, third] = asked.map((a) => a.messages);

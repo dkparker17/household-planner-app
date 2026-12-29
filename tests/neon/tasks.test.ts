@@ -49,6 +49,20 @@ it.each(rounds)("making private and assigning at once never combine (round %i)",
   }
 });
 
+it.each(rounds)("making private and assigning to both at once never combine (round %i)", async () => {
+  const task = await add();
+  const [hidden, both] = await Promise.all([
+    updateTask(a, owner, task.id, task.version, { visibility: "private" }),
+    updateTask(b, other, task.id, task.version, { assigneeId: "both" }),
+  ]);
+  const row = await stored(task.id);
+  expect(row.version).toBe(2);
+  expect([hidden.ok, both.ok].filter(Boolean)).toHaveLength(1);
+  expect(row).toMatchObject(
+    hidden.ok ? { visibility: "private", forBoth: false } : { visibility: "shared", forBoth: true },
+  );
+});
+
 it.each(rounds)("completing never fails because of an edit at the same moment (round %i)", async () => {
   const task = await add();
   const [edited, completed] = await Promise.all([
