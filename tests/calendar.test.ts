@@ -120,7 +120,7 @@ describe("which day an event is on", () => {
     expect(label("America/New_York")).toBe("3:00 PM in New York");
     expect(label("Asia/Tokyo")).toMatch(/Fri.*5:00 AM in Tokyo/); // Already the next day there.
     expect(label("America/Chicago")).toBe("");
-    expect(label("America/Winnipeg")).toBe(""); // Another name for the same clock.
+    expect(label("US/Central")).toBe(""); // Another name for Chicago, whichever rules a device has.
     expect(label("Not/A_Zone")).toBe("planned in A Zone time");
   });
 });
