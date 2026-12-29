@@ -50,6 +50,13 @@
       "when": 1798584753755,
       "tag": "0006_events",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798585682941,
+      "tag": "0007_tasks_for_both",
+      "breakpoints": true
     }
   ]
 }

@@ -132,7 +132,9 @@ export const tasks = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     householdId: uuid("household_id").notNull(),
     ownerId: uuid("owner_id").notNull(),
+    /** Empty means nobody in particular, unless it is for both. */
     assigneeId: uuid("assignee_id"),
+    forBoth: boolean("for_both").notNull().default(false),
     // No default: code has to say which one it means.
     visibility: text("visibility", { enum: ["private", "shared"] }).notNull(),
     title: text("title").notNull(),
@@ -162,6 +164,10 @@ export const tasks = pgTable(
     check(
       "tasks_assigned_to_other_is_shared",
       sql`${t.visibility} = 'shared' or ${t.assigneeId} is null or ${t.assigneeId} = ${t.ownerId}`,
+    ),
+    check(
+      "tasks_for_both_is_shared",
+      sql`not ${t.forBoth} or (${t.assigneeId} is null and ${t.visibility} = 'shared')`,
     ),
     check("tasks_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
     check("tasks_priority_known", sql`${t.priority} in ('normal', 'high')`),
