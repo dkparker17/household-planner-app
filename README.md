@@ -23,7 +23,7 @@ You need Node 24, a Neon project and a Google OAuth client.
 | Command | What it does |
 |---|---|
 | `npm test` | Unit and permission tests; needs no setup |
-| `npm run test:neon` | Tests of simultaneous sign-ins and task changes on the Neon dev branch |
+| `npm run test:neon` | Tests of simultaneous sign-ins, task changes and chat messages on the Neon dev branch |
 | `npm run typecheck`, `npm run lint` | Static checks |
 | `npm run db:generate` | Creates a migration after a schema change |
 | `npm run db:migrate` | Applies migrations |
@@ -38,6 +38,8 @@ GitHub runs the tests, type checks, lint and build on every pull request. It can
 | `PRODUCTION_DATABASE_HOST` | `production` branch host | `production` branch host |
 | `BETTER_AUTH_SECRET` | Its own value | A different value |
 | `BETTER_AUTH_URL` | The live address | `http://localhost:3000` |
+| `ANTHROPIC_API_KEY` | Optional: turns chat on | Leave out, so previews can't spend money |
+| `CHAT_MODEL` | Optional: `claude-opus-5-6` if left out | Leave out |
 
 The build stops if a preview points at the production database. Google sign-in works locally and on the live site, not on preview links.
 

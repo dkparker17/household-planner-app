@@ -19,7 +19,14 @@ function load() {
     throw new Error(`Missing or invalid environment variables: ${names.join(", ")}`);
   }
   assertDatabaseMatchesEnvironment(parsed.data.DATABASE_URL, process.env);
-  return { ...parsed.data, allowlist: parseAllowlist(process.env.ALLOWED_EMAILS) };
+  return {
+    ...parsed.data,
+    allowlist: parseAllowlist(process.env.ALLOWED_EMAILS),
+    // Optional: without a key the rest of the app works and chat says it is off.
+    claude: process.env.ANTHROPIC_API_KEY
+      ? { apiKey: process.env.ANTHROPIC_API_KEY, model: process.env.CHAT_MODEL || "claude-opus-5-6" }
+      : null,
+  };
 }
 
 let cached: ReturnType<typeof load> | undefined;

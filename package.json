@@ -17,6 +17,7 @@
     "test:neon": "vitest run --project neon"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@tanstack/react-query": "5.109.0",
     "@vercel/functions": "4.0.8",
     "better-auth": "1.7.32",
