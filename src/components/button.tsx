@@ -4,14 +4,31 @@ const STYLES = {
   danger: "px-3 text-danger hover:bg-danger-soft",
 };
 
-type Props = React.ComponentProps<"button"> & { look?: keyof typeof STYLES };
+type Props = React.ComponentProps<"button"> & {
+  look?: keyof typeof STYLES;
+  /** Waiting for an answer. The button can't be pressed and shows its own progress. */
+  busy?: boolean;
+};
 
-export function Button({ look = "secondary", type = "button", className = "", ...props }: Props) {
+export function Button({
+  look = "secondary",
+  type = "button",
+  className = "",
+  busy = false,
+  disabled,
+  children,
+  ...props
+}: Props) {
   return (
     <button
       type={type}
-      className={`min-h-target cursor-pointer rounded-control font-medium disabled:cursor-default disabled:opacity-50 ${STYLES[look]} ${className}`}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      className={`relative min-h-target cursor-pointer overflow-hidden rounded-control font-medium whitespace-nowrap transition-transform duration-(--motion-quick) motion-safe:active:scale-97 disabled:cursor-default ${busy ? "" : "disabled:opacity-50"} ${STYLES[look]} ${className}`}
       {...props}
-    />
+    >
+      {busy && <span aria-hidden="true" className="button-progress" />}
+      {children}
+    </button>
   );
 }

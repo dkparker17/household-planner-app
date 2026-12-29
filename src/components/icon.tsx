@@ -8,6 +8,23 @@ const PATHS = {
   send: "M12 19V5M6 11l6-6 6 6",
 };
 
+/** One icon that changes with a state, such as private to shared. The two cross over. */
+export function StateIcon<T extends keyof typeof PATHS>({ options, value }: { options: readonly T[]; value: T }) {
+  return (
+    <span className="grid shrink-0">
+      {options.map((name) => (
+        <span
+          key={name}
+          data-on={name === value || undefined}
+          className="col-start-1 row-start-1 scale-75 opacity-0 blur-(--motion-blur) transition-[opacity,filter,scale] duration-(--motion-base) data-on:scale-100 data-on:opacity-100 data-on:blur-none"
+        >
+          <Icon name={name} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function Icon({ name, className = "size-4" }: { name: keyof typeof PATHS; className?: string }) {
   return (
     <svg

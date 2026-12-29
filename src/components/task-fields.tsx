@@ -3,6 +3,7 @@
 import { useId } from "react";
 import type { Task } from "@/server/data";
 import { firstName } from "./avatar";
+import { GlidePill } from "./glide-pill";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
 
@@ -75,11 +76,13 @@ export function VisibilityField({ value, onChange, assignedTo }: VisibilityProps
   return (
     <fieldset className="min-w-0">
       <legend className="mb-1 text-sm text-muted">Who can see it</legend>
-      <div className="grid grid-cols-2 gap-1 rounded-control border border-line bg-canvas p-1">
+      <div className="relative grid grid-cols-2 gap-1 rounded-control border border-line bg-canvas p-1 [--pill:var(--color-surface)]">
+        <GlidePill at={value} />
         {(["shared", "private"] as const).map((option) => (
           <label
             key={option}
-            className="flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-control px-3 text-sm text-muted has-checked:bg-surface has-checked:font-semibold has-checked:text-ink has-checked:shadow-panel has-disabled:cursor-default has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-accent"
+            data-active={value === option || undefined}
+            className="glide-option flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-control px-3 text-sm text-muted has-checked:font-semibold has-checked:text-ink has-disabled:cursor-default has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-accent"
           >
             <input
               type="radio"
