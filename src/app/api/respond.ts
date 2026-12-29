@@ -1,6 +1,6 @@
-import type { Refusal } from "@/server/data";
+import type { Refusal, TagRefusal } from "@/server/data";
 
-type Reason = Refusal["reason"] | "signed_out";
+type Reason = Refusal["reason"] | TagRefusal["reason"] | "signed_out";
 type Result = { ok: true } | { ok: false; reason: Reason };
 
 const STATUS: Record<Reason, number> = {
@@ -9,8 +9,10 @@ const STATUS: Record<Reason, number> = {
   owner_only: 403,
   not_found: 404,
   conflict: 409,
+  name_taken: 409,
   must_be_shared: 422,
   unknown_assignee: 422,
+  unknown_tag: 422,
 };
 
 export async function respond(run: Promise<Result>) {

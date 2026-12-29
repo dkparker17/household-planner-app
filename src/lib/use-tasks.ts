@@ -10,17 +10,17 @@ import {
 import { useToast } from "@/components/toasts";
 import type { NewTask, Task, TaskChanges, TaskSummary, UndoAction } from "@/server/data";
 import { useInUse } from "./browser-state";
-import { explain, NO_CONNECTION, taskClient } from "./task-client";
+import { explain, NO_CONNECTION, SignedOutError, taskClient } from "./task-client";
+import { TAGS } from "./use-tags";
 
 const LIST = ["tasks"];
 const POLL_EVERY = 5000;
 
-export class SignedOutError extends Error {}
-
-async function fetchList(): Promise<TaskSummary[]> {
+async function fetchList(client: QueryClient): Promise<TaskSummary[]> {
   const answer = await taskClient.list();
-  if (answer.ok) return answer.tasks;
-  throw new SignedOutError();
+  if (!answer.ok) throw new SignedOutError();
+  client.setQueryData(TAGS, answer.tags); // Same request, so both stay in step.
+  return answer.tasks;
 }
 
 /** The task list, kept fresh while someone is looking at it. */
@@ -34,7 +34,7 @@ export function useTaskList(initialData: TaskSummary[]) {
 
   return useQuery({
     queryKey: LIST,
-    queryFn: fetchList,
+    queryFn: () => fetchList(client),
     initialData,
     staleTime: POLL_EVERY,
     refetchInterval: inUse && !saving ? POLL_EVERY : false, // Also stops while the tab is hidden.
@@ -89,6 +89,7 @@ export function useCreateTask() {
     mutationFn: (task: NewTask) => taskClient.create(task),
     onSuccess: (answer) => {
       if (answer.ok) putInList(client, toSummary(answer.task));
+      else if (answer.reason === "unknown_tag") void client.invalidateQueries({ queryKey: TAGS });
     },
   });
 }
@@ -102,6 +103,7 @@ export function useUpdateTask() {
     onSuccess: (answer, { id }) => {
       if (answer.ok) putInList(client, toSummary(answer.task));
       else if (answer.reason === "not_found") removeFromList(client, id);
+      else if (answer.reason === "unknown_tag") void client.invalidateQueries({ queryKey: TAGS });
     },
   });
 }

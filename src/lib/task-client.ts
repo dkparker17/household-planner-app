@@ -1,12 +1,23 @@
-import type { NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "@/server/data";
+import type {
+  NewTag,
+  NewTask,
+  Refusal,
+  Tag,
+  TagRefusal,
+  Task,
+  TaskChanges,
+  TaskSummary,
+  UndoAction,
+} from "@/server/data";
 
-export type ClientRefusal = Refusal | { ok: false; reason: "signed_out" };
-type Answer<T> = ({ ok: true } & T) | ClientRefusal;
-export type TaskAnswer = Answer<{ task: Task }>;
+type SignedOut = { ok: false; reason: "signed_out" };
+type Answer<T, R = Refusal> = ({ ok: true } & T) | R | SignedOut;
+
+export class SignedOutError extends Error {}
 
 /** Refusals are returned, because the screen has to explain them. Broken connections throw. */
-async function send<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
-  const response = await fetch(`/api/tasks${path}`, {
+async function send<T, R = Refusal>(method: string, path: string, body?: unknown): Promise<Answer<T, R>> {
+  const response = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -21,27 +32,37 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<An
 }
 
 export const taskClient = {
-  list: () => send<{ tasks: TaskSummary[] }>("GET", ""),
-  get: (id: string) => send<{ task: Task }>("GET", `/${id}`),
-  create: (task: NewTask) => send<{ task: Task }>("POST", "", task),
+  list: () => send<{ tasks: TaskSummary[]; tags: Tag[] }>("GET", "/tasks"),
+  get: (id: string) => send<{ task: Task }>("GET", `/tasks/${id}`),
+  create: (task: NewTask) => send<{ task: Task }>("POST", "/tasks", task),
   update: (id: string, version: number, changes: TaskChanges) =>
-    send<{ task: Task }>("PATCH", `/${id}`, { version, changes }),
+    send<{ task: Task }>("PATCH", `/tasks/${id}`, { version, changes }),
   setCompleted: (id: string, completed: boolean) =>
-    send<{ task: Task; changed: boolean }>("PUT", `/${id}/completed`, { completed }),
-  remove: (id: string) => send<{ task: Task }>("DELETE", `/${id}`, {}),
+    send<{ task: Task; changed: boolean }>("PUT", `/tasks/${id}/completed`, { completed }),
+  remove: (id: string) => send<{ task: Task }>("DELETE", `/tasks/${id}`, {}),
   undo: (id: string, action: UndoAction, version: number) =>
-    send<{ task: Task }>("POST", `/${id}/undo`, { action, version }),
+    send<{ task: Task }>("POST", `/tasks/${id}/undo`, { action, version }),
+
+  listTags: () => send<{ tags: Tag[] }>("GET", "/tags"),
+  createTag: (tag: NewTag) => send<{ tag: Tag }, TagRefusal>("POST", "/tags", tag),
+  updateTag: (id: string, changes: Partial<NewTag>) =>
+    send<{ tag: Tag }, TagRefusal>("PATCH", `/tags/${id}`, changes),
+  removeTag: (id: string) => send<{ tag: Tag }, TagRefusal>("DELETE", `/tags/${id}`, {}),
 };
 
-const EXPLANATIONS: Record<ClientRefusal["reason"], string> = {
+type AnyRefusal = Refusal | TagRefusal | SignedOut;
+
+const EXPLANATIONS: Record<AnyRefusal["reason"], string> = {
   not_found: "This task is unavailable.",
   conflict: "This task has changed since you last saw it.",
-  invalid: "That couldn’t be saved. Check the title and date.",
+  invalid: "That couldn’t be saved. Check what you entered.",
   owner_only: "Only the person who added this task can change who sees it.",
   must_be_shared: "Unassign the other person before making this private.",
   unknown_assignee: "That person isn’t in this household.",
+  unknown_tag: "One of those tags has been deleted. Check the tags and save again.",
+  name_taken: "You already have a tag with that name.",
   signed_out: "You’ve been signed out. Sign in again in another tab, then retry.",
 };
 
-export const explain = (refusal: ClientRefusal) => EXPLANATIONS[refusal.reason];
+export const explain = (refusal: AnyRefusal) => EXPLANATIONS[refusal.reason];
 export const NO_CONNECTION = "Couldn’t reach the planner. Check your connection and try again.";

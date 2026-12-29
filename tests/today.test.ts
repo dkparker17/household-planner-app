@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays, localDate } from "@/lib/dates";
 import { changedFields, unsavedEdits, type Draft } from "@/lib/draft";
 import { createIdleWatcher } from "@/lib/idle";
-import { groupTasks, inView } from "@/lib/today";
+import { groupTasks, hasAnyTag, inView } from "@/lib/today";
 import type { TaskSummary } from "@/server/data/tasks";
 
 const task = (values: Partial<TaskSummary> = {}): TaskSummary => ({
@@ -16,6 +16,7 @@ const task = (values: Partial<TaskSummary> = {}): TaskSummary => ({
   version: 1,
   completedAt: null,
   hasNotes: false,
+  tagIds: [],
   ...values,
 });
 
@@ -81,6 +82,16 @@ describe("Mine and Everyone", () => {
   });
 });
 
+describe("filtering by tag", () => {
+  it("shows tasks with any chosen tag, and everything when none is chosen", () => {
+    const tagged = task({ tagIds: ["health", "home"] });
+    expect(hasAnyTag(tagged, [])).toBe(true);
+    expect(hasAnyTag(tagged, ["home", "work"])).toBe(true);
+    expect(hasAnyTag(tagged, ["work"])).toBe(false);
+    expect(hasAnyTag(task(), ["work"])).toBe(false);
+  });
+});
+
 describe("unsaved edits after a conflict", () => {
   const base: Draft = {
     title: "Milk",
@@ -89,10 +100,18 @@ describe("unsaved edits after a conflict", () => {
     priority: "normal",
     assigneeId: null,
     visibility: "shared",
+    tagIds: [],
   };
 
   it("sends only what the person changed", () => {
     expect(changedFields(base, { ...base, dueDate: "2027-01-02" })).toEqual({ dueDate: "2027-01-02" });
+  });
+
+  it("treats tags as a set, so choosing them in another order is not a change", () => {
+    const tagged = { ...base, tagIds: ["a", "b"] };
+    expect(changedFields(tagged, { ...tagged, tagIds: ["b", "a"] })).toEqual({});
+    expect(changedFields(tagged, { ...tagged, tagIds: ["a"] })).toEqual({ tagIds: ["a"] });
+    expect(changedFields(tagged, { ...tagged, tagIds: ["a", "c"] })).toEqual({ tagIds: ["a", "c"] });
   });
 
   it("keeps the person's text, and ignores fields only the other person changed", () => {

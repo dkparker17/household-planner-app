@@ -3,13 +3,15 @@
 import { useState } from "react";
 import type { Task } from "@/server/data";
 import { formatDay } from "@/lib/dates";
-import { changedFields, toDraft, unsavedEdits, type Draft } from "@/lib/draft";
+import { changedFields, knownTags, toDraft, unsavedEdits, type Draft } from "@/lib/draft";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
+import { useTags } from "@/lib/use-tags";
 import { useDeleteTask, useTask, useUpdateTask } from "@/lib/use-tasks";
 import { firstName } from "./avatar";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { useMembers } from "./planner-provider";
+import { TagPicker } from "./tag-picker";
 import { AssigneeField, DueDateField, Field, VisibilityField } from "./task-fields";
 
 type Props = { id: string; today: string; onClose: () => void };
@@ -39,6 +41,7 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
   const { find } = useMembers();
   const update = useUpdateTask();
   const remove = useDeleteTask();
+  const tags = useTags();
 
   // `saved` is the task as last seen on the server. `kept` is text a conflict left unsaved.
   const [saved, setSaved] = useState(task);
@@ -70,8 +73,9 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
     if (busy) return;
     if (!hasChanges) return onClose();
     setProblem("");
+    const sent = changes.tagIds ? { ...changes, tagIds: knownTags(changes.tagIds, tags) } : changes;
     try {
-      const answer = await update.mutateAsync({ id: saved.id, version: saved.version, changes });
+      const answer = await update.mutateAsync({ id: saved.id, version: saved.version, changes: sent });
       if (answer.ok) return onClose();
       if (answer.reason === "not_found") return setUnavailable(true);
       if (answer.reason !== "conflict") return setProblem(explain(answer));
@@ -125,6 +129,8 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
       return person ? (person.isViewer ? "Me" : firstName(person)) : "Nobody";
     },
     visibility: (v: Draft) => (v.visibility === "shared" ? "Shared" : "Private"),
+    tagIds: (v: Draft) =>
+      tags.filter((tag) => v.tagIds.includes(tag.id)).map((tag) => tag.name).join(", ") || "No tags",
   };
 
   return (
@@ -182,6 +188,7 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
             />
           )}
         </Field>
+        <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
         <div className="grid grid-cols-2 gap-4">
           <DueDateField value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />
           <Field label="Priority">
@@ -258,4 +265,5 @@ const LABELS: Record<keyof Draft, string> = {
   priority: "Priority",
   assigneeId: "Assigned to",
   visibility: "Who can see it",
+  tagIds: "Tags",
 };

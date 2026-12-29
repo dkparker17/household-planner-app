@@ -13,6 +13,10 @@ export function inView(task: TaskSummary, view: TodayView, viewerId: string): bo
   return task.assigneeId === null || task.assigneeId === viewerId;
 }
 
+/** Tasks with any of the chosen tags. With none chosen, everything passes. */
+export const hasAnyTag = (task: TaskSummary, tagIds: string[]) =>
+  tagIds.length === 0 || tagIds.some((id) => task.tagIds.includes(id));
+
 export type Section = "overdue" | "today" | "upcoming" | "undated" | "later" | "done";
 
 /** Sorts tasks into the sections of Today. `today` is the date on this device. */

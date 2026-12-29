@@ -2,15 +2,18 @@
 
 import type { TaskSummary } from "@/server/data";
 import { formatDay } from "@/lib/dates";
+import { useTags } from "@/lib/use-tags";
 import { useCompleteTask } from "@/lib/use-tasks";
 import { Avatar, firstName } from "./avatar";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
+import { TagLabel } from "./tag-chip";
 
 type Props = { task: TaskSummary; today: string; onOpen: () => void };
 
 export function TaskRow({ task, today, onOpen }: Props) {
   const { find } = useMembers();
+  const tags = useTags().filter((tag) => task.tagIds.includes(tag.id));
   const complete = useCompleteTask(task.id);
   const done = task.completedAt !== null;
   const assignee = find(task.assigneeId);
@@ -56,6 +59,9 @@ export function TaskRow({ task, today, onOpen }: Props) {
               Notes
             </span>
           )}
+          {tags.map((tag) => (
+            <TagLabel key={tag.id} tag={tag} />
+          ))}
         </p>
       </div>
       {assignee && (

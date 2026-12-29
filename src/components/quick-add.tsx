@@ -2,23 +2,27 @@
 
 import { useState } from "react";
 import type { Task } from "@/server/data";
+import { knownTags } from "@/lib/draft";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
+import { useTags } from "@/lib/use-tags";
 import { useCreateTask } from "@/lib/use-tasks";
 import { firstName } from "./avatar";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
+import { TagPicker } from "./tag-picker";
 import { AssigneeField, DueDateField, VisibilityField } from "./task-fields";
 import { useToast } from "./toasts";
 
-type NewDraft = Pick<Task, "title" | "dueDate" | "assigneeId" | "visibility">;
-const EMPTY: NewDraft = { title: "", dueDate: null, assigneeId: null, visibility: "shared" };
+type NewDraft = Pick<Task, "title" | "dueDate" | "assigneeId" | "visibility" | "tagIds">;
+const EMPTY: NewDraft = { title: "", dueDate: null, assigneeId: null, visibility: "shared", tagIds: [] };
 
 function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () => void }) {
   const { find } = useMembers();
   const toast = useToast();
   const create = useCreateTask();
+  const tags = useTags();
   const [draft, setDraft] = useState(EMPTY);
   const [switched, setSwitched] = useState(false);
   const [problem, setProblem] = useState("");
@@ -38,7 +42,7 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
     if (create.isPending || !draft.title.trim()) return;
     setProblem("");
     try {
-      const answer = await create.mutateAsync(draft);
+      const answer = await create.mutateAsync({ ...draft, tagIds: knownTags(draft.tagIds, tags) });
       if (!answer.ok) return setProblem(explain(answer));
       toast(`Added “${answer.task.title}”${other ? ` for ${other}` : ""}`);
       setDraft(EMPTY);
@@ -72,6 +76,7 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
           />
         </div>
       </div>
+      <TagPicker value={draft.tagIds} onChange={(tagIds) => setDraft((current) => ({ ...current, tagIds }))} />
       <div className="flex flex-wrap items-center justify-end gap-3">
         <p role="status" className="mr-auto text-sm text-muted">
           {switched && other && `Switched to shared so ${other} can see it.`}

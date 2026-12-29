@@ -1,5 +1,5 @@
 import { taskApi } from "@/server/data";
-import { respond, respondToChange } from "./respond";
+import { respond, respondToChange } from "../respond";
 
 export const GET = () => respond(taskApi.list());
 
