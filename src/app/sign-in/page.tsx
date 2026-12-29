@@ -17,7 +17,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   const message = error && (MESSAGES.get(String(error)) ?? "Sign-in didn’t finish. Please try again.");
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 px-6 py-12">
+    <main className="mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center gap-6 px-6 py-12">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-balance">Household Planner</h1>
         <p className="mt-2 text-muted">To-dos, calendar and notes for the two of you.</p>
