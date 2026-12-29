@@ -222,7 +222,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 26. We run the chat loop ourselves
 
-**Status:** built on the server and tested with a fake Claude. Not tried with the real one yet.
+**Status:** built and tested with a fake Claude. Not tried with the real one yet.
 
 **Chosen:** our server calls the Claude API and runs each tool as the signed-in person, through the access layer from decision 1. Tools never accept a user or household ID.
 
@@ -232,7 +232,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 27. The server holds risky chat actions until a button is pressed
 
-**Status:** built on the server and tested with a fake Claude. Not tried with the real one yet.
+**Status:** built and tested with a fake Claude. Not tried with the real one yet.
 
 **Chosen:** deleting, changing more than 5 items from one message, and making a private item shared are held by the server. Text in a shared task could try to trick Claude, so instructions in the prompt aren't enough.
 
@@ -242,7 +242,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 28. Start with Claude Opus 5.6
 
-**Status:** built on the server and tested with a fake Claude. Not tried with the real one yet.
+**Status:** built and tested with a fake Claude. Not tried with the real one yet.
 
 **Chosen:** the strongest of the three models we compared, because mistakes change real tasks. Privacy and confirmations don't depend on the model.
 
@@ -273,6 +273,22 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** testing against the real Claude on every pull request, which costs money, needs a secret in GitHub and gives different answers each time.
 
 **Cost:** these tests say nothing about how well Claude understands requests, or whether the real API accepts ours. That needs a small paid check before chat goes live.
+
+## 32. One chat panel, kept open in the layout
+
+**Chosen:** the panel is part of the layout around every screen: docked on a computer, and shown in place of the main column on a phone's Chat tab. There is only ever one, so a draft or an answer in progress survives moving between tabs. The activity list is a second view in the same panel.
+
+**Rejected:** a separate chat page for phones, which would lose the draft on every tab change and mean keeping two copies in step.
+
+**Cost:** the panel loads the chat history once on every screen, even if nobody opens it.
+
+## 33. The chat shows what was saved, not what was said
+
+**Chosen:** Claude's words appear as they arrive, but the cards come from the activity log and the held changes. An approval card spells out every new value, and its button says what it does, such as "Delete 2 tasks". When an answer ends, the saved version replaces what was streamed. If the connection drops, the panel asks the server what happened. A resent message keeps its ID, so it can't run twice.
+
+**Rejected:** cards made from Claude's reply, which could claim something that didn't happen. Showing Claude's formatting, because plain text can't hide a link or an image.
+
+**Cost:** lists in a reply look plain.
 
 ## Known issues
 
