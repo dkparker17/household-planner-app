@@ -1,0 +1,20 @@
+const PATHS = {
+  shared:
+    "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c.4-3.6 3-5.5 6.5-5.5s6.1 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 6.2M18 14.8c2 .7 3.2 2.5 3.5 5.2",
+  private: "M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
+  check: "M6 12.5 10.5 17 18.5 8",
+  plus: "M12 5v14M5 12h14",
+  notes: "M5 7h14M5 12h14M5 17h8",
+};
+
+export function Icon({ name, className = "size-4" }: { name: keyof typeof PATHS; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className={`shrink-0 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] ${className}`}
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

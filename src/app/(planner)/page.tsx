@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { EmptyState, Screen } from "@/components/screen";
-import { requireViewer } from "@/server/data";
+import { Screen } from "@/components/screen";
+import { Today } from "@/components/today";
+import { getTasks } from "@/server/data";
 
 export const metadata: Metadata = { title: "Today" };
 
 export default async function TodayPage() {
-  await requireViewer(); // Layouts don't re-run on navigation, so each page checks too.
+  const tasks = await getTasks(); // Checks who is asking, like every function in @/server/data.
   return (
     <Screen title="Today">
-      <EmptyState>Nothing here yet. Your to-dos will show up here once they’re built.</EmptyState>
+      <Today initialTasks={tasks} />
     </Screen>
   );
 }

@@ -1,0 +1,118 @@
+"use client";
+
+import { useState } from "react";
+import type { Task } from "@/server/data";
+import { explain, NO_CONNECTION } from "@/lib/task-client";
+import { useCreateTask } from "@/lib/use-tasks";
+import { firstName } from "./avatar";
+import { Button } from "./button";
+import { Dialog } from "./dialog";
+import { Icon } from "./icon";
+import { useMembers } from "./planner-provider";
+import { AssigneeField, DueDateField, VisibilityField } from "./task-fields";
+import { useToast } from "./toasts";
+
+type NewDraft = Pick<Task, "title" | "dueDate" | "assigneeId" | "visibility">;
+const EMPTY: NewDraft = { title: "", dueDate: null, assigneeId: null, visibility: "shared" };
+
+function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () => void }) {
+  const { find } = useMembers();
+  const toast = useToast();
+  const create = useCreateTask();
+  const [draft, setDraft] = useState(EMPTY);
+  const [switched, setSwitched] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  const assignee = find(draft.assigneeId);
+  const other = assignee && !assignee.isViewer ? firstName(assignee) : undefined;
+
+  function assign(assigneeId: string | null) {
+    const person = find(assigneeId);
+    const mustShare = draft.visibility === "private" && person !== undefined && !person.isViewer;
+    setDraft({ ...draft, assigneeId, visibility: mustShare ? "shared" : draft.visibility });
+    setSwitched(mustShare);
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (create.isPending || !draft.title.trim()) return;
+    setProblem("");
+    try {
+      const answer = await create.mutateAsync(draft);
+      if (!answer.ok) return setProblem(explain(answer));
+      toast(`Added “${answer.task.title}”${other ? ` for ${other}` : ""}`);
+      setDraft(EMPTY);
+      setSwitched(false);
+      onDone?.();
+    } catch {
+      setProblem(NO_CONNECTION);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <input
+        aria-label="New task"
+        placeholder="Add a task"
+        autoFocus={onDone !== undefined}
+        required
+        maxLength={200}
+        autoComplete="off"
+        className="field"
+        value={draft.title}
+        onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+      />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-[1fr_1fr_1.5fr]">
+        <DueDateField value={draft.dueDate} onChange={(dueDate) => setDraft({ ...draft, dueDate })} />
+        <AssigneeField value={draft.assigneeId} onChange={assign} />
+        <div className="col-span-2 lg:col-span-1">
+          <VisibilityField
+            value={draft.visibility}
+            assignedTo={other}
+            onChange={(visibility) => setDraft({ ...draft, visibility })}
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <p role="status" className="mr-auto text-sm text-muted">
+          {switched && other && `Switched to shared so ${other} can see it.`}
+        </p>
+        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+        <Button type="submit" look="primary" disabled={create.isPending}>
+          {draft.visibility === "shared" ? "Add shared task" : "Add private task"}
+        </Button>
+      </div>
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** A box at the top of every screen on a computer, and an Add button on a phone. */
+export function QuickAdd() {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <>
+      <div className="panel mb-section hidden p-panel lg:block">
+        <AddTaskForm />
+      </div>
+      <button
+        type="button"
+        aria-label="Add a task"
+        onClick={() => setOpen(true)}
+        className="fixed right-gutter bottom-[calc(var(--spacing-tabbar)+var(--spacing-gutter)+env(safe-area-inset-bottom))] z-10 grid size-tabbar cursor-pointer place-items-center rounded-pill bg-accent text-on-accent shadow-raised lg:hidden"
+      >
+        <Icon name="plus" className="size-6" />
+      </button>
+      {open && (
+        <Dialog label="Add a task" onClose={close}>
+          <AddTaskForm onDone={close} onCancel={close} />
+        </Dialog>
+      )}
+    </>
+  );
+}
