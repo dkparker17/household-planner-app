@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createTask,
   deleteTask,
+  getTask,
   listTasks,
   setTaskCompleted,
   undoTask,
@@ -40,6 +41,7 @@ const titles = async (viewer: Viewer) => (await listTasks(db, viewer)).map((t) =
 
 /** Every way to act on an existing task. A new function that takes a task ID belongs here. */
 const actions: Record<string, (viewer: Viewer, task: Task) => Promise<{ ok: boolean }>> = {
+  open: (v, t) => getTask(db, v, t.id),
   edit: (v, t) => updateTask(db, v, t.id, t.version, { title: "Changed" }),
   share: (v, t) => updateTask(db, v, t.id, t.version, { visibility: "shared" }),
   complete: (v, t) => setTaskCompleted(db, v, t.id, true),
@@ -271,7 +273,8 @@ describe("input", () => {
     { title: "   " },
     { title: "x".repeat(201) },
     { title: "null\0character" },
-    { notes: "x".repeat(10_001) },
+    { notes: "x".repeat(100_001) },
+    { notes: "null\0character" },
     { dueDate: "2027-02-30" },
     { dueDate: "tomorrow" },
     { dueDate: "0000-01-01" },
@@ -286,6 +289,29 @@ describe("input", () => {
 
   it("refuses a malformed task ID", async () => {
     expect(await deleteTask(db, owner, "1; drop table tasks")).toEqual({ ok: false, reason: "invalid" });
+  });
+});
+
+describe("the task's page", () => {
+  it("is stored exactly as written, up to 100,000 characters", async () => {
+    const page = "\n    indented code\n\n- [ ] milk  \n<b>not html</b> 🥛\r\n\n";
+    const task = await add({ notes: page });
+    expect(await getTask(db, other, task.id)).toMatchObject({ ok: true, task: { notes: page } });
+    const long = "x".repeat(100_000);
+    expect(await updateTask(db, owner, task.id, task.version, { notes: long })).toMatchObject({
+      ok: true,
+      task: { notes: long },
+    });
+  });
+
+  it("stays out of lists, which only say whether there is one", async () => {
+    await add({ title: "with", notes: "A long page" });
+    await add({ title: "without" });
+    const list = await listTasks(db, owner);
+    // By title, because tasks created in the same instant have no fixed order.
+    const hasNotes = Object.fromEntries(list.map((t) => [t.title, t.hasNotes]));
+    expect(hasNotes).toEqual({ with: true, without: false });
+    expect(JSON.stringify(list)).not.toContain("A long page");
   });
 });
 

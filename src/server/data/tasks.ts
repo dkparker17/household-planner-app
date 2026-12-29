@@ -14,6 +14,9 @@ export type Task = Pick<
   "id" | "ownerId" | "assigneeId" | "visibility" | "title" | "notes" | "dueDate" | "priority" | "version"
 > & { completedAt: string | null };
 
+/** A task in a list. Its page can be long, so it is loaded only when the task is opened. */
+export type TaskSummary = Omit<Task, "notes"> & { hasNotes: boolean };
+
 export type Refusal =
   /** Doesn't exist, was deleted, or is private to someone else. Never says which. */
   | { ok: false; reason: "not_found" }
@@ -26,10 +29,11 @@ export type Result = { ok: true; task: Task } | Refusal;
 export type ToggleResult = { ok: true; task: Task; changed: boolean } | Refusal;
 
 // Postgres text can't hold a null character, so refuse it here with a clear answer.
-const text = (max: number) => z.string().trim().max(max).refine((s) => !s.includes("\0"));
+const storable = (s: string) => !s.includes("\0");
 const fields = {
-  title: text(200).min(1),
-  notes: text(10_000),
+  title: z.string().trim().min(1).max(200).refine(storable),
+  // Not trimmed: spaces and line breaks can mean something in Markdown.
+  notes: z.string().max(100_000).refine(storable),
   dueDate: z.iso
     .date()
     .refine((d) => d >= "2000-01-01" && d <= "2100-12-31")
@@ -61,6 +65,19 @@ const versionNumber = z.int().positive();
 export type NewTask = z.input<typeof newTask>;
 export type TaskChanges = z.input<typeof taskChanges>;
 
+const summaryColumns = {
+  id: tasks.id,
+  ownerId: tasks.ownerId,
+  assigneeId: tasks.assigneeId,
+  visibility: tasks.visibility,
+  title: tasks.title,
+  dueDate: tasks.dueDate,
+  priority: tasks.priority,
+  version: tasks.version,
+  completedAt: tasks.completedAt,
+  hasNotes: sql<boolean>`${tasks.notes} <> ''`,
+};
+
 function toTask(row: Row): Task {
   const { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version } = row;
   const completedAt = row.completedAt?.toISOString() ?? null;
@@ -75,9 +92,9 @@ const accessibleTo = (viewer: Viewer) =>
   );
 
 /** Open tasks, plus recently finished ones. The device decides which of those were today. */
-export async function listTasks(db: Database, viewer: Viewer): Promise<Task[]> {
+export async function listTasks(db: Database, viewer: Viewer): Promise<TaskSummary[]> {
   const rows = await db
-    .select()
+    .select(summaryColumns)
     .from(tasks)
     .where(
       and(
@@ -93,7 +110,17 @@ export async function listTasks(db: Database, viewer: Viewer): Promise<Task[]> {
       asc(tasks.createdAt),
       asc(tasks.id),
     );
-  return rows.map(toTask);
+  return rows.map((row) => ({ ...row, completedAt: row.completedAt?.toISOString() ?? null }));
+}
+
+/** One task with its page, for opening it. */
+export async function getTask(db: Database, viewer: Viewer, id: string): Promise<Result> {
+  if (!taskId.safeParse(id).success) return { ok: false, reason: "invalid" };
+  const [row] = await db
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.id, id), accessibleTo(viewer), isNull(tasks.deletedAt)));
+  return row ? { ok: true, task: toTask(row) } : { ok: false, reason: "not_found" };
 }
 
 /**

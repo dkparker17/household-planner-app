@@ -133,6 +133,7 @@ export const tasks = pgTable(
     // No default: code has to say which one it means.
     visibility: text("visibility", { enum: ["private", "shared"] }).notNull(),
     title: text("title").notNull(),
+    /** The task's Markdown page, stored exactly as written. */
     notes: text("notes").notNull().default(""),
     // A plain date, kept as text, so no time zone can shift it by a day.
     dueDate: date("due_date", { mode: "string" }),
@@ -162,7 +163,8 @@ export const tasks = pgTable(
     check("tasks_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
     check("tasks_priority_known", sql`${t.priority} in ('normal', 'high')`),
     check("tasks_title_length", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
-    check("tasks_notes_length", sql`char_length(${t.notes}) <= 10000`),
-    index("tasks_household_id_idx").on(t.householdId),
+    check("tasks_notes_length", sql`char_length(${t.notes}) <= 100000`),
+    // Lets tags and links reference a task together with its household.
+    unique("tasks_household_id_id_unique").on(t.householdId, t.id),
   ],
 );
