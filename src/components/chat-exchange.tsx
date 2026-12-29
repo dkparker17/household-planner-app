@@ -24,8 +24,11 @@ type Props = { exchange: Exchange; onRetry?: () => void };
 export function ChatExchange({ exchange, onRetry }: Props) {
   const { text, reply, status, changes, confirmation } = exchange;
   const working = status === "working";
+  // Only what happens in front of the reader moves, not old messages as they load.
+  const [live] = useState(working);
+  const enter = live ? "rise" : "";
   return (
-    <li className="grid gap-3">
+    <li className={`grid gap-3 ${enter}`}>
       <p className="ml-auto max-w-[85%] rounded-panel bg-accent-soft px-3 py-2 whitespace-pre-wrap wrap-anywhere">
         <span className="sr-only">You: </span>
         {text}
@@ -39,8 +42,8 @@ export function ChatExchange({ exchange, onRetry }: Props) {
           </p>
         )}
         {working && <p className="text-sm text-muted motion-safe:animate-pulse">Claude is working…</p>}
-        {changes.length > 0 && <Changes exchange={exchange} />}
-        {confirmation && <Approval confirmation={confirmation} working={working} />}
+        {changes.length > 0 && <Changes exchange={exchange} enter={enter} />}
+        {confirmation && <Approval confirmation={confirmation} working={working} enter={enter} />}
         {status === "failed" && (
           <div className="flex flex-wrap items-center gap-x-3 text-sm">
             <p className="text-danger">{explainProblem(exchange.problem)}</p>
@@ -61,7 +64,7 @@ export function ChatExchange({ exchange, onRetry }: Props) {
   );
 }
 
-function Changes({ exchange }: { exchange: Exchange }) {
+function Changes({ exchange, enter }: { exchange: Exchange; enter: string }) {
   const undo = useUndoMessage(exchange.id);
   const [note, setNote] = useState("");
   const lines = summarize(exchange.changes);
@@ -80,7 +83,7 @@ function Changes({ exchange }: { exchange: Exchange }) {
   }
 
   return (
-    <section ref={card} tabIndex={-1} aria-label="Changes" className="panel p-3 text-sm">
+    <section ref={card} tabIndex={-1} aria-label="Changes" className={`panel p-3 text-sm ${enter}`}>
       <ul className="grid gap-2">
         {lines.map(({ id, what, title, undone }) => (
           <li key={id} className="flex items-start gap-2">
@@ -93,7 +96,7 @@ function Changes({ exchange }: { exchange: Exchange }) {
         ))}
       </ul>
       {canUndo && (
-        <Button className="mt-3 w-full" disabled={undo.isPending} onClick={() => void undoAll()}>
+        <Button className="mt-3 w-full" busy={undo.isPending} onClick={() => void undoAll()}>
           {lines.length > 1 ? "Undo all" : "Undo"}
         </Button>
       )}
@@ -110,7 +113,9 @@ const DECIDED = {
   expired: "Not approved within a day, so this wasn’t done",
 };
 
-function Approval({ confirmation, working }: { confirmation: Confirmation; working: boolean }) {
+type ApprovalProps = { confirmation: Confirmation; working: boolean; enter: string };
+
+function Approval({ confirmation, working, enter }: ApprovalProps) {
   const { status, changes } = confirmation;
   const { members } = useMembers();
   const tags = useTags();
@@ -151,17 +156,23 @@ function Approval({ confirmation, working }: { confirmation: Confirmation; worki
       ref={card}
       tabIndex={-1}
       aria-label="Approval"
-      className={`text-sm ${status === "pending" ? "panel border-accent p-3" : "text-muted"}`}
+      className={`text-sm ${enter} ${status === "pending" ? "panel border-accent p-3" : "text-muted"}`}
     >
       {status === "pending" ? (
         <>
           <h3 className="font-semibold">Needs your approval</h3>
           {list}
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <Button disabled={working || decide.isPending} onClick={() => void press(false)}>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button className="flex-1" busy={decide.isPending && !decide.variables} disabled={working || decide.isPending} onClick={() => void press(false)}>
               Don’t
             </Button>
-            <Button look="primary" disabled={working || decide.isPending} onClick={() => void press(true)}>
+            <Button
+              look="primary"
+              className="flex-1"
+              busy={decide.isPending && decide.variables}
+              disabled={working || decide.isPending}
+              onClick={() => void press(true)}
+            >
               {approveLabel(changes)}
             </Button>
           </div>

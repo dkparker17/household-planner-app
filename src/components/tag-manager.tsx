@@ -6,18 +6,19 @@ import { explain, NO_CONNECTION } from "@/lib/task-client";
 import { useChangeTag, useTags } from "@/lib/use-tags";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
+import { HoldButton } from "./hold-button";
 import { TagLabel } from "./tag-chip";
 import { TagForm } from "./tag-form";
 
 type Open = { kind: "new" } | { kind: "edit" | "delete"; id: string } | null;
 
-export function TagManager({ onClose }: { onClose: () => void }) {
+export function TagManager({ from, onClose }: { from: Element; onClose: () => void }) {
   const tags = useTags();
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
 
   return (
-    <Dialog label="Tags" onClose={onClose}>
+    <Dialog label="Tags" from={from} onClose={onClose}>
       <h2 className="font-semibold">Tags</h2>
       <p className="mt-1 text-sm text-muted">One list for both of you. Either person can change it.</p>
       <ul className="my-4 grid">
@@ -84,7 +85,7 @@ function ConfirmDelete({ tag, onClose }: { tag: Tag; onClose: () => void }) {
   }
 
   return (
-    <div role="alert" className="grid gap-3 py-3">
+    <div role="alert" className="unfold grid gap-3 py-3">
       {/* Never says how many tasks use it: some may be private to the other person. */}
       <p className="wrap-anywhere">
         Delete “{tag.name}” for both of you? It comes off everything that uses it. This can’t be undone.
@@ -92,9 +93,9 @@ function ConfirmDelete({ tag, onClose }: { tag: Tag; onClose: () => void }) {
       {problem && <p className="text-sm text-danger">{problem}</p>}
       <div className="flex justify-end gap-3">
         <Button onClick={onClose}>Keep</Button>
-        <Button look="danger" disabled={change.isPending} onClick={remove}>
-          Delete tag
-        </Button>
+        <HoldButton busy={change.isPending} onConfirm={remove}>
+          Hold to delete
+        </HoldButton>
       </div>
     </div>
   );

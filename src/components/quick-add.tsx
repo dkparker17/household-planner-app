@@ -82,7 +82,7 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
           {switched && other && `Switched to shared so ${other} can see it.`}
         </p>
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" look="primary" disabled={create.isPending}>
+        <Button type="submit" look="primary" busy={create.isPending}>
           {draft.visibility === "shared" ? "Add shared task" : "Add private task"}
         </Button>
       </div>
@@ -97,8 +97,8 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
 
 /** A box at the top of every screen on a computer, and an Add button on a phone. */
 export function QuickAdd() {
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
+  const [from, setFrom] = useState<Element | null>(null); // Set while the dialog is open.
+  const close = () => setFrom(null);
   return (
     <>
       <div className="panel mb-section hidden p-panel lg:block">
@@ -107,13 +107,13 @@ export function QuickAdd() {
       <button
         type="button"
         aria-label="Add a task"
-        onClick={() => setOpen(true)}
-        className="fixed right-gutter bottom-[calc(var(--spacing-tabbar)+var(--spacing-gutter)+env(safe-area-inset-bottom))] z-10 grid size-tabbar cursor-pointer place-items-center rounded-pill bg-accent text-on-accent shadow-raised lg:hidden"
+        onClick={(event) => setFrom(event.currentTarget)}
+        className="fixed right-gutter bottom-[calc(var(--spacing-tabbar)+var(--spacing-gutter)+env(safe-area-inset-bottom))] z-10 grid size-tabbar cursor-pointer place-items-center rounded-pill bg-accent text-on-accent shadow-accent transition-transform duration-(--motion-quick) motion-safe:active:scale-90 lg:hidden"
       >
         <Icon name="plus" className="size-6" />
       </button>
-      {open && (
-        <Dialog label="Add a task" focusFirstField onClose={close}>
+      {from && (
+        <Dialog label="Add a task" from={from} focusFirstField onClose={close}>
           <AddTaskForm onDone={close} onCancel={close} />
         </Dialog>
       )}

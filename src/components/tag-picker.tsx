@@ -35,7 +35,7 @@ export function TagPicker({ value, onChange }: Props) {
         )}
       </div>
       {adding && (
-        <div className="mt-3 rounded-panel border border-line p-panel">
+        <div className="unfold mt-3 rounded-panel border border-line p-panel">
           <TagForm
             onCancel={() => setAdding(false)}
             onDone={(tag) => {

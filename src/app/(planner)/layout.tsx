@@ -1,7 +1,7 @@
 import { signOut } from "@/app/actions";
 import { ChatPanel } from "@/components/chat-panel";
 import { Members } from "@/components/members";
-import { Nav } from "@/components/nav";
+import { Nav, PageSlide } from "@/components/nav";
 import { PlannerProvider } from "@/components/planner-provider";
 import { QuickAdd } from "@/components/quick-add";
 import { getMembers, getTags } from "@/server/data";
@@ -11,7 +11,7 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
   return (
     <PlannerProvider members={members} tags={tags}>
       {/* On a phone, the Chat tab shows the panel in place of the main column. */}
-      <div className="group max-lg:has-data-chat-tab:flex max-lg:has-data-chat-tab:h-dvh max-lg:has-data-chat-tab:flex-col lg:grid lg:h-dvh lg:grid-cols-[var(--spacing-sidebar)_minmax(0,1fr)_var(--spacing-chat)]">
+      <div className="group overflow-x-clip max-lg:has-data-chat-tab:flex max-lg:has-data-chat-tab:h-svh max-lg:has-data-chat-tab:flex-col lg:grid lg:h-svh lg:grid-cols-[var(--spacing-sidebar)_minmax(0,1fr)_var(--spacing-chat)]">
         <div className="flex flex-col gap-6 px-gutter pt-[max(var(--spacing-gutter),env(safe-area-inset-top))] lg:border-r lg:border-line lg:p-4">
           <p className="hidden px-3 pt-2 font-semibold lg:block">Household Planner</p>
           <Nav />
@@ -24,15 +24,15 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
             </form>
           </div>
         </div>
-        <main className="max-lg:has-data-chat-tab:hidden px-gutter pt-section pb-40 lg:overflow-y-auto lg:px-10 lg:py-8">
+        <main className="max-lg:has-data-chat-tab:hidden px-gutter pt-section pb-40 lg:overflow-x-clip lg:overflow-y-auto lg:px-10 lg:py-8">
           <div className="mx-auto max-w-2xl">
             <QuickAdd />
-            {children}
+            <PageSlide>{children}</PageSlide>
           </div>
         </main>
         <aside
           aria-label="Chat"
-          className="hidden min-h-0 flex-1 flex-col group-has-data-chat-tab:flex max-lg:pb-[calc(var(--spacing-tabbar)+env(safe-area-inset-bottom))] lg:flex lg:border-l lg:border-line lg:bg-surface"
+          className="hidden min-h-0 flex-1 flex-col max-lg:slide-from-right group-has-data-chat-tab:flex max-lg:pb-[calc(var(--spacing-tabbar)+env(safe-area-inset-bottom))] lg:flex lg:border-l lg:border-line lg:bg-surface"
         >
           <ChatPanel />
         </aside>

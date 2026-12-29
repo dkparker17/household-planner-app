@@ -7,6 +7,8 @@ import { ActivityList } from "./activity-list";
 import { ChatExchange } from "./chat-exchange";
 import { Icon } from "./icon";
 import { EmptyState } from "./screen";
+import { SkeletonList } from "./skeleton";
+import { Slide } from "./slide";
 import { StickToEnd } from "./stick-to-end";
 import { Switch } from "./switch";
 
@@ -22,7 +24,9 @@ export function ChatPanel() {
         <h2 className="font-semibold">{VIEWS[view]}</h2>
         <Switch label="Panel" options={VIEWS} value={view} onChange={setView} />
       </div>
-      {view === "chat" ? <Conversation chat={chat} /> : <ActivityList />}
+      <Slide at={Object.keys(VIEWS).indexOf(view)} className="flex min-h-0 flex-1 flex-col">
+        {view === "chat" ? <Conversation chat={chat} /> : <ActivityList />}
+      </Slide>
     </>
   );
 }
@@ -35,7 +39,7 @@ function Conversation({ chat }: { chat: ReturnType<typeof useChat> }) {
       <StickToEnd
         label="Conversation"
         jumpTo={sending ? exchanges.at(-1)?.id : undefined}
-        className="min-h-0 flex-1 overflow-y-auto px-gutter py-3"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter py-3"
       >
         {history.error && (
           <p role="alert" className="mb-4 rounded-panel bg-danger-soft p-panel text-sm text-danger">
@@ -48,12 +52,12 @@ function Conversation({ chat }: { chat: ReturnType<typeof useChat> }) {
             )}
           </p>
         )}
-        {history.isPending && <p className="text-muted">Loading your chat…</p>}
+        {history.isPending && <SkeletonList label="Loading your chat…" />}
         {history.data && !history.data.available && (
           <EmptyState>Chat isn’t turned on yet. It needs a Claude API key. Everything else works without it.</EmptyState>
         )}
         {history.data?.available && exchanges.length === 0 && <Ideas onChoose={chat.setDraft} />}
-        <ol className="grid gap-6">
+        <ol className={`grid gap-6 ${history.data ? "arrive" : ""}`}>
           {exchanges.map((exchange) => (
             <ChatExchange
               key={exchange.id}
@@ -127,7 +131,7 @@ function Composer({ chat, working }: { chat: ReturnType<typeof useChat>; working
           type="submit"
           aria-label="Send"
           disabled={working || !draft.trim()}
-          className="grid size-target shrink-0 cursor-pointer place-items-center rounded-control bg-accent text-on-accent hover:opacity-90 disabled:cursor-default disabled:opacity-50"
+          className="grid size-target shrink-0 cursor-pointer place-items-center rounded-control bg-accent text-on-accent transition-transform duration-(--motion-quick) hover:opacity-90 motion-safe:active:scale-90 disabled:cursor-default disabled:opacity-50"
         >
           <Icon name="send" className="size-5" />
         </button>

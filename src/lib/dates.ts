@@ -13,6 +13,12 @@ export function addDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** In words, so lateness never depends on color alone. */
+export function overdueBy(day: string, today: string): string {
+  const days = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000); // Both are midnight UTC.
+  return `Overdue by ${days} ${days === 1 ? "day" : "days"}`;
+}
+
 export function formatDay(day: string, today: string): string {
   return new Intl.DateTimeFormat(undefined, {
     timeZone: "UTC",

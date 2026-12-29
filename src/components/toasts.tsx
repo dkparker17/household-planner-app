@@ -39,7 +39,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map(({ id, message, undo }) => (
           <div
             key={id}
-            className="pointer-events-auto flex min-h-target max-w-md items-center gap-4 rounded-panel bg-ink pr-2 pl-4 text-sm text-surface shadow-raised"
+            style={{ "--toast-time": `${SHOWN_FOR}ms` } as React.CSSProperties}
+            className="toast pointer-events-auto flex min-h-target max-w-md items-center gap-4 rounded-panel bg-ink pr-2 pl-4 text-sm text-surface shadow-raised"
           >
             <span className="line-clamp-2 py-2 wrap-anywhere">{message}</span>
             {undo && (

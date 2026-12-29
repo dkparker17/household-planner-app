@@ -35,7 +35,7 @@ export function TagForm({ tag, onDone, onCancel }: Props) {
   }
 
   return (
-    <div role="group" aria-label={tag ? `Edit ${tag.name}` : "New tag"} className="grid gap-3">
+    <div role="group" aria-label={tag ? `Edit ${tag.name}` : "New tag"} className="unfold grid gap-3">
       <div>
         <label htmlFor={id} className="mb-1 block text-sm text-muted">
           Tag name
@@ -83,7 +83,7 @@ export function TagForm({ tag, onDone, onCancel }: Props) {
       )}
       <div className="flex justify-end gap-3">
         <Button onClick={onCancel}>Cancel</Button>
-        <Button look="primary" disabled={change.isPending} onClick={save}>
+        <Button look="primary" busy={change.isPending} onClick={save}>
           {tag ? "Save tag" : "Add tag"}
         </Button>
       </div>

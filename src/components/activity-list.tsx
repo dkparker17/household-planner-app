@@ -7,6 +7,7 @@ import { useActivity } from "@/lib/use-chat";
 import { Avatar } from "./avatar";
 import { useMembers } from "./planner-provider";
 import { EmptyState } from "./screen";
+import { SkeletonList } from "./skeleton";
 
 /** Recent changes to tasks this person may see, by either person or by Claude for them. */
 export function ActivityList() {
@@ -14,7 +15,7 @@ export function ActivityList() {
   const { data, error, isPending } = useActivity();
   const today = useToday() ?? "";
   return (
-    <div role="region" aria-label="Recent changes" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto px-gutter py-3">
+    <div role="region" aria-label="Recent changes" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter py-3">
       {error && (
         <p role="alert" className="mb-4 rounded-panel bg-danger-soft p-panel text-sm text-danger">
           {error instanceof SignedOutError
@@ -22,9 +23,9 @@ export function ActivityList() {
             : "Can’t reach the planner. This list may be out of date."}
         </p>
       )}
-      {isPending && <p className="text-muted">Loading recent changes…</p>}
+      {isPending && <SkeletonList label="Loading recent changes…" />}
       {data?.length === 0 && <EmptyState>No changes yet.</EmptyState>}
-      <ul className="grid gap-4 text-sm">
+      <ul className={`grid gap-4 text-sm ${data ? "arrive" : ""}`}>
         {data?.map((entry) => {
           const { actor, who, did, detail } = describeActivity(entry, members);
           return (

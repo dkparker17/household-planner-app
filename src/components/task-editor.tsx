@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useImperativeHandle, useRef, useState } from "react";
 import type { Task } from "@/server/data";
 import { formatDay } from "@/lib/dates";
 import { changedFields, knownTags, toDraft, unsavedEdits, type Draft } from "@/lib/draft";
@@ -11,19 +11,30 @@ import { firstName } from "./avatar";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { useMembers } from "./planner-provider";
+import { SkeletonForm } from "./skeleton";
 import { TagPicker } from "./tag-picker";
 import { AssigneeField, DueDateField, Field, VisibilityField } from "./task-fields";
 
-type Props = { id: string; today: string; onClose: () => void };
+type Props = { id: string; today: string; from: Element | null; onClose: () => void };
+type Closer = { requestClose: () => void };
 
-export function TaskEditor({ id, today, onClose }: Props) {
+export function TaskEditor({ id, today, from, onClose }: Props) {
   const { data: answer, isError } = useTask(id);
+  const form = useRef<Closer>(null); // The form may want to ask about unsaved text first.
 
-  if (answer?.ok) return <EditorForm task={answer.task} today={today} onClose={onClose} />;
-  const message = answer ? explain(answer) : isError ? NO_CONNECTION : "Opening…";
   return (
-    <Dialog label="Task" onClose={onClose}>
-      <Message onClose={onClose}>{message}</Message>
+    <Dialog
+      label={answer?.ok ? "Edit task" : "Task"}
+      from={from}
+      onClose={() => (form.current ? form.current.requestClose() : onClose())}
+    >
+      {answer?.ok ? (
+        <EditorForm ref={form} task={answer.task} today={today} onClose={onClose} />
+      ) : answer || isError ? (
+        <Message onClose={onClose}>{answer ? explain(answer) : NO_CONNECTION}</Message>
+      ) : (
+        <SkeletonForm label="Opening…" />
+      )}
     </Dialog>
   );
 }
@@ -37,7 +48,9 @@ function Message({ children, onClose }: { children: React.ReactNode; onClose: ()
   );
 }
 
-function EditorForm({ task, today, onClose }: { task: Task; today: string; onClose: () => void }) {
+type FormProps = { ref: React.Ref<Closer>; task: Task; today: string; onClose: () => void };
+
+function EditorForm({ ref, task, today, onClose }: FormProps) {
   const { find } = useMembers();
   const update = useUpdateTask();
   const remove = useDeleteTask();
@@ -63,9 +76,10 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
   const other = assignee && !assignee.isViewer ? firstName(assignee) : undefined;
 
   function requestClose() {
-    if ((hasChanges || hasKept) && !confirming) setConfirming(true);
+    if ((hasChanges || hasKept) && !confirming && !unavailable) setConfirming(true);
     else onClose();
   }
+  useImperativeHandle(ref, () => ({ requestClose }));
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -112,11 +126,7 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
   }
 
   if (unavailable) {
-    return (
-      <Dialog label="Task" onClose={onClose}>
-        <Message onClose={onClose}>This task is unavailable.</Message>
-      </Dialog>
-    );
+    return <Message onClose={onClose}>This task is unavailable.</Message>;
   }
 
   const describe = {
@@ -134,127 +144,125 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
   };
 
   return (
-    <Dialog label="Edit task" onClose={requestClose}>
-      <form onSubmit={save} className="grid gap-4">
-        {conflict && (
-          <div role="alert" className="grid gap-3 rounded-panel bg-accent-soft p-panel text-sm">
-            <p>{conflict}</p>
-            {hasKept && (
-              <>
-                <p className="font-semibold">Your unsaved changes</p>
-                <ul className="grid gap-3">
-                  {(Object.keys(kept) as (keyof Draft)[]).map((field) => (
-                    <li key={field} className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-muted">{LABELS[field]}</p>
-                        <p className="max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
-                          {describe[field]({ ...draft, ...kept })}
-                        </p>
-                      </div>
-                      <Button className="shrink-0" onClick={() => reapply({ [field]: kept[field] })}>
-                        Use mine
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-                {Object.keys(kept).length > 1 && <Button onClick={() => reapply(kept)}>Use all of mine</Button>}
-              </>
-            )}
-          </div>
-        )}
-
-        <Field label="Task">
-          {(id) => (
-            <input
-              id={id}
-              required
-              maxLength={200}
-              autoComplete="off"
-              className="field font-semibold"
-              value={draft.title}
-              onChange={(event) => set({ title: event.target.value })}
-            />
-          )}
-        </Field>
-        <Field label="Notes">
-          {(id) => (
-            <textarea
-              id={id}
-              rows={6}
-              maxLength={100_000}
-              className="field resize-y"
-              value={draft.notes}
-              onChange={(event) => set({ notes: event.target.value })}
-            />
-          )}
-        </Field>
-        <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <DueDateField value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />
-          <Field label="Priority">
-            {(id) => (
-              <select
-                id={id}
-                className="field"
-                value={draft.priority}
-                onChange={(event) => set({ priority: event.target.value as Draft["priority"] })}
-              >
-                <option value="normal">Normal</option>
-                <option value="high">High</option>
-              </select>
-            )}
-          </Field>
-        </div>
-        <div>
-          <AssigneeField
-            value={draft.assigneeId}
-            onChange={(assigneeId) => set({ assigneeId })}
-            onlyViewer={draft.visibility === "private"}
-          />
-          {draft.visibility === "private" && (
-            <p className="mt-1 text-sm text-muted">To assign this to someone else, share it first.</p>
+    <form onSubmit={save} className="arrive grid gap-4">
+      {conflict && (
+        <div role="alert" className="grid gap-3 rounded-panel bg-accent-soft p-panel text-sm">
+          <p>{conflict}</p>
+          {hasKept && (
+            <>
+              <p className="font-semibold">Your unsaved changes</p>
+              <ul className="grid gap-3">
+                {(Object.keys(kept) as (keyof Draft)[]).map((field) => (
+                  <li key={field} className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-muted">{LABELS[field]}</p>
+                      <p className="max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
+                        {describe[field]({ ...draft, ...kept })}
+                      </p>
+                    </div>
+                    <Button className="shrink-0" onClick={() => reapply({ [field]: kept[field] })}>
+                      Use mine
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {Object.keys(kept).length > 1 && <Button onClick={() => reapply(kept)}>Use all of mine</Button>}
+            </>
           )}
         </div>
-        {owner?.isViewer ? (
-          <VisibilityField
-            value={draft.visibility}
-            assignedTo={other}
-            onChange={(visibility) => set({ visibility })}
-          />
-        ) : (
-          <p className="text-sm text-muted">
-            Shared by {owner ? firstName(owner) : "the other person"}, who is the only one who can make it private.
-          </p>
-        )}
+      )}
 
-        {problem && (
-          <p role="alert" className="text-sm text-danger">
-            {problem}
-          </p>
+      <Field label="Task">
+        {(id) => (
+          <input
+            id={id}
+            required
+            maxLength={200}
+            autoComplete="off"
+            className="field font-semibold"
+            value={draft.title}
+            onChange={(event) => set({ title: event.target.value })}
+          />
         )}
-        {confirming ? (
-          <div role="alert" className="flex flex-wrap items-center justify-end gap-3">
-            <p className="mr-auto">Discard your changes?</p>
-            <Button look="danger" onClick={onClose}>
-              Discard
-            </Button>
-            <Button look="primary" onClick={() => setConfirming(false)}>
-              Keep editing
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <Button look="danger" className="mr-auto" disabled={busy} onClick={deleteTask}>
-              Delete
-            </Button>
-            <Button onClick={requestClose}>Cancel</Button>
-            <Button type="submit" look="primary" disabled={busy}>
-              {hasKept ? "Save without the rest" : "Save"}
-            </Button>
-          </div>
+      </Field>
+      <Field label="Notes">
+        {(id) => (
+          <textarea
+            id={id}
+            rows={6}
+            maxLength={100_000}
+            className="field resize-y"
+            value={draft.notes}
+            onChange={(event) => set({ notes: event.target.value })}
+          />
         )}
-      </form>
-    </Dialog>
+      </Field>
+      <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <DueDateField value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />
+        <Field label="Priority">
+          {(id) => (
+            <select
+              id={id}
+              className="field"
+              value={draft.priority}
+              onChange={(event) => set({ priority: event.target.value as Draft["priority"] })}
+            >
+              <option value="normal">Normal</option>
+              <option value="high">High</option>
+            </select>
+          )}
+        </Field>
+      </div>
+      <div>
+        <AssigneeField
+          value={draft.assigneeId}
+          onChange={(assigneeId) => set({ assigneeId })}
+          onlyViewer={draft.visibility === "private"}
+        />
+        {draft.visibility === "private" && (
+          <p className="mt-1 text-sm text-muted">To assign this to someone else, share it first.</p>
+        )}
+      </div>
+      {owner?.isViewer ? (
+        <VisibilityField
+          value={draft.visibility}
+          assignedTo={other}
+          onChange={(visibility) => set({ visibility })}
+        />
+      ) : (
+        <p className="text-sm text-muted">
+          Shared by {owner ? firstName(owner) : "the other person"}, who is the only one who can make it private.
+        </p>
+      )}
+
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+      {confirming ? (
+        <div role="alert" className="flex flex-wrap items-center justify-end gap-3">
+          <p className="mr-auto">Discard your changes?</p>
+          <Button look="danger" onClick={onClose}>
+            Discard
+          </Button>
+          <Button look="primary" onClick={() => setConfirming(false)}>
+            Keep editing
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <Button look="danger" className="mr-auto" busy={remove.isPending} disabled={busy} onClick={deleteTask}>
+            Delete
+          </Button>
+          <Button onClick={requestClose}>Cancel</Button>
+          <Button type="submit" look="primary" busy={update.isPending} disabled={busy}>
+            {hasKept ? "Save without the rest" : "Save"}
+          </Button>
+        </div>
+      )}
+    </form>
   );
 }
 
