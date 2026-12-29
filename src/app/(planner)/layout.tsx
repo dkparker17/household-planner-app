@@ -18,7 +18,7 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
           <div className="flex items-center justify-between gap-4 lg:mt-auto lg:flex-col lg:items-stretch lg:px-3">
             <Members members={members} />
             <form action={signOut}>
-              <button className="min-h-target cursor-pointer text-sm text-muted underline-offset-4 hover:text-ink hover:underline">
+              <button className="min-h-target cursor-pointer text-sm whitespace-nowrap text-muted underline-offset-4 hover:text-ink hover:underline">
                 Sign out
               </button>
             </form>
