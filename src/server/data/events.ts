@@ -9,11 +9,13 @@ import { FROM_USER, type Origin } from "./activity";
 import {
   checkOwner,
   checkTags,
+  dayRange,
   isMember,
   itemFields,
   itemStore,
   onlyGiven,
   plainDate,
+  type Days,
   type ItemRefusal,
   type Tagged,
 } from "./items";
@@ -81,11 +83,6 @@ const newEvent = z.strictObject({
   tagIds: tagIds.default([]),
 });
 const eventChanges = z.strictObject(fields).partial().transform(onlyGiven);
-/** Longer than any calendar view, short enough that one request can't ask for everything. */
-const MAX_DAYS = 100;
-const range = z
-  .strictObject({ from: plainDate, to: plainDate })
-  .refine(({ from, to }) => from <= to && Date.parse(to) - Date.parse(from) <= MAX_DAYS * 86_400_000);
 
 export type NewEvent = z.input<typeof newEvent>;
 export type EventChanges = z.input<typeof eventChanges>;
@@ -185,9 +182,9 @@ const toPersonId = (person: Person) => (person === "both" ? null : person);
 export async function listEvents(
   db: Database,
   viewer: Viewer,
-  days: { from: string; to: string },
+  days: Days,
 ): Promise<{ ok: true; events: EventSummary[] } | { ok: false; reason: "invalid" }> {
-  const parsed = range.safeParse(days);
+  const parsed = dayRange.safeParse(days);
   if (!parsed.success) return { ok: false, reason: "invalid" };
   const { from, to } = parsed.data;
   const midnight = (date: string, plus: number) =>

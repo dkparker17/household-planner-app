@@ -53,6 +53,14 @@ export const plainDate = z.iso.date().refine((d) => d >= "2000-01-01" && d <= "2
 const itemId = z.uuid();
 const versionNumber = z.int().positive();
 
+/** Longer than any calendar view, short enough that one request can't ask for everything. */
+const MAX_DAYS = 100;
+export type Days = { from: string; to: string };
+/** First and last day, both included. */
+export const dayRange = z
+  .strictObject({ from: plainDate, to: plainDate })
+  .refine(({ from, to }) => from <= to && Date.parse(to) - Date.parse(from) <= MAX_DAYS * 86_400_000);
+
 /** A field set to undefined means "leave it alone", never "clear it". */
 export function onlyGiven<T extends object>(changes: T): T {
   return Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as T;

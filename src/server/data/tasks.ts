@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, getTableColumns, gt, isNull, or, sql } from "drizzle-orm";
+import { and, asc, between, desc, eq, getTableColumns, gt, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { tasks, taskTags } from "../db/schema";
 import type { Database } from "../db/types";
@@ -8,11 +8,13 @@ import { FROM_USER, type Origin, type Tx } from "./activity";
 import {
   checkOwner,
   checkTags,
+  dayRange,
   isMember,
   itemFields,
   itemStore,
   onlyGiven,
   plainDate,
+  type Days,
   type ItemRefusal,
   type Tagged,
 } from "./items";
@@ -102,19 +104,11 @@ function toTask(row: TaggedRow): Task {
   return { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version, tagIds, completedAt };
 }
 
-/** Open tasks, plus recently finished ones. The device decides which of those were today. */
-export async function listTasks(db: Database, viewer: Viewer): Promise<TaskSummary[]> {
+async function list(db: Database, viewer: Viewer, which: SQL | undefined): Promise<TaskSummary[]> {
   const rows = await db
     .select(summaryColumns)
     .from(tasks)
-    .where(
-      and(
-        accessibleTo(viewer, tasks),
-        isNull(tasks.deletedAt),
-        // Two days covers "today" in every time zone.
-        or(isNull(tasks.completedAt), gt(tasks.completedAt, sql`now() - interval '2 days'`)),
-      ),
-    )
+    .where(and(accessibleTo(viewer, tasks), isNull(tasks.deletedAt), which))
     .orderBy(
       sql`${tasks.dueDate} asc nulls last`,
       desc(eq(tasks.priority, "high")),
@@ -126,6 +120,23 @@ export async function listTasks(db: Database, viewer: Viewer): Promise<TaskSumma
     assigneeId: toAssignee({ ...row, forBoth }),
     completedAt: row.completedAt?.toISOString() ?? null,
   }));
+}
+
+/** Open tasks, plus recently finished ones. The device decides which of those were today. */
+export const listTasks = (db: Database, viewer: Viewer) =>
+  // Two days covers "today" in every time zone.
+  list(db, viewer, or(isNull(tasks.completedAt), gt(tasks.completedAt, sql`now() - interval '2 days'`)));
+
+/** Finished tasks that were due on these days, however long ago. The calendar keeps showing them. */
+export async function listFinishedTasks(
+  db: Database,
+  viewer: Viewer,
+  days: Days,
+): Promise<{ ok: true; tasks: TaskSummary[] } | { ok: false; reason: "invalid" }> {
+  const parsed = dayRange.safeParse(days);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  const { from, to } = parsed.data;
+  return { ok: true, tasks: await list(db, viewer, and(isNotNull(tasks.completedAt), between(tasks.dueDate, from, to))) };
 }
 
 /** One task with its page, for opening it. */

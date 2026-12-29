@@ -4,6 +4,7 @@ import {
   createTask,
   deleteTask,
   getTask,
+  listFinishedTasks,
   listTasks,
   setTaskCompleted,
   undoTask,
@@ -152,6 +153,40 @@ describe("assigning", () => {
     expect(
       await createTask(db, owner, { title: "x", visibility: "shared", assigneeId: crypto.randomUUID() }),
     ).toEqual(refusal);
+  });
+});
+
+describe("finished tasks for the calendar", () => {
+  const january = { from: "2027-01-01", to: "2027-01-31" };
+  const titles = async (viewer: Viewer, days = january) => {
+    const found = await listFinishedTasks(db, viewer, days);
+    if (!found.ok) throw new Error(found.reason);
+    return found.tasks.map((task) => task.title);
+  };
+
+  it("has finished ones due on those days, however long ago, and nothing else", async () => {
+    for (const [title, dueDate] of [["First", "2027-01-01"], ["Last", "2027-01-31"], ["After", "2027-02-01"]]) {
+      const task = await add({ title, dueDate });
+      await db.update(tasks).set({ completedAt: new Date("2020-01-01") }).where(eq(tasks.id, task.id));
+    }
+    await add({ title: "Open", dueDate: "2027-01-10" });
+    const deleted = await add({ title: "Deleted", dueDate: "2027-01-10" });
+    await setTaskCompleted(db, owner, deleted.id, true);
+    await deleteTask(db, owner, deleted.id);
+    expect(await titles(owner)).toEqual(["First", "Last"]);
+    expect(await listTasks(db, owner)).toMatchObject([{ title: "Open" }]);
+  });
+
+  it("never shows the other person's private ones, or another household's", async () => {
+    const secret = await add({ title: "Secret", visibility: "private", dueDate: "2027-01-10" });
+    await setTaskCompleted(db, owner, secret.id, true);
+    expect([await titles(owner), await titles(other), await titles(outsider)]).toEqual([["Secret"], [], []]);
+  });
+
+  it("refuses days that aren't real or are too many", async () => {
+    for (const days of [{ from: "2027-01-01", to: "2028-01-01" }, { from: "2027-02-30", to: "2027-03-01" }]) {
+      expect(await listFinishedTasks(db, owner, days)).toEqual({ ok: false, reason: "invalid" });
+    }
   });
 });
 

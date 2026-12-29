@@ -11,6 +11,7 @@ import * as activity from "./activity";
 import * as chat from "./chat";
 import * as events from "./events";
 import * as household from "./household";
+import type { Days } from "./items";
 import * as tags from "./tags";
 import * as tasks from "./tasks";
 import { undoBatch } from "./undo";
@@ -43,6 +44,14 @@ export const getMembers = cache(async () => {
 export async function getTasks() {
   const viewer = await requireViewer();
   return tasks.listTasks(getDb(), viewer);
+}
+
+/** Events for every date it could be somewhere in the world. The device picks out its own today. */
+export async function getEventsAroundNow() {
+  const viewer = await requireViewer();
+  const day = (plus: number) => new Date(Date.now() + plus * 86_400_000).toISOString().slice(0, 10);
+  const found = await events.listEvents(getDb(), viewer, { from: day(-1), to: day(1) });
+  return found.ok ? found.events : [];
 }
 
 export async function getTags() {
@@ -78,9 +87,23 @@ export const taskApi = {
     asViewer((v) => tasks.undoTask(getDb(), v, id, action as tasks.UndoAction, version as number)),
 };
 
-export const eventApi = {
+/** What the calendar shows besides open tasks, which the task list already has. */
+async function listCalendar(viewer: Viewer, days: Days) {
+  const [found, finished] = await Promise.all([
+    events.listEvents(getDb(), viewer, days),
+    tasks.listFinishedTasks(getDb(), viewer, days),
+  ]);
+  if (!found.ok) return found;
+  if (!finished.ok) return finished;
+  return { ok: true as const, events: found.events, finished: finished.tasks };
+}
+
+export const calendarApi = {
   list: (from: unknown, to: unknown) =>
-    asViewer((v) => events.listEvents(getDb(), v, { from: from as string, to: to as string })),
+    asViewer((v) => listCalendar(v, { from: from as string, to: to as string })),
+};
+
+export const eventApi = {
   get: (id: string) => asViewer((v) => events.getEvent(getDb(), v, id)),
   create: (input: unknown) => asViewer((v) => events.createEvent(getDb(), v, input as events.NewEvent)),
   update: (id: string, version: unknown, changes: unknown) =>
@@ -135,6 +158,7 @@ export type {
   PlannerEvent,
 } from "./events";
 export type { Member } from "./household";
+export type { Days } from "./items";
 export type { NewTag, Tag, TagRefusal } from "./tags";
 export type { Assignee, NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
 export type { BatchUndo } from "./undo";
