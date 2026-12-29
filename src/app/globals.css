@@ -2,6 +2,30 @@
 
 :root {
   color-scheme: light;
+  interpolate-size: allow-keywords;
+
+  /*
+   * All motion is set here. Each animation explains a change: where something came
+   * from, or that it was saved. Reduced motion keeps a short fade and drops the movement.
+   */
+  --motion-quick: 160ms;
+  --motion-base: 260ms;
+  --motion-slow: 420ms;
+  --motion-hold: 900ms;
+  --motion-leave: 900ms;
+  --motion-shift: 2.5rem;
+  --motion-rise: 0.5rem;
+  --motion-shrink: 0.94;
+  --motion-blur: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-shift: 0rem;
+    --motion-rise: 0rem;
+    --motion-shrink: 1;
+    --motion-blur: 0px;
+  }
 }
 
 /*
@@ -12,25 +36,25 @@
   --color-*: initial;
   --color-canvas: #f3f6f5;
   --color-surface: #ffffff;
-  --color-line: #dbe3e0;
-  --color-ink: #17221f;
-  --color-muted: #586762;
-  --color-accent: #17594d;
-  --color-accent-soft: #e0ece8;
+  --color-line: #dbe3e1;
+  --color-ink: #172220;
+  --color-muted: #586764;
+  --color-accent: #17594c;
+  --color-accent-soft: #e0ecea;
   --color-on-accent: #ffffff;
   --color-danger: #9b2c1f;
-  --color-danger-soft: #fbeae7;
-  --color-member-teal: #1b7a6a;
+  --color-danger-soft: #fbe9e7;
+  --color-member-teal: #1b7a67;
   --color-member-coral: #b84a32;
-  --color-tag-teal: #1b7a6a;
+  --color-tag-teal: #1b7a67;
   --color-tag-green: #4d7c2a;
   --color-tag-amber: #b7791f;
   --color-tag-coral: #b84a32;
   --color-tag-pink: #b83b74;
   --color-tag-violet: #7450b0;
   --color-tag-blue: #2f6db3;
-  --color-tag-gray: #6b7672;
-  --color-backdrop: rgb(23 34 31 / 0.4);
+  --color-tag-gray: #6b7674;
+  --color-backdrop: rgb(23 34 32 / 0.4);
 
   --radius-*: initial;
   --radius-control: 0.5rem;
@@ -48,8 +72,16 @@
   --spacing-chat: 20rem;
 
   --shadow-*: initial;
-  --shadow-panel: 0 1px 2px rgb(23 34 31 / 0.05);
-  --shadow-raised: 0 8px 28px rgb(23 34 31 / 0.18);
+  --shadow-panel: 0 1px 2px rgb(23 34 32 / 0.05);
+  --shadow-raised: 0 8px 28px rgb(23 34 32 / 0.18);
+
+  /* Tinted to match the button it sits under. */
+  --shadow-accent: 0 8px 24px rgb(23 89 76 / 0.35);
+
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Nothing on screen is smaller than this. */
+  --text-xs: 0.8125rem;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -79,10 +111,215 @@
   font-size: 1rem;
 }
 
+/* The highlight that slides between options. See glide-pill.tsx. */
+@utility glide-pill {
+  position: absolute;
+  border-radius: var(--radius-control);
+  background: var(--pill);
+  transition-timing-function: var(--ease-settle);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none !important;
+  }
+}
+
+/* Marks the chosen option until the sliding highlight is in place. */
+@utility glide-option {
+  position: relative;
+  transition: color var(--motion-base);
+  &[data-active]:not([data-glide] *) {
+    background: var(--pill);
+  }
+}
+
+@utility slide-from-right {
+  animation: slide-from-right var(--motion-slow) var(--ease-settle);
+}
+
+@utility slide-from-left {
+  animation: slide-from-left var(--motion-slow) var(--ease-settle);
+}
+
+/* Real content taking over from a skeleton. */
+@utility arrive {
+  animation: fade var(--motion-base) ease-out;
+}
+
+@utility rise {
+  animation: rise var(--motion-base) var(--ease-settle);
+}
+
+/* Something opening below the button that was pressed. */
+@utility unfold {
+  transform-origin: top left;
+  animation: unfold var(--motion-base) var(--ease-settle);
+}
+
+@utility toast {
+  animation:
+    rise var(--motion-base) var(--ease-settle),
+    fade var(--motion-base) ease-in calc(var(--toast-time) - var(--motion-base)) reverse forwards;
+}
+
+@utility pulse-once {
+  animation: pulse-once 900ms ease-out forwards;
+}
+
+@utility ring-once {
+  animation: ring-once 600ms ease-out;
+}
+
+/* A finished task stays long enough to see the tick, then folds away. */
+@utility leaving {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: leave var(--motion-leave) ease-in-out forwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* A button filling up while it waits. It never reaches the end by itself. */
+@utility button-progress {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  background: currentColor;
+  opacity: 0.25;
+  animation: fill 8s cubic-bezier(0.1, 0.7, 0.2, 1) 120ms both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* Several stops, because a two-stop gradient leaves a hard edge. */
+@utility skeleton {
+  border-radius: var(--radius-control);
+  background: linear-gradient(
+      100deg,
+      var(--color-line) 30%,
+      color-mix(in srgb, var(--color-line) 78%, var(--color-surface)) 38%,
+      color-mix(in srgb, var(--color-line) 40%, var(--color-surface)) 50%,
+      color-mix(in srgb, var(--color-line) 78%, var(--color-surface)) 62%,
+      var(--color-line) 70%
+    )
+    0 0 / 300% 100%;
+  animation: shimmer 1.6s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(var(--motion-shift));
+  }
+}
+@keyframes slide-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--motion-shift) * -1));
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-rise));
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-rise) * -1)) scale(var(--motion-shrink));
+  }
+}
+@keyframes pulse-once {
+  0%,
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ring-once {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 60%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 0.75rem transparent;
+  }
+}
+@keyframes leave {
+  0%,
+  65% {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  100% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
 body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  hanging-punctuation: first last;
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-variant-numeric: slashed-zero;
+}
+
+dialog::backdrop {
+  animation: fade var(--motion-base) ease-out;
+}
+
+/* Folding sections open smoothly where the browser can, and at once where it can't. */
+@media (prefers-reduced-motion: no-preference) {
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    overflow-clip-margin: 0.25rem;
+    transition:
+      block-size var(--motion-base) var(--ease-settle),
+      content-visibility var(--motion-base) allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --color-backdrop: var(--color-muted);
+  }
 }
 
 /* iPhones otherwise draw date fields wider than their column, over whatever is beside them. */
