@@ -65,10 +65,10 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
         value={draft.title}
         onChange={(event) => setDraft({ ...draft, title: event.target.value })}
       />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-[1fr_1fr_1.5fr]">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr]">
         <DueDateField value={draft.dueDate} onChange={(dueDate) => setDraft({ ...draft, dueDate })} />
         <AssigneeField value={draft.assigneeId} onChange={assign} />
-        <div className="col-span-2 lg:col-span-1">
+        <div className="sm:col-span-2 lg:col-span-1">
           <VisibilityField
             value={draft.visibility}
             assignedTo={other}

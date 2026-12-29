@@ -85,6 +85,17 @@ body {
   font-family: var(--font-sans);
 }
 
+/* iPhones otherwise draw date fields wider than their column, over whatever is beside them. */
+input[type="date"] {
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: start;
+}
+
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;

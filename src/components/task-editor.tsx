@@ -189,7 +189,7 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
           )}
         </Field>
         <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <DueDateField value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />
           <Field label="Priority">
             {(id) => (
