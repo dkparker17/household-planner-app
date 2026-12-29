@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { activityLog, tasks } from "../db/schema";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
@@ -38,33 +38,60 @@ export type Activity = Pick<Entry, "id" | "actorId" | "source" | "action" | "ite
   createdAt: string;
 };
 
+const columns = {
+  id: activityLog.id,
+  actorId: activityLog.actorId,
+  source: activityLog.source,
+  action: activityLog.action,
+  itemType: activityLog.itemType,
+  itemId: activityLog.itemId,
+  title: tasks.title,
+  changed: sql<string[]>`array(select jsonb_object_keys(${activityLog.after}) order by 1)`,
+  createdAt: activityLog.createdAt,
+};
+const itsTask = and(eq(activityLog.itemType, "task"), eq(tasks.id, activityLog.itemId));
+
 /**
- * Recent changes, newest first. The viewer must be allowed to see the task as it is
- * now, and the entry as it was then. Deleted tasks still count, or deleting would be invisible.
+ * The viewer must be allowed to see the task as it is now, and the entry as it was
+ * then. Deleted tasks still count, or deleting would be invisible.
  */
+const visibleTo = (viewer: Viewer) =>
+  and(
+    eq(activityLog.householdId, viewer.householdId),
+    accessibleTo(viewer),
+    or(eq(activityLog.visibility, "shared"), eq(activityLog.itemOwnerId, viewer.userId)),
+  );
+
+/** Recent changes, newest first. */
 export async function listActivity(db: Database, viewer: Viewer, limit = 50): Promise<Activity[]> {
   const rows = await db
-    .select({
-      id: activityLog.id,
-      actorId: activityLog.actorId,
-      source: activityLog.source,
-      action: activityLog.action,
-      itemType: activityLog.itemType,
-      itemId: activityLog.itemId,
-      title: tasks.title,
-      changed: sql<string[]>`array(select jsonb_object_keys(${activityLog.after}) order by 1)`,
-      createdAt: activityLog.createdAt,
-    })
+    .select(columns)
     .from(activityLog)
-    .innerJoin(tasks, and(eq(activityLog.itemType, "task"), eq(tasks.id, activityLog.itemId)))
-    .where(
-      and(
-        eq(activityLog.householdId, viewer.householdId),
-        accessibleTo(viewer),
-        or(eq(activityLog.visibility, "shared"), eq(activityLog.itemOwnerId, viewer.userId)),
-      ),
-    )
+    .innerJoin(tasks, itsTask)
+    .where(visibleTo(viewer))
     .orderBy(desc(activityLog.createdAt), desc(activityLog.id))
     .limit(Math.min(Math.max(Math.trunc(limit) || 1, 1), 100));
   return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+}
+
+/** What each chat message changed, oldest first, by batch ID. */
+export async function listBatches(
+  db: Database,
+  viewer: Viewer,
+  batchIds: string[],
+): Promise<Map<string, Activity[]>> {
+  const batches = new Map<string, Activity[]>();
+  if (batchIds.length === 0) return batches;
+  const rows = await db
+    .select({ ...columns, batchId: activityLog.batchId })
+    .from(activityLog)
+    .innerJoin(tasks, itsTask)
+    .where(and(visibleTo(viewer), eq(activityLog.actorId, viewer.userId), inArray(activityLog.batchId, batchIds)))
+    .orderBy(asc(activityLog.createdAt), asc(activityLog.version), asc(activityLog.id));
+  for (const { batchId, ...row } of rows) {
+    const batch = batches.get(batchId!) ?? [];
+    batch.push({ ...row, createdAt: row.createdAt.toISOString() });
+    batches.set(batchId!, batch);
+  }
+  return batches;
 }

@@ -370,6 +370,17 @@ export async function undoTask(
   });
 }
 
+/** Locks several tasks at once, always in the same order, so two people can't block each other. */
+export async function lockTasks(tx: Tx, viewer: Viewer, ids: string[]) {
+  if (ids.length === 0) return;
+  await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(inArray(tasks.id, ids), accessibleTo(viewer)))
+    .orderBy(asc(tasks.id))
+    .for("update");
+}
+
 export type BatchUndo =
   | {
       ok: true;
@@ -417,8 +428,10 @@ export async function undoBatch(db: Database, viewer: Viewer, batchId: string): 
     const skipped: { id: string; latest: Task | null }[] = [];
     const restore: { row: TaggedRow; changes: Changes }[] = [];
     for (const id of ids) {
-      const made = entries.filter((entry) => entry.itemId === id);
-      if (made.some((entry) => entry.action === "undo")) {
+      const all = entries.filter((entry) => entry.itemId === id);
+      // Changes approved after an earlier undo can still be undone, so start after the last one.
+      const made = all.slice(all.findLastIndex((entry) => entry.action === "undo") + 1);
+      if (made.length === 0) {
         undone.push(id); // Already done by an earlier press.
         continue;
       }

@@ -275,3 +275,84 @@ export const activityLog = pgTable(
     index("activity_log_batch_id_idx").on(t.batchId),
   ],
 );
+
+/**
+ * One row for each message and one for each reply. Always private to its user.
+ * A person's message also carries how answering it went. Its ID is the batch ID
+ * of every change made while answering.
+ */
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    /** Chosen by the browser for a person's message, so sending it twice can't run it twice. */
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    content: text("content").notNull(),
+    /** For a reply: the message it answers. */
+    replyTo: uuid("reply_to"),
+    status: text("status", { enum: ["working", "done", "failed"] }).notNull(),
+    /** Why it failed. */
+    problem: text("problem"),
+    model: text("model"),
+    /** Tokens used, so the real cost can be measured. */
+    usage: jsonb("usage").$type<Record<string, number>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "chat_messages_user_in_household",
+      columns: [t.householdId, t.userId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    // Lets replies and confirmations reference a message together with its user.
+    unique("chat_messages_user_id_id_unique").on(t.userId, t.id),
+    foreignKey({
+      name: "chat_messages_reply_to_own",
+      columns: [t.userId, t.replyTo],
+      foreignColumns: [t.userId, t.id],
+    }).onDelete("cascade"),
+    unique("chat_messages_reply_to_unique").on(t.replyTo),
+    check("chat_messages_role_known", sql`${t.role} in ('user', 'assistant')`),
+    check("chat_messages_status_known", sql`${t.status} in ('working', 'done', 'failed')`),
+    check("chat_messages_reply_has_message", sql`(${t.role} = 'assistant') = (${t.replyTo} is not null)`),
+    index("chat_messages_user_created_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+/** A change that waits for a button press. Worked out by the server, not copied from the model. */
+export type HeldChange =
+  | { action: "create"; input: Record<string, unknown> }
+  | { action: "update"; taskId: string; version: number; changes: Record<string, unknown> }
+  | { action: "complete"; taskId: string; completed: boolean }
+  | { action: "delete"; taskId: string };
+
+export const chatConfirmations = pgTable(
+  "chat_confirmations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    changes: jsonb("changes").$type<HeldChange[]>().notNull(),
+    status: text("status", { enum: ["pending", "approved", "declined"] }).notNull().default("pending"),
+    createdAt: createdAt(),
+    decidedAt: instant("decided_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "chat_confirmations_user_in_household",
+      columns: [t.householdId, t.userId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "chat_confirmations_own_message",
+      columns: [t.userId, t.messageId],
+      foreignColumns: [chatMessages.userId, chatMessages.id],
+    }).onDelete("cascade"),
+    // One card per message, however many steps asked for one.
+    unique("chat_confirmations_message_unique").on(t.messageId),
+    check("chat_confirmations_status_known", sql`${t.status} in ('pending', 'approved', 'declined')`),
+  ],
+);
