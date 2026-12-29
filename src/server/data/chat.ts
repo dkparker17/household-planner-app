@@ -258,7 +258,7 @@ async function confirmationsFor(db: Database, viewer: Viewer, messageIds: string
       : await db
           .select({ id: tasks.id, title: tasks.title })
           .from(tasks)
-          .where(and(inArray(tasks.id, ids), accessibleTo(viewer)));
+          .where(and(inArray(tasks.id, ids), accessibleTo(viewer, tasks)));
   const titles = new Map(found.map((task) => [task.id, task.title]));
   return new Map(
     rows.map((row): [string, Confirmation] => [

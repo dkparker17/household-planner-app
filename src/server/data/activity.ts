@@ -58,7 +58,7 @@ const itsTask = and(eq(activityLog.itemType, "task"), eq(tasks.id, activityLog.i
 const visibleTo = (viewer: Viewer) =>
   and(
     eq(activityLog.householdId, viewer.householdId),
-    accessibleTo(viewer),
+    accessibleTo(viewer, tasks),
     or(eq(activityLog.visibility, "shared"), eq(activityLog.itemOwnerId, viewer.userId)),
   );
 
