@@ -66,6 +66,7 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
+    const dialog = (event.currentTarget as HTMLElement).closest("dialog");
     if (busy) return;
     if (!hasChanges) return onClose();
     setProblem("");
@@ -81,6 +82,7 @@ function EditorForm({ task, today, onClose }: { task: Task; today: string; onClo
       setKept(unsavedEdits(toDraft(saved), draft, toDraft(latest), kept));
       setSaved(latest);
       setDraft(toDraft(latest));
+      dialog?.scrollTo({ top: 0 }); // Save is at the bottom, and the explanation is at the top.
     } catch {
       setProblem(`${NO_CONNECTION} Your text is still here.`);
     }

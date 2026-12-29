@@ -54,7 +54,6 @@ function AddTaskForm({ onDone, onCancel }: { onDone?: () => void; onCancel?: () 
       <input
         aria-label="New task"
         placeholder="Add a task"
-        autoFocus={onDone !== undefined}
         required
         maxLength={200}
         autoComplete="off"
@@ -109,7 +108,7 @@ export function QuickAdd() {
         <Icon name="plus" className="size-6" />
       </button>
       {open && (
-        <Dialog label="Add a task" onClose={close}>
+        <Dialog label="Add a task" focusFirstField onClose={close}>
           <AddTaskForm onDone={close} onCancel={close} />
         </Dialog>
       )}
