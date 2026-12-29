@@ -11,5 +11,19 @@ export default defineConfig({
       "server-only": path("./tests/helpers/empty.ts"),
     },
   },
-  test: { include: ["tests/**/*.test.ts"], exclude: ["tests/neon/**"] },
+  test: {
+    projects: [
+      { extends: true, test: { name: "unit", include: ["tests/*.test.ts"] } },
+      {
+        // Needs the real Neon dev branch, so it only runs through `npm run test:neon`.
+        extends: true,
+        test: {
+          name: "neon",
+          include: ["tests/neon/*.test.ts"],
+          testTimeout: 60_000,
+          hookTimeout: 60_000,
+        },
+      },
+    ],
+  },
 });
