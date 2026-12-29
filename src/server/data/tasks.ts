@@ -12,8 +12,7 @@ import {
   itemFields,
   itemStore,
   onlyGiven,
-  undoItems,
-  type BatchUndo as ItemBatchUndo,
+  plainDate,
   type ItemRefusal,
   type Tagged,
 } from "./items";
@@ -41,10 +40,7 @@ const { page, ...shared } = itemFields;
 const fields = {
   ...shared,
   notes: page,
-  dueDate: z.iso
-    .date()
-    .refine((d) => d >= "2000-01-01" && d <= "2100-12-31")
-    .nullable(),
+  dueDate: plainDate.nullable(),
   priority: z.enum(["normal", "high"]),
   assigneeId: z.uuid().nullable(),
 };
@@ -122,7 +118,7 @@ export async function getTask(db: Database, viewer: Viewer, id: string): Promise
   return row ? { ok: true, task: toTask(row) } : { ok: false, reason: "not_found" };
 }
 
-const store = itemStore<Row, Task>({
+export const taskStore = itemStore<Row, Task>({
   type: "task",
   table: tasks,
   tagPairs: { table: taskTags, itemKey: "taskId" },
@@ -158,7 +154,7 @@ export async function createTask(
     const refusal =
       (await checkAssignment(tx, viewer, { ...rest, ownerId: viewer.userId })) ?? (await checkTags(tx, viewer, tagIds));
     if (refusal) return refusal;
-    return { ok: true, task: await store.insert(tx, rest, tagIds, { viewer, origin }) };
+    return { ok: true, task: await taskStore.insert(tx, rest, tagIds, { viewer, origin }) };
   });
 }
 
@@ -173,14 +169,14 @@ export async function updateTask(
 ): Promise<Result> {
   const changes = taskChanges.safeParse(input);
   if (!changes.success) return { ok: false, reason: "invalid" };
-  return store.withLocked(db, viewer, id, { seen: { version: seenVersion } }, async (tx, row): Promise<Result> => {
+  return taskStore.withLocked(db, viewer, id, { seen: { version: seenVersion } }, async (tx, row): Promise<Result> => {
     const next = { ...row, ...changes.data };
     const refusal =
       checkOwner(viewer, row, next) ??
       (await checkAssignment(tx, viewer, next)) ??
       (await checkTags(tx, viewer, changes.data.tagIds));
     if (refusal) return refusal;
-    return { ok: true, task: await store.save(tx, row, changes.data, { viewer, origin, action: "update" }) };
+    return { ok: true, task: await taskStore.save(tx, row, changes.data, { viewer, origin, action: "update" }) };
   });
 }
 
@@ -193,11 +189,11 @@ export async function setTaskCompleted(
   origin: Origin = FROM_USER,
 ): Promise<ToggleResult> {
   if (typeof completed !== "boolean") return { ok: false, reason: "invalid" };
-  return store.withLocked(db, viewer, id, {}, async (tx, row): Promise<ToggleResult> => {
+  return taskStore.withLocked(db, viewer, id, {}, async (tx, row): Promise<ToggleResult> => {
     // Both people ticking the same task is fine. The first time is kept.
     if ((row.completedAt !== null) === completed) return { ok: true, task: toTask(row), changed: false };
     const action = completed ? "complete" : "reopen";
-    const task = await store.save(tx, row, { completedAt: completed ? new Date() : null }, { viewer, origin, action });
+    const task = await taskStore.save(tx, row, { completedAt: completed ? new Date() : null }, { viewer, origin, action });
     return { ok: true, task, changed: true };
   });
 }
@@ -209,9 +205,9 @@ export async function deleteTask(
   id: string,
   origin: Origin = FROM_USER,
 ): Promise<Result> {
-  return store.withLocked(db, viewer, id, {}, async (tx, row): Promise<Result> => {
+  return taskStore.withLocked(db, viewer, id, {}, async (tx, row): Promise<Result> => {
     const by = { viewer, origin, action: "delete" } as const;
-    return { ok: true, task: await store.save(tx, row, { deletedAt: new Date() }, by) };
+    return { ok: true, task: await taskStore.save(tx, row, { deletedAt: new Date() }, by) };
   });
 }
 
@@ -229,21 +225,14 @@ export async function undoTask(
   if (!undoAction.safeParse(action).success) return { ok: false, reason: "invalid" };
   const deleted = action === "delete";
   const expected = { seen: { version: seenVersion }, state: deleted ? "deleted" : "current" } as const;
-  return store.withLocked(db, viewer, id, expected, async (tx, row): Promise<Result> => {
+  return taskStore.withLocked(db, viewer, id, expected, async (tx, row): Promise<Result> => {
     const undone = deleted ? { deletedAt: null } : { completedAt: null };
     const by = { viewer, origin: FROM_USER, action: deleted ? "restore" : "reopen" } as const;
-    return { ok: true, task: await store.save(tx, row, undone, by) };
+    return { ok: true, task: await taskStore.save(tx, row, undone, by) };
   });
 }
 
 /** Locks several tasks before changing them one by one. */
 export async function lockTasks(tx: Tx, viewer: Viewer, ids: string[]) {
-  await store.lockAll(tx, viewer, ids);
-}
-
-export type BatchUndo = ItemBatchUndo<Task>;
-
-/** Undoes everything one chat message changed. */
-export async function undoBatch(db: Database, viewer: Viewer, batchId: string): Promise<BatchUndo> {
-  return undoItems(db, viewer, batchId, [store]);
+  await taskStore.lockAll(tx, viewer, ids);
 }

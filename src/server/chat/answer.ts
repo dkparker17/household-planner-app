@@ -11,11 +11,12 @@ import {
   type SendRefusal,
   type Usage,
 } from "../data/chat";
+import { isTimeZone } from "../../lib/time-zone";
 import { listMembers } from "../data/household";
 import type { Viewer } from "../data/viewer";
 import type { Database } from "../db/types";
 import type { Claude } from "./claude";
-import { buildSystem, isTimeZone } from "./prompt";
+import { buildSystem } from "./prompt";
 import { createToolbox, toolDefinitions } from "./tools";
 
 export const MAX_ROUNDS = 8;

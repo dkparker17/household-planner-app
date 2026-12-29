@@ -12,11 +12,11 @@ import {
   deleteTask,
   getTask,
   listTasks,
-  undoBatch,
   updateTask,
   type NewTask,
   type Task,
 } from "@/server/data/tasks";
+import { undoBatch } from "@/server/data/undo";
 import type { Viewer } from "@/server/data/viewer";
 import { activityLog, chatConfirmations, chatMessages, users } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";

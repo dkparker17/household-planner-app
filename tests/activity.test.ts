@@ -7,13 +7,13 @@ import {
   deleteTask,
   getTask,
   setTaskCompleted,
-  undoBatch,
   undoTask,
   updateTask,
   type NewTask,
   type Result,
   type Task,
 } from "@/server/data/tasks";
+import { undoBatch } from "@/server/data/undo";
 import type { Viewer } from "@/server/data/viewer";
 import { activityLog, tasks } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";

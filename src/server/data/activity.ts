@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { activityLog, tasks } from "../db/schema";
+import { activityLog, events, tasks } from "../db/schema";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
 import type { Viewer } from "./viewer";
@@ -45,20 +45,22 @@ const columns = {
   action: activityLog.action,
   itemType: activityLog.itemType,
   itemId: activityLog.itemId,
-  title: tasks.title,
+  title: sql<string>`coalesce(${tasks.title}, ${events.title})`,
   changed: sql<string[]>`array(select jsonb_object_keys(${activityLog.after}) order by 1)`,
   createdAt: activityLog.createdAt,
 };
 const itsTask = and(eq(activityLog.itemType, "task"), eq(tasks.id, activityLog.itemId));
+const itsEvent = and(eq(activityLog.itemType, "event"), eq(events.id, activityLog.itemId));
 
 /**
- * The viewer must be allowed to see the task as it is now, and the entry as it was
- * then. Deleted tasks still count, or deleting would be invisible.
+ * The viewer must be allowed to see the item as it is now, and the entry as it was
+ * then. Deleted items still count, or deleting would be invisible.
  */
 const visibleTo = (viewer: Viewer) =>
   and(
     eq(activityLog.householdId, viewer.householdId),
-    accessibleTo(viewer, tasks),
+    // Each entry joins one item, and the filter is never true for the other, empty side.
+    or(accessibleTo(viewer, tasks), accessibleTo(viewer, events)),
     or(eq(activityLog.visibility, "shared"), eq(activityLog.itemOwnerId, viewer.userId)),
   );
 
@@ -67,7 +69,8 @@ export async function listActivity(db: Database, viewer: Viewer, limit = 50): Pr
   const rows = await db
     .select(columns)
     .from(activityLog)
-    .innerJoin(tasks, itsTask)
+    .leftJoin(tasks, itsTask)
+    .leftJoin(events, itsEvent)
     .where(visibleTo(viewer))
     .orderBy(desc(activityLog.createdAt), desc(activityLog.id))
     .limit(Math.min(Math.max(Math.trunc(limit) || 1, 1), 100));
@@ -85,7 +88,8 @@ export async function listBatches(
   const rows = await db
     .select({ ...columns, batchId: activityLog.batchId })
     .from(activityLog)
-    .innerJoin(tasks, itsTask)
+    .leftJoin(tasks, itsTask)
+    .leftJoin(events, itsEvent)
     .where(and(visibleTo(viewer), eq(activityLog.actorId, viewer.userId), inArray(activityLog.batchId, batchIds)))
     .orderBy(asc(activityLog.createdAt), asc(activityLog.version), asc(activityLog.id));
   for (const { batchId, ...row } of rows) {

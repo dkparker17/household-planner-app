@@ -48,6 +48,8 @@ export const itemFields = {
     .max(20)
     .transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))].sort()),
 };
+/** A day with no time, such as "2027-01-14". */
+export const plainDate = z.iso.date().refine((d) => d >= "2000-01-01" && d <= "2100-12-31");
 const itemId = z.uuid();
 const versionNumber = z.int().positive();
 

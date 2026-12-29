@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Origin } from "@/server/data/activity";
-import { createTask, setTaskCompleted, undoBatch, updateTask, type Task } from "@/server/data/tasks";
+import { createTask, setTaskCompleted, updateTask, type Task } from "@/server/data/tasks";
+import { undoBatch } from "@/server/data/undo";
 import type { Viewer } from "@/server/data/viewer";
 import { activityLog, tasks } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";

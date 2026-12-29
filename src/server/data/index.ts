@@ -9,9 +9,11 @@ import { getDb } from "../db/client";
 import { getEnv } from "../env";
 import * as activity from "./activity";
 import * as chat from "./chat";
+import * as events from "./events";
 import * as household from "./household";
 import * as tags from "./tags";
 import * as tasks from "./tasks";
+import { undoBatch } from "./undo";
 import { resolveViewer, type Viewer } from "./viewer";
 
 // What the UI, and later Claude's tools, may use. Each function finds the viewer
@@ -76,6 +78,18 @@ export const taskApi = {
     asViewer((v) => tasks.undoTask(getDb(), v, id, action as tasks.UndoAction, version as number)),
 };
 
+export const eventApi = {
+  list: (from: unknown, to: unknown) =>
+    asViewer((v) => events.listEvents(getDb(), v, { from: from as string, to: to as string })),
+  get: (id: string) => asViewer((v) => events.getEvent(getDb(), v, id)),
+  create: (input: unknown) => asViewer((v) => events.createEvent(getDb(), v, input as events.NewEvent)),
+  update: (id: string, version: unknown, changes: unknown) =>
+    asViewer((v) => events.updateEvent(getDb(), v, id, version as number, changes as events.EventChanges)),
+  remove: (id: string) => asViewer((v) => events.deleteEvent(getDb(), v, id)),
+  restore: (id: string, version: unknown) =>
+    asViewer((v) => events.restoreEvent(getDb(), v, id, version as number)),
+};
+
 export const tagApi = {
   list: () => asViewer(async (v) => ({ ok: true as const, tags: await tags.listTags(getDb(), v) })),
   create: (input: unknown) => asViewer((v) => tags.createTag(getDb(), v, input as tags.NewTag)),
@@ -105,12 +119,22 @@ export const chatApi = {
     }),
   decide: (id: string, approve: unknown) => asViewer((v) => chat.decide(getDb(), v, id, approve as boolean)),
   /** Everything one message changed, including what was approved later. */
-  undo: (id: string) => asViewer((v) => tasks.undoBatch(getDb(), v, id)),
+  undo: (id: string) => asViewer((v) => undoBatch(getDb(), v, id)),
 };
 
 export type { ChatEvent } from "../chat/answer";
 export type { Activity } from "./activity";
 export type { Confirmation, Decision, Exchange, Problem, SendRefusal } from "./chat";
+export type {
+  EventChanges,
+  EventRefusal,
+  EventSummary,
+  EventWhen,
+  NewEvent,
+  Person,
+  PlannerEvent,
+} from "./events";
 export type { Member } from "./household";
 export type { NewTag, Tag, TagRefusal } from "./tags";
-export type { BatchUndo, NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
+export type { NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
+export type { BatchUndo } from "./undo";

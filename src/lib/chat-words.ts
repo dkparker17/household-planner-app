@@ -38,12 +38,23 @@ const FIELDS: Record<string, string> = {
   assigneeId: "person",
   visibility: "who can see it",
   tagIds: "tags",
+  location: "place",
+  page: "notes",
+  personId: "person",
+  allDay: "time",
+  startsAt: "time",
+  endsAt: "time",
+  timeZone: "time",
+  startDate: "time",
+  endDate: "time",
 };
-const fields = (names: string[]) => listed(names.map((name) => FIELDS[name] ?? "").filter(Boolean)) || "details";
+/** Moving an event can change several fields at once, so each word is used only once. */
+const fields = (names: string[]) =>
+  listed([...new Set(names.map((name) => FIELDS[name] ?? "").filter(Boolean))]) || "details";
 
 export type ChangeLine = { id: string; what: string; title: string; undone: boolean };
 
-/** One line per task: what this message did to it, in total. Expects the oldest change first. */
+/** One line per item: what this message did to it, in total. Expects the oldest change first. */
 export function summarize(changes: Activity[]): ChangeLine[] {
   const ids = [...new Set(changes.map((change) => change.itemId))];
   return ids.map((id) => {

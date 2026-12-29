@@ -175,6 +175,11 @@ describe("the activity list", () => {
     );
     expect(say(entry("undo", "1", { source: "user" }))).toBe("You undid a change to");
   });
+
+  it("names each kind of event change once, however many fields it touched", () => {
+    const changed = ["allDay", "endDate", "endsAt", "startDate", "startsAt", "timeZone", "personId"];
+    expect(say(entry("update", "1", { source: "user", itemType: "event", changed }))).toBe("You changed (time and person)");
+  });
 });
 
 it("joins words naturally", () => {
