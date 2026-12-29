@@ -64,7 +64,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 `household_members` has the primary key `(household_id, user_id)`. Item tables will reference that pair for both owner and assignee, so Postgres rejects anyone from outside the household.
 
-**Planned for Milestone 2:** a check constraint on tasks, `visibility = 'shared' OR assignee_id IS NULL OR assignee_id = owner_id`. A task assigned to the other person then can't be made private until it is unassigned, even if application code has a bug.
+**Since Milestone 2:** tasks have a check constraint, `visibility = 'shared' OR assignee_id IS NULL OR assignee_id = owner_id`. A task assigned to the other person then can't be made private until it is unassigned, even if application code has a bug.
 
 ## 7. Previews can never reach production data
 
@@ -101,6 +101,32 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** running the Neon test there too. It would mean storing a database password on GitHub to test code that rarely changes. Run `npm run test:neon` by hand after changing how people join a household.
 
 **Cost:** a failed check is a warning, not a barrier. GitHub's free plan can't block merging on a private repo, and Vercel deploys `main` without waiting for the checks. Look for the green tick before merging.
+
+## 12. A version number protects edits, but not completing
+
+**Chosen:** each task has a `version` that goes up with every change. An edit, visibility change or undo must name the version the person was looking at. If it's out of date, the server refuses and returns the latest task, so the screen can show it beside their unsaved text.
+
+**Completing and deleting skip the check.** Ticking a task means "this is done", whatever its title now says, so another person's edit shouldn't make it fail. They still go through the access rules.
+
+**Rejected:** last write wins, which silently loses someone's text. Comparing `updated_at`, because JavaScript keeps milliseconds and Postgres keeps microseconds, so equal times can look different. Locking a task while someone edits it, because a closed laptop would leave it locked.
+
+**Cost:** completing also raises the version, so someone in the middle of an edit sees a conflict and has to reapply it. That is deliberate: they should know the task was finished.
+
+## 13. Lock the task, check, then change it
+
+**Chosen:** each change locks the task's row in a transaction, using the access filter in the same query, then checks the rules and saves. If the owner makes a task private while the other person is changing it, one waits for the other. The one that waited is checked again against the new state, and gets "not found" if they can no longer see it.
+
+**Why "not found":** it's the same answer as for a task that never existed, so nobody learns that a private task is there.
+
+**Backup:** the constraints in decision 6 still apply if this code has a bug.
+
+## 14. Polling rather than live updates
+
+**Chosen:** TanStack Query checks every 5 seconds while the app is on screen, pauses after 5 minutes without activity, and refetches immediately on resuming.
+
+**Rejected:** WebSockets or a realtime service, which add another service, and another place to enforce privacy, to save a few seconds for two people. Hand-written polling, which means rebuilding focus handling and rollback.
+
+**Why pause:** Neon sleeps after 5 minutes without queries. An open tab would otherwise keep it running all day.
 
 ## Known issues
 
