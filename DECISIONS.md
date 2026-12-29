@@ -314,6 +314,56 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** two ways of deleting to learn.
 
+## 37. One copy of the safety code for every item type
+
+**Chosen:** finding an item the viewer may use, locking it, checking its version, saving, logging and undoing live in `items.ts`. Each item type supplies its table, its own fields and its own rules. The move came first, as its own pull request with no behavior change, so the existing tests could prove nothing broke.
+
+**Rejected:** copying the task code for events. A fix to one copy could miss the other, and these are the rules that keep private items private. Moving it together with adding events, because a failing test could then have either cause.
+
+**Cost:** the shared code can't know each table's exact columns, so TypeScript checks less inside that one file. Each type's own file is still fully checked.
+
+## 38. An event has one person column
+
+**Status:** approved, not built yet.
+
+**Chosen:** a column on the event names who it is for, and empty means both. The database refuses a private event unless it is for its owner. Screens and Claude's tools say "both" in words, and a missing value is refused rather than taken to mean both.
+
+**Rejected:** a separate `event_people` table. A constraint can't look at another table, so the rule "for the other person, or both, means shared" would need a trigger.
+
+**Cost:** a third household member would need a migration. In SQL, a check whose result is empty counts as passed, so the constraint has to handle "both" explicitly and needs its own test.
+
+## 39. Timed events keep an exact moment and a time zone
+
+**Status:** approved, not built yet.
+
+**Chosen:** a timed event stores its exact start and end plus the time zone it was planned in. Everyone sees it in the zone their device is in now, with the original zone labelled when it differs. All-day events are plain dates and never move.
+
+**Rejected:** always showing the original zone, because a call planned at home would then show the wrong hour for someone who is away. Storing only the exact moment, which loses what "2 PM" meant.
+
+**Cost:** an event near midnight can appear on a different day while travelling. That is correct, and the label explains it.
+
+## 40. Links name each end's type and ID, and Postgres still checks them
+
+**Status:** approved, not built yet. Tried in a throwaway database.
+
+**Chosen:** a link stores the type and ID of both ends. Postgres works out a hidden column for each type from those, and each has a real foreign key that includes the household. The two ends are kept in a fixed order, so one rule stops duplicates in either direction and links to itself.
+
+**Adding a type** adds two columns and widens one rule. Existing links and the code that reads them stay as they are.
+
+**Rejected:** a table for each pair of types, which would mean ten tables for four types. Only a type and an ID, because Postgres couldn't check that the item exists.
+
+**Cost:** two mostly empty columns for each item type.
+
+## 41. Claude can create a missing tag, after a button press
+
+**Status:** approved, not built yet.
+
+**Chosen:** if a requested tag doesn't exist, Claude offers to create it. The server holds that until the button is pressed, like the changes in decision 27.
+
+**Rejected:** creating it straight away, because a misheard word would add a tag to the household's shared list. Always refusing, which leaves the person to make the tag and ask again.
+
+**Cost:** one more press the first time a tag is used.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
