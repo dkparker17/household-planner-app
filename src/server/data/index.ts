@@ -6,6 +6,7 @@ import { getAuth } from "../auth";
 import { getDb } from "../db/client";
 import { getEnv } from "../env";
 import * as household from "./household";
+import * as tasks from "./tasks";
 import { resolveViewer, type Viewer } from "./viewer";
 
 // What the UI, and later Claude's tools, may use. Each function finds the viewer
@@ -32,4 +33,33 @@ export const getMembers = cache(async () => {
   return household.listMembers(getDb(), viewer);
 });
 
+export async function getTasks() {
+  const viewer = await requireViewer();
+  return tasks.listTasks(getDb(), viewer);
+}
+
+/**
+ * For API routes. A page can redirect to sign-in, but a background request has
+ * to be told, so the screen can say so without losing what was typed.
+ */
+async function asViewer<T>(run: (viewer: Viewer) => Promise<T>) {
+  const result = await getViewer();
+  return result.ok ? run(result.viewer) : { ok: false as const, reason: "signed_out" as const };
+}
+
+export const taskApi = {
+  list: () => asViewer(async (v) => ({ ok: true as const, tasks: await tasks.listTasks(getDb(), v) })),
+  get: (id: string) => asViewer((v) => tasks.getTask(getDb(), v, id)),
+  // Request bodies are unchecked here. Every function below validates its own input.
+  create: (input: unknown) => asViewer((v) => tasks.createTask(getDb(), v, input as tasks.NewTask)),
+  update: (id: string, version: unknown, changes: unknown) =>
+    asViewer((v) => tasks.updateTask(getDb(), v, id, version as number, changes as tasks.TaskChanges)),
+  setCompleted: (id: string, completed: unknown) =>
+    asViewer((v) => tasks.setTaskCompleted(getDb(), v, id, completed as boolean)),
+  remove: (id: string) => asViewer((v) => tasks.deleteTask(getDb(), v, id)),
+  undo: (id: string, action: unknown, version: unknown) =>
+    asViewer((v) => tasks.undoTask(getDb(), v, id, action as tasks.UndoAction, version as number)),
+};
+
 export type { Member } from "./household";
+export type { NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";

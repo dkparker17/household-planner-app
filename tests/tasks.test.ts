@@ -287,6 +287,16 @@ describe("input", () => {
     expect(await updateTask(db, owner, task.id, task.version, bad)).toEqual(invalid);
   });
 
+  it("refuses the wrong types, since requests can contain anything", async () => {
+    const task = await add();
+    const invalid = { ok: false, reason: "invalid" };
+    expect(await setTaskCompleted(db, owner, task.id, "yes" as unknown as boolean)).toEqual(invalid);
+    expect(await undoTask(db, owner, task.id, "erase" as "delete", task.version)).toEqual(invalid);
+    expect(await updateTask(db, owner, task.id, "1" as unknown as number, { title: "x" })).toEqual(invalid);
+    expect(await updateTask(db, owner, task.id, task.version, null as unknown as object)).toEqual(invalid);
+    expect(await createTask(db, owner, undefined as unknown as NewTask)).toEqual(invalid);
+  });
+
   it("refuses a malformed task ID", async () => {
     expect(await deleteTask(db, owner, "1; drop table tasks")).toEqual({ ok: false, reason: "invalid" });
   });

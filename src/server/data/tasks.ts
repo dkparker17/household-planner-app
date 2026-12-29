@@ -61,9 +61,11 @@ const taskChanges = z
   });
 const taskId = z.uuid();
 const versionNumber = z.int().positive();
+const undoAction = z.enum(["complete", "delete"]);
 
 export type NewTask = z.input<typeof newTask>;
 export type TaskChanges = z.input<typeof taskChanges>;
+export type UndoAction = z.infer<typeof undoAction>;
 
 const summaryColumns = {
   id: tasks.id,
@@ -220,7 +222,7 @@ export async function setTaskCompleted(
   id: string,
   completed: boolean,
 ): Promise<ToggleResult> {
-  if (!taskId.safeParse(id).success) return { ok: false, reason: "invalid" };
+  if (!taskId.safeParse(id).success || typeof completed !== "boolean") return { ok: false, reason: "invalid" };
   return db.transaction(async (tx): Promise<ToggleResult> => {
     const row = await lockTask(tx, viewer, id, "current");
     if (!row) return { ok: false, reason: "not_found" };
@@ -249,10 +251,14 @@ export async function undoTask(
   db: Database,
   viewer: Viewer,
   id: string,
-  action: "complete" | "delete",
+  action: UndoAction,
   seenVersion: number,
 ): Promise<Result> {
-  if (!taskId.safeParse(id).success || !versionNumber.safeParse(seenVersion).success) {
+  if (
+    !taskId.safeParse(id).success ||
+    !undoAction.safeParse(action).success ||
+    !versionNumber.safeParse(seenVersion).success
+  ) {
     return { ok: false, reason: "invalid" };
   }
   return db.transaction(async (tx): Promise<Result> => {
