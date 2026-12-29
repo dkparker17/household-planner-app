@@ -222,7 +222,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 26. We run the chat loop ourselves
 
-**Status:** built and tested with a fake Claude. Not tried with the real one yet.
+**Status:** live. Tested with a fake Claude, then with the real one on made-up tasks.
 
 **Chosen:** our server calls the Claude API and runs each tool as the signed-in person, through the access layer from decision 1. Tools never accept a user or household ID.
 
@@ -232,7 +232,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 27. The server holds risky chat actions until a button is pressed
 
-**Status:** built and tested with a fake Claude. Not tried with the real one yet.
+**Status:** live. Tested with a fake Claude, then with the real one on made-up tasks.
 
 **Chosen:** deleting, changing more than 5 items from one message, and making a private item shared are held by the server. Text in a shared task could try to trick Claude, so instructions in the prompt aren't enough.
 
@@ -242,7 +242,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 28. Start with Claude Opus 5.6
 
-**Status:** built and tested with a fake Claude. Not tried with the real one yet.
+**Status:** live. Tested with a fake Claude, then with the real one on made-up tasks.
 
 **Chosen:** the strongest of the three models we compared, because mistakes change real tasks. Privacy and confirmations don't depend on the model.
 
@@ -289,6 +289,14 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** cards made from Claude's reply, which could claim something that didn't happen. Showing Claude's formatting, because plain text can't hide a link or an image.
 
 **Cost:** lists in a reply look plain.
+
+## 34. A small paid test before turning chat on
+
+**Chosen:** one run of 13 checks against the real Claude, with made-up people and a temporary database. All 13 passed on 2026-12-29, for about $0.15, or roughly 1 cent a message. The planner has its own Claude workspace, so its spending can be limited and seen apart from other projects. The live site has its own key, set for Production only.
+
+**Rejected:** turning chat on after only the fake Claude, which can't show whether the real one understands a request. One key for everything, because then a leaked test key would mean replacing the live one too.
+
+**Cost:** each check ran once, so this is a good sign and not a guarantee. The privacy and approval rules don't depend on it, because the server enforces them. Prepaid credit is shared with other projects on the account, and chat stops if it runs out.
 
 ## Known issues
 
