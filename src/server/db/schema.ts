@@ -2,7 +2,10 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
+  foreignKey,
   index,
+  integer,
   pgTable,
   primaryKey,
   text,
@@ -117,5 +120,49 @@ export const householdMembers = pgTable(
     primaryKey({ columns: [t.householdId, t.userId] }),
     // One household per person.
     unique("household_members_user_id_unique").on(t.userId),
+  ],
+);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    assigneeId: uuid("assignee_id"),
+    // No default: code has to say which one it means.
+    visibility: text("visibility", { enum: ["private", "shared"] }).notNull(),
+    title: text("title").notNull(),
+    notes: text("notes").notNull().default(""),
+    // A plain date, kept as text, so no time zone can shift it by a day.
+    dueDate: date("due_date", { mode: "string" }),
+    priority: text("priority", { enum: ["normal", "high"] }).notNull().default("normal"),
+    /** Goes up by one with every change, so a stale edit or undo can be refused. */
+    version: integer("version").notNull().default(1),
+    completedAt: instant("completed_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: instant("deleted_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "tasks_owner_in_household",
+      columns: [t.householdId, t.ownerId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "tasks_assignee_in_household",
+      columns: [t.householdId, t.assigneeId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    check(
+      "tasks_assigned_to_other_is_shared",
+      sql`${t.visibility} = 'shared' or ${t.assigneeId} is null or ${t.assigneeId} = ${t.ownerId}`,
+    ),
+    check("tasks_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
+    check("tasks_priority_known", sql`${t.priority} in ('normal', 'high')`),
+    check("tasks_title_length", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
+    check("tasks_notes_length", sql`char_length(${t.notes}) <= 10000`),
+    index("tasks_household_id_idx").on(t.householdId),
   ],
 );
