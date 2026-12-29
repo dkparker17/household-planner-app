@@ -6,6 +6,7 @@ import { getAuth } from "../auth";
 import { getDb } from "../db/client";
 import { getEnv } from "../env";
 import * as household from "./household";
+import * as tags from "./tags";
 import * as tasks from "./tasks";
 import { resolveViewer, type Viewer } from "./viewer";
 
@@ -38,6 +39,11 @@ export async function getTasks() {
   return tasks.listTasks(getDb(), viewer);
 }
 
+export async function getTags() {
+  const viewer = await requireViewer();
+  return tags.listTags(getDb(), viewer);
+}
+
 /**
  * For API routes. A page can redirect to sign-in, but a background request has
  * to be told, so the screen can say so without losing what was typed.
@@ -48,7 +54,12 @@ async function asViewer<T>(run: (viewer: Viewer) => Promise<T>) {
 }
 
 export const taskApi = {
-  list: () => asViewer(async (v) => ({ ok: true as const, tasks: await tasks.listTasks(getDb(), v) })),
+  /** Tags come too, so one request every few seconds keeps both up to date. */
+  list: () =>
+    asViewer(async (v) => {
+      const [taskList, tagList] = await Promise.all([tasks.listTasks(getDb(), v), tags.listTags(getDb(), v)]);
+      return { ok: true as const, tasks: taskList, tags: tagList };
+    }),
   get: (id: string) => asViewer((v) => tasks.getTask(getDb(), v, id)),
   // Request bodies are unchecked here. Every function below validates its own input.
   create: (input: unknown) => asViewer((v) => tasks.createTask(getDb(), v, input as tasks.NewTask)),
@@ -61,5 +72,14 @@ export const taskApi = {
     asViewer((v) => tasks.undoTask(getDb(), v, id, action as tasks.UndoAction, version as number)),
 };
 
+export const tagApi = {
+  list: () => asViewer(async (v) => ({ ok: true as const, tags: await tags.listTags(getDb(), v) })),
+  create: (input: unknown) => asViewer((v) => tags.createTag(getDb(), v, input as tags.NewTag)),
+  update: (id: string, input: unknown) =>
+    asViewer((v) => tags.updateTag(getDb(), v, id, input as Partial<tags.NewTag>)),
+  remove: (id: string) => asViewer((v) => tags.deleteTag(getDb(), v, id)),
+};
+
 export type { Member } from "./household";
+export type { NewTag, Tag, TagRefusal } from "./tags";
 export type { NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";

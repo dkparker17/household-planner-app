@@ -1,18 +1,19 @@
 import "server-only";
-import { and, asc, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { householdMembers, tasks } from "../db/schema";
+import { householdMembers, tags, tasks, taskTags } from "../db/schema";
 import type { Database } from "../db/types";
 import type { Viewer } from "./viewer";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Row = typeof tasks.$inferSelect;
+type TaggedRow = Row & { tagIds: string[] };
 
 /** What leaves the server. Household and deletion details stay behind. */
 export type Task = Pick<
   Row,
   "id" | "ownerId" | "assigneeId" | "visibility" | "title" | "notes" | "dueDate" | "priority" | "version"
-> & { completedAt: string | null };
+> & { completedAt: string | null; tagIds: string[] };
 
 /** A task in a list. Its page can be long, so it is loaded only when the task is opened. */
 export type TaskSummary = Omit<Task, "notes"> & { hasNotes: boolean };
@@ -22,7 +23,7 @@ export type Refusal =
   | { ok: false; reason: "not_found" }
   /** Changed since the caller last saw it. Carries the latest version to show. */
   | { ok: false; reason: "conflict"; latest: Task }
-  | { ok: false; reason: "invalid" | "owner_only" | "must_be_shared" | "unknown_assignee" };
+  | { ok: false; reason: "invalid" | "owner_only" | "must_be_shared" | "unknown_assignee" | "unknown_tag" };
 
 export type Result = { ok: true; task: Task } | Refusal;
 /** `changed` is false when there was nothing to do, and so nothing to undo. */
@@ -41,6 +42,11 @@ const fields = {
   priority: z.enum(["normal", "high"]),
   assigneeId: z.uuid().nullable(),
   visibility: z.enum(["private", "shared"]),
+  /** The full set, not additions. Sorted, so the same tags always look the same. */
+  tagIds: z
+    .array(z.uuid())
+    .max(20)
+    .transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))].sort()),
 };
 
 // Strict, so a caller that sends an owner or household is refused rather than ignored.
@@ -50,6 +56,7 @@ const newTask = z.strictObject({
   dueDate: fields.dueDate.default(null),
   priority: fields.priority.default("normal"),
   assigneeId: fields.assigneeId.default(null),
+  tagIds: fields.tagIds.default([]),
 });
 // A field set to undefined means "leave it alone", never "clear it".
 const taskChanges = z
@@ -67,6 +74,10 @@ export type NewTask = z.input<typeof newTask>;
 export type TaskChanges = z.input<typeof taskChanges>;
 export type UndoAction = z.infer<typeof undoAction>;
 
+const tagIdsColumn = sql<string[]>`(
+  select coalesce(json_agg(tag_id order by tag_id), '[]'::json) from task_tags where task_id = "tasks"."id"
+)`;
+
 const summaryColumns = {
   id: tasks.id,
   ownerId: tasks.ownerId,
@@ -78,12 +89,13 @@ const summaryColumns = {
   version: tasks.version,
   completedAt: tasks.completedAt,
   hasNotes: sql<boolean>`${tasks.notes} <> ''`,
+  tagIds: tagIdsColumn,
 };
 
-function toTask(row: Row): Task {
-  const { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version } = row;
+function toTask(row: TaggedRow): Task {
+  const { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version, tagIds } = row;
   const completedAt = row.completedAt?.toISOString() ?? null;
-  return { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version, completedAt };
+  return { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version, tagIds, completedAt };
 }
 
 /** The permission rule. Every query on tasks in this file goes through it. */
@@ -119,7 +131,7 @@ export async function listTasks(db: Database, viewer: Viewer): Promise<TaskSumma
 export async function getTask(db: Database, viewer: Viewer, id: string): Promise<Result> {
   if (!taskId.safeParse(id).success) return { ok: false, reason: "invalid" };
   const [row] = await db
-    .select()
+    .select({ ...getTableColumns(tasks), tagIds: tagIdsColumn })
     .from(tasks)
     .where(and(eq(tasks.id, id), accessibleTo(viewer), isNull(tasks.deletedAt)));
   return row ? { ok: true, task: toTask(row) } : { ok: false, reason: "not_found" };
@@ -130,7 +142,7 @@ export async function getTask(db: Database, viewer: Viewer, id: string): Promise
  * someone else is changing it, this waits, then Postgres applies the access
  * filter again to the new state.
  */
-async function lockTask(tx: Tx, viewer: Viewer, id: string, state: "current" | "deleted") {
+async function lockTask(tx: Tx, viewer: Viewer, id: string, state: "current" | "deleted"): Promise<TaggedRow | undefined> {
   const [row] = await tx
     .select()
     .from(tasks)
@@ -142,16 +154,50 @@ async function lockTask(tx: Tx, viewer: Viewer, id: string, state: "current" | "
       ),
     )
     .for("update");
-  return row;
+  if (!row) return undefined;
+  // A separate query on purpose: one that waited for the lock would return the tags from before it.
+  const found = await tx
+    .select({ tagId: taskTags.tagId })
+    .from(taskTags)
+    .where(eq(taskTags.taskId, row.id))
+    .orderBy(asc(taskTags.tagId));
+  return { ...row, tagIds: found.map((t) => t.tagId) };
 }
 
-async function save(tx: Tx, row: Row, values: Partial<typeof tasks.$inferInsert>): Promise<Task> {
+type Changes = Partial<typeof tasks.$inferInsert> & { tagIds?: string[] };
+
+async function save(tx: Tx, row: TaggedRow, { tagIds, ...values }: Changes): Promise<Task> {
+  if (tagIds) {
+    await tx.delete(taskTags).where(eq(taskTags.taskId, row.id));
+    await addTags(tx, row, tagIds);
+  }
   const [saved] = await tx
     .update(tasks)
     .set({ ...values, version: row.version + 1 })
     .where(eq(tasks.id, row.id)) // Already checked and locked by lockTask.
     .returning();
-  return toTask(saved);
+  return toTask({ ...saved, tagIds: tagIds ?? row.tagIds });
+}
+
+async function addTags(tx: Tx, { householdId, id }: Pick<Row, "householdId" | "id">, tagIds: string[]) {
+  if (tagIds.length === 0) return;
+  await tx.insert(taskTags).values(tagIds.map((tagId) => ({ householdId, taskId: id, tagId })));
+}
+
+/**
+ * Checks the tags belong to this household, and stops anyone deleting them until
+ * this save finishes. Call it before changing `task_tags`, so that two people
+ * can't each end up waiting for the other.
+ */
+async function checkTags(tx: Tx, viewer: Viewer, tagIds: string[] = []): Promise<Refusal | null> {
+  if (tagIds.length === 0) return null;
+  const found = await tx
+    .select({ id: tags.id })
+    .from(tags)
+    .where(and(eq(tags.householdId, viewer.householdId), inArray(tags.id, tagIds)))
+    .orderBy(asc(tags.id))
+    .for("key share");
+  return found.length === tagIds.length ? null : { ok: false, reason: "unknown_tag" };
 }
 
 /** The assignment rules. The database enforces the same two as constraints. */
@@ -180,12 +226,16 @@ async function checkAssignment(
 export async function createTask(db: Database, viewer: Viewer, input: NewTask): Promise<Result> {
   const parsed = newTask.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid" };
-  const values = { ...parsed.data, householdId: viewer.householdId, ownerId: viewer.userId };
+  const { tagIds, ...rest } = parsed.data;
+  const values = { ...rest, householdId: viewer.householdId, ownerId: viewer.userId };
 
-  const refusal = await checkAssignment(db, viewer, values);
-  if (refusal) return refusal;
-  const [row] = await db.insert(tasks).values(values).returning();
-  return { ok: true, task: toTask(row) };
+  return db.transaction(async (tx): Promise<Result> => {
+    const refusal = (await checkAssignment(tx, viewer, values)) ?? (await checkTags(tx, viewer, tagIds));
+    if (refusal) return refusal;
+    const [row] = await tx.insert(tasks).values(values).returning();
+    await addTags(tx, row, tagIds);
+    return { ok: true, task: toTask({ ...row, tagIds }) };
+  });
 }
 
 /** Edits a task, including who it is assigned to and whether it is shared. */
@@ -209,7 +259,8 @@ export async function updateTask(
     if (next.visibility !== row.visibility && row.ownerId !== viewer.userId) {
       return { ok: false, reason: "owner_only" };
     }
-    const refusal = await checkAssignment(tx, viewer, next);
+    const refusal =
+      (await checkAssignment(tx, viewer, next)) ?? (await checkTags(tx, viewer, changes.data.tagIds));
     if (refusal) return refusal;
     return { ok: true, task: await save(tx, row, changes.data) };
   });

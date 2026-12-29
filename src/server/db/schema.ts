@@ -11,8 +11,10 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { TAG_COLORS } from "../../lib/tag-colors";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const createdAt = () => instant("created_at").notNull().defaultNow();
@@ -166,5 +168,53 @@ export const tasks = pgTable(
     check("tasks_notes_length", sql`char_length(${t.notes}) <= 100000`),
     // Lets tags and links reference a task together with its household.
     unique("tasks_household_id_id_unique").on(t.householdId, t.id),
+  ],
+);
+
+/** One list per household. Names are visible to both people, even if used only on private items. */
+export const tags = pgTable(
+  "tags",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    color: text("color", { enum: TAG_COLORS }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("tags_household_id_id_unique").on(t.householdId, t.id),
+    uniqueIndex("tags_household_name_unique").on(t.householdId, sql`lower(${t.name})`),
+    check("tags_name_length", sql`btrim(${t.name}) <> '' and char_length(${t.name}) <= 40`),
+    check(
+      "tags_color_known",
+      sql`${t.color} in ('teal', 'green', 'amber', 'coral', 'pink', 'violet', 'blue', 'gray')`,
+    ),
+  ],
+);
+
+/** Both keys include the household, so a tag can't be put on another household's task. */
+export const taskTags = pgTable(
+  "task_tags",
+  {
+    householdId: uuid("household_id").notNull(),
+    taskId: uuid("task_id").notNull(),
+    tagId: uuid("tag_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.tagId] }),
+    foreignKey({
+      name: "task_tags_task_in_household",
+      columns: [t.householdId, t.taskId],
+      foreignColumns: [tasks.householdId, tasks.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "task_tags_tag_in_household",
+      columns: [t.householdId, t.tagId],
+      foreignColumns: [tags.householdId, tags.id],
+    }).onDelete("cascade"),
+    index("task_tags_tag_id_idx").on(t.tagId),
   ],
 );
