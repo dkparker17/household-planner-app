@@ -156,6 +156,36 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** each new type adds columns to the link and tag tables.
 
+## 18. API routes, not server actions, for tasks
+
+**Chosen:** the browser reads and changes tasks through small routes under `/api/tasks`. Each route only calls the access layer, which finds the viewer from the session. Refusals come back as data, so the screen can explain them without losing what was typed.
+
+**Rejected:** Next.js server actions. They run one at a time in each browser, so ticking three tasks would queue. Their IDs also change between deployments, so a tab left open for days could fail to save.
+
+**Cost:** routes are public web addresses and don't get the checks Next.js adds to server actions. Each one refuses requests from other websites, on top of the session cookie already being withheld from them, and every access function validates its own input.
+
+## 19. Only completing shows before the server confirms
+
+**Chosen:** ticking a task shows at once and rolls back if the save fails. Adding, editing and deleting wait for the server. Polling stops while anything is saving, so an older answer can't undo what was just done.
+
+**Rejected:** showing everything at once. An edit can be refused because of a conflict, so the screen would first claim it had saved.
+
+**Cost:** adding or editing takes a moment to appear.
+
+## 20. The browser decides what "today" means
+
+**Chosen:** the server sends every open task plus two days of finished ones. The device sorts them into sections by its own date.
+
+**Rejected:** sorting on the server, which doesn't know the device's time zone. Storing a time zone per person, which is wrong when they travel.
+
+**Cost:** the list appears just after the page loads instead of with it.
+
+## 21. One place for the look of the app
+
+**Chosen:** colors, corner radius, spacing and panel styles are variables in `globals.css`. Tailwind's own colors, radii and shadows are switched off, so a one-off value has no effect.
+
+**Cost:** a new color has to be named before it can be used. That is the point.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
