@@ -5,17 +5,19 @@ import type { TaskSummary } from "@/server/data";
 import { useToday, useTodayView } from "@/lib/browser-state";
 import { formatDay } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
-import { groupTasks, hasAnyTag, inView, type Section, type TodayView } from "@/lib/today";
+import { groupTasks, hasAnyTag, inView, type Section } from "@/lib/today";
 import { SignedOutError } from "@/lib/task-client";
 import { useTags } from "@/lib/use-tags";
 import { useTaskList } from "@/lib/use-tasks";
 import { useMembers } from "./planner-provider";
 import { EmptyState } from "./screen";
+import { Switch } from "./switch";
 import { TagToggle, toggled } from "./tag-chip";
 import { TagManager } from "./tag-manager";
 import { TaskEditor } from "./task-editor";
 import { TaskRow } from "./task-row";
 
+const VIEWS = { mine: "Mine", everyone: "Everyone" };
 const SECTIONS: { key: Section; title: string; collapsed?: boolean }[] = [
   { key: "overdue", title: "Overdue" },
   { key: "today", title: "Today" },
@@ -50,7 +52,7 @@ export function Today({ initialTasks }: { initialTasks: TaskSummary[] }) {
     <>
       <div className="mb-section flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted">{formatDay(today, today)}</p>
-        <ViewSwitch view={view} onChange={setView} />
+        <Switch label="Whose tasks" options={VIEWS} value={view} onChange={setView} />
       </div>
       <div role="group" aria-label="Filter by tag" className="mb-section flex flex-wrap items-center gap-2">
         {tags.map((tag) => (
@@ -131,23 +133,5 @@ export function Today({ initialTasks }: { initialTasks: TaskSummary[] }) {
       {managing && <TagManager onClose={() => setManaging(false)} />}
       {openId && <TaskEditor key={openId} id={openId} today={today} onClose={() => setOpenId(null)} />}
     </>
-  );
-}
-
-function ViewSwitch({ view, onChange }: { view: TodayView; onChange: (view: TodayView) => void }) {
-  return (
-    <div role="group" aria-label="Whose tasks" className="flex gap-1 rounded-control border border-line p-1">
-      {(["mine", "everyone"] as const).map((option) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={view === option}
-          onClick={() => onChange(option)}
-          className="min-h-9 cursor-pointer rounded-control px-4 text-sm text-muted aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-on-accent"
-        >
-          {option === "mine" ? "Mine" : "Everyone"}
-        </button>
-      ))}
-    </div>
   );
 }
