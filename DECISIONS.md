@@ -324,7 +324,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 38. An event has one person column
 
-**Status:** built on the server. The screens and Claude's tools come next.
+**Status:** built on the server and on screen. Claude's tools come next.
 
 **Chosen:** a column on the event names who it is for, and empty means both. The database refuses a private event unless it is for its owner. Screens and Claude's tools say "both" in words, and a missing value is refused rather than taken to mean both.
 
@@ -334,7 +334,9 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 39. Timed events keep an exact moment and a time zone
 
-**Status:** built on the server. The screens come next.
+**Status:** built.
+
+**Editing from another time zone:** the form shows the times where you are now. Saving turns them back into the clock of the zone the event was planned in, so the event keeps that zone.
 
 **Chosen:** a timed event stores its exact start and end plus the time zone it was planned in. Everyone sees it in the zone their device is in now, with the original zone labelled when it differs. All-day events are plain dates and never move. Postgres turns a clock time into the exact moment, because it knows the daylight saving rules. A time the clocks skip moves forward by the skipped hour.
 
@@ -381,6 +383,32 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** a table of assignees, which can't enforce the sharing rule with a simple constraint. A separate tick for each person, which turns one task into two. Someone who needs that can add two tasks.
 
 **Cost:** two columns describe one thing, so all changes go through one function that sets them together.
+
+## 44. Our own month grid
+
+**Chosen:** a month is rows of seven days. Each week places its items into lanes: the longest first, then by time, then tasks, each in the first lane that is free. Three lanes show, and "2 more" opens the whole day. The placing is a plain function with no screen in it, so tests cover it directly.
+
+**Which layout you get** depends on the space the calendar has, not on the device. Both the month and the agenda are on the page, and CSS shows one.
+
+**Rejected:** a calendar library, which brings its own styling and more to download. Choosing the layout in JavaScript, which would flash the wrong one first.
+
+**Cost:** we handle overlaps ourselves. Each item is drawn twice, though only one copy can be seen or reached.
+
+## 45. Tasks and events share one editor
+
+**Chosen:** one component handles opening, saving, conflicts, unsaved text and deleting. Tasks and events only supply their own fields and words. This is decision 37 again, for the screen.
+
+**Rejected:** copying the task editor. Conflict handling is where text gets lost, so a fix must never reach only one of two copies.
+
+**Cost:** the shared component is more abstract to read than the task editor was.
+
+## 46. The calendar asks for finished tasks separately
+
+**Chosen:** open tasks come from the same list Today uses, so ticking one updates both screens. That list drops finished tasks after two days, so one calendar request brings the events and the older finished tasks for the days on screen.
+
+**Rejected:** keeping every finished task in the main list, which would grow for ever and is fetched every few seconds.
+
+**Cost:** a finished task can be in both places. The main list wins, because it already has any change made a moment ago.
 
 ## Known issues
 
