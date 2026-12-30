@@ -192,7 +192,7 @@ function CalendarView({ today, initialTasks }: { today: string; initialTasks: Ta
       </Slide>
 
       {openDay && (
-        <Dialog label={formatDay(openDay.day, today)} from={openDay.from} onClose={() => setOpenDay(null)}>
+        <Dialog label={formatDay(openDay.day, today)} from={openDay.from} onClose={() => setOpenDay(null)} onClickOutside={() => setOpenDay(null)}>
           <div className="grid gap-4">
             <h2 className="text-lg font-semibold">{formatDay(openDay.day, today)}</h2>
             {inDay.length > 0 ? (

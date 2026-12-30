@@ -10,12 +10,22 @@ type Props = {
   /** Start typing straight away. Otherwise a phone's keyboard would cover what was opened. */
   focusFirstField?: boolean;
   onClose: () => void;
+  /** A click beside the dialog. Leave it out where typed text would be lost without a question. */
+  onClickOutside?: () => void;
   children: React.ReactNode;
 };
 
 /** A native dialog, so the browser handles focus, Escape and the page behind it. */
-export function Dialog({ label, from, focusFirstField = false, onClose, children }: Props) {
+export function Dialog({ label, from, focusFirstField = false, onClose, onClickOutside, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Selecting text can end beside the dialog, so the press has to start there too.
+  const pressedOutside = useRef(false);
+
+  /** The page behind belongs to the dialog element, and so does the dialog's own edge. Only the position tells them apart. */
+  function isOutside({ target, clientX: x, clientY: y }: React.MouseEvent) {
+    const { left, right, top, bottom } = ref.current!.getBoundingClientRect();
+    return target === ref.current && (x < left || x > right || y < top || y > bottom);
+  }
 
   useLayoutEffect(() => {
     const dialog = ref.current!;
@@ -38,6 +48,12 @@ export function Dialog({ label, from, focusFirstField = false, onClose, children
       ref={ref}
       aria-label={label}
       tabIndex={-1}
+      onPointerDown={(event) => {
+        pressedOutside.current = isOutside(event);
+      }}
+      onClick={(event) => {
+        if (pressedOutside.current && isOutside(event)) onClickOutside?.();
+      }}
       onCancel={(event) => {
         event.preventDefault(); // The owner may want to ask about unsaved text first.
         onClose();

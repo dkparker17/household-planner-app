@@ -48,7 +48,7 @@ type Props<T extends Item, D extends Fields> = Kind<T, D> & {
   from: Element | null;
   onClose: () => void;
 } & LinkProps;
-type Closer = { requestClose: () => void };
+type Closer = { requestClose: () => void; clickOutside: () => void };
 
 /** Opens one item for editing: loading, conflicts, unsaved text and deleting, for every type. */
 export function ItemEditor<T extends Item, D extends Fields>({
@@ -66,6 +66,7 @@ export function ItemEditor<T extends Item, D extends Fields>({
       label={item ? `Edit ${kind.noun}` : kind.noun === "task" ? "Task" : "Event"}
       from={from}
       onClose={() => (form.current ? form.current.requestClose() : onClose())}
+      onClickOutside={() => (form.current ? form.current.clickOutside() : onClose())}
     >
       {item ? (
         <EditorForm ref={form} item={item} kind={kind} onClose={onClose} today={today} onOpen={onOpen} />
@@ -218,7 +219,11 @@ function EditorForm<T extends Item, D extends Fields>({
     else go();
   }
   const requestClose = () => leave(onClose);
-  useImperativeHandle(ref, () => ({ requestClose }));
+  /** The same as Cancel, except that it never answers the question about unsaved text. */
+  const clickOutside = () => {
+    if (!leaving) requestClose();
+  };
+  useImperativeHandle(ref, () => ({ requestClose, clickOutside }));
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -348,15 +353,14 @@ function EditorForm<T extends Item, D extends Fields>({
         </p>
       )}
       {leaving ? (
-        <div role="alert" className="flex flex-wrap items-center justify-end gap-3">
-          <p className="mr-auto">Discard your changes?</p>
+        <Question text="Discard your changes?">
           <Button look="danger" onClick={() => finish(leaving.go)}>
             Discard
           </Button>
           <Button look="primary" onClick={() => setLeaving(null)}>
             Keep editing
           </Button>
-        </div>
+        </Question>
       ) : asking ? (
         <Question text={askWhich(asking)}>
           <Button className="mr-auto" disabled={busy} onClick={() => setAsking(null)}>

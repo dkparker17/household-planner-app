@@ -640,6 +640,14 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** a draft doesn't follow the person to another device, and it isn't encrypted. A session that simply expires leaves drafts there until someone signs in.
 
+## 68. A click outside closes an item, like Cancel
+
+**Chosen:** a click beside an open task, event or day list does what Cancel does. If nothing changed it closes at once. If something did, it asks before discarding.
+
+**It never answers that question.** Another click outside leaves "Discard your changes?" where it is, so a stray double click can't throw text away. The press has to start outside too, because selecting text can end there.
+
+**Not for adding or for tags.** Their windows close without asking, so a stray click would lose what was typed.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
