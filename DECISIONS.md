@@ -1040,6 +1040,50 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 
 **Cost:** while Claude answers, the box can't ask something else. It says so and leaves the line out.
 
+## 111. The photo is blurred once, before it ships
+
+**Chosen:** a 27 KB copy of the photo, already blurred, behind everything. Panels are 86% solid, with no live blur. The photo sits in a fixed layer of its own, because iPhones can't keep a page's background still while it scrolls.
+
+**Rejected:** CSS `backdrop-filter`, the usual way to make frosted glass. It blurs again on every scrolled frame, for every panel, which is slow on phones. Against a photo that is already blurred it looks almost the same.
+
+**Cost:** changing the photo means making a new blurred copy. A panel over another panel wouldn't look frosted, so windows and floating bars are fully solid. Someone who asks their device for less transparency or more contrast gets plain solid colors and no photo.
+
+**The photo:** listed as CC0 (free to use, no credit needed) in Openverse's catalog, as rawpixel image 6063182. The source page blocks automated visits, so the license there has to be checked by a person.
+
+## 112. Teal only means shared
+
+**Chosen:** a white icon in a teal circle next to the word "Shared", the same in every theme. Buttons and chosen options became near-black. The two people are blue and gold instead of teal and coral, and the teal tag became brown.
+
+**Rejected:** keeping teal for one person or for buttons. A color with two meanings has none. Also mapping the old names to new colors in the browser only, because the database would then say "teal" about someone who is blue.
+
+**Cost:** a migration that changes stored colors. It runs just before the new version goes live, so for a minute or two the old version shows people and brown tags without a color. A tab left open from before can't create a tag in the old default color until it is reloaded. Nothing else is lost.
+
+## 113. Text on the photo is darker than text on a panel
+
+**Chosen:** one variable for quiet text, set darker on the photo and set back by every panel. Components keep saying "quiet" and don't need to know what is behind them. Red text only appears on panels.
+
+**Rejected:** a stronger veil over the photo, which would wash the room out. Also a separate class for text on the photo, which is easy to forget.
+
+**Cost:** quiet text on the photo is close to normal text, so size and weight have to show what matters.
+
+**Check:** contrast is measured against the real pixels behind each piece of text, on seven screens at four sizes. All of it is at least 4.5 to 1.
+
+## 114. A rail of icons on a computer, floating tabs on a phone
+
+**Chosen:** icons only on a computer, with the name on hover and for screen readers. Pinned dashboards stay in the rail as icons, and are also a card on Today with their progress. A phone keeps words under its icons, because it has no hover.
+
+**Rejected:** a menu that opens and closes, which is one more thing to manage. Also dropping pinned dashboards from the rail, because they would then be two steps away from every other screen.
+
+**Cost:** two pinned dashboards with the same icon look the same until hovered.
+
+## 115. Today greets, and its sections are cards
+
+**Chosen:** a greeting by this device's clock, the date and how much is left. Below it, tasks on the left and the day's events and pins on the right. The cards follow the width of their column, not the window, since the chat takes part of it. On a phone the order is late, today, events, pins, then the rest.
+
+**Rejected:** choosing the greeting on the server, which doesn't know the time where the reader is. The page shows an empty line there for an instant instead of a wrong greeting.
+
+**Cost:** the heading no longer says "Today". The tab, the page title and screen readers still do.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
