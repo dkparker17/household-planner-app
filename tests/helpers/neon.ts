@@ -33,7 +33,10 @@ async function asAdmin(url: string, run: (client: Client) => Promise<unknown>) {
   }
 }
 
-/** Making a role doesn't allow switching to it. Roles are shared by every database here, so test files take turns. */
+/**
+ * Making a role doesn't allow switching to it. Roles are shared by every database on the branch, so test
+ * files take turns. Only for a client of the dev database itself: such a lock counts within one database.
+ */
 async function mayBecomeTheApp(client: Client) {
   await client.query("select pg_advisory_lock(4815002)");
   try {
@@ -62,10 +65,8 @@ export async function createNeonTestDb(connections: number) {
 
   await asAdmin(direct, (c) => c.query(`create database "${name}"`));
   try {
-    await asAdmin(inTestDatabase(direct), async (c) => {
-      await migrate(drizzle(c), { migrationsFolder: "./drizzle" });
-      await mayBecomeTheApp(c);
-    });
+    await asAdmin(inTestDatabase(direct), (c) => migrate(drizzle(c), { migrationsFolder: "./drizzle" }));
+    await asAdmin(direct, mayBecomeTheApp);
     const instances: Database[] = Array.from({ length: connections }, () => {
       const pool = new Pool({ connectionString: inTestDatabase(pooled), max: 3 });
       pools.push(pool);

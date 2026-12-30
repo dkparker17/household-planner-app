@@ -1260,7 +1260,7 @@ It found the unstyled "404" page, a button label that wrapped on a very small ph
 - Links are visible to the whole household in the database. They hold only IDs, and the next repeating task has to take over links that the person finishing it can't see. The app still hides them.
 - It guards against our mistakes, not against someone who controls the server, because the server says who is asking.
 
-**Cost:** each request makes three more short trips to the database, and reads that ran side by side now run one after another on one connection. A lint rule enforces that. A new table needs its own rules and permissions, and a test fails until it has them.
+**Cost:** each request makes three more short trips to the database, and reads that ran side by side now run one after another on one connection. A lint rule enforces that. From a computer 53 ms away from Neon, loading tasks and tags went from about 65 ms to 325 ms. The live site runs in the same region as its database, where a trip should take only a millisecond or two. That is measured there before the role is switched. A new table needs its own rules and permissions, and a test fails until it has them.
 
 **Order:** the owner of the tables isn't bound by the rules, so adding them changes nothing until the app signs in as `planner_app`. Going back means restoring the old connection string.
 
