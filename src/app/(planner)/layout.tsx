@@ -4,6 +4,7 @@ import { Members } from "@/components/members";
 import { Nav, PageSlide } from "@/components/nav";
 import { PlannerProvider } from "@/components/planner-provider";
 import { QuickAdd } from "@/components/quick-add";
+import { Contain } from "@/components/reload";
 import { getMembers, getTags } from "@/server/data";
 
 export default async function PlannerLayout({ children }: LayoutProps<"/">) {
@@ -34,7 +35,9 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
           aria-label="Chat"
           className="hidden min-h-0 flex-1 flex-col max-lg:slide-from-right group-has-data-chat-tab:flex max-lg:pb-[calc(var(--spacing-tabbar)+env(safe-area-inset-bottom))] lg:flex lg:border-l lg:border-line lg:bg-surface"
         >
-          <ChatPanel />
+          <Contain>
+            <ChatPanel />
+          </Contain>
         </aside>
       </div>
     </PlannerProvider>
