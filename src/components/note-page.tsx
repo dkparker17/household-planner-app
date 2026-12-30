@@ -106,7 +106,7 @@ export function NotePage({ id }: { id: string }) {
   return (
     // It takes back the room other screens leave for the + button, which isn't shown here.
     // The toolbar stays just under the top edge of whatever scrolls: the page on a phone, this column on a computer.
-    <div className="max-lg:-mb-[calc(10rem-var(--spacing-tabbar)-env(safe-area-inset-bottom))] [--page-height:45svh] [--toolbar-top:env(safe-area-inset-top)] lg:[--toolbar-top:-2rem]">
+    <div className="max-lg:-mb-[calc(10rem-var(--spacing-tabs)-0.75rem)] [--page-height:45svh] [--toolbar-top:env(safe-area-inset-top)] lg:[--toolbar-top:-1.25rem]">
       <h1 className="sr-only">Note</h1>
       <button
         type="button"
@@ -119,9 +119,13 @@ export function NotePage({ id }: { id: string }) {
       {answer?.ok ? (
         <EditorForm ref={form} page item={answer.note} kind={kind} onClose={toList} today={today ?? ""} onOpen={open} />
       ) : unopened ? (
-        <Message onClose={toList}>{unopened}</Message>
+        <div className="panel p-panel">
+          <Message onClose={toList}>{unopened}</Message>
+        </div>
       ) : (
-        <SkeletonForm label="Opening…" />
+        <div className="panel p-panel">
+          <SkeletonForm label="Opening…" />
+        </div>
       )}
       {opened && today && <OpenedItem item={opened} today={today} from={null} onClose={() => setOpened(null)} />}
     </div>

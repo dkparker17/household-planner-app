@@ -95,8 +95,12 @@ export function DashboardPage({ id }: { id: string }) {
     removing: remove.isPending,
     holdToDelete: true,
     explain: (refusal) => explainDashboard(refusal as Parameters<typeof explainDashboard>[0]),
-    fields: (draft, set, dashboard) => (
-      <Fields draft={draft} set={set} dashboard={dashboard}>
+    top: (draft, set, dashboard) => (
+      <>
+        <div className="panel grid gap-4 p-panel">
+          <NameField draft={draft} set={set} />
+          <GoalField value={draft.goal} onChange={(goal) => set({ goal })} />
+        </div>
         {today && (
           <DashboardContents
             dashboard={dashboard}
@@ -107,8 +111,9 @@ export function DashboardPage({ id }: { id: string }) {
             onVisit={live.onVisit}
           />
         )}
-      </Fields>
+      </>
     ),
+    fields: (draft, set, dashboard) => <Fields draft={draft} set={set} dashboard={dashboard} />,
   };
 
   function open({ type, id }: ItemRef) {
@@ -127,7 +132,7 @@ export function DashboardPage({ id }: { id: string }) {
 
   return (
     // The same room and toolbar place as a note's page.
-    <div className="max-lg:-mb-[calc(10rem-var(--spacing-tabbar)-env(safe-area-inset-bottom))] [--toolbar-top:env(safe-area-inset-top)] lg:[--toolbar-top:-2rem]">
+    <div data-roomy className="max-lg:-mb-[calc(10rem-var(--spacing-tabs)-0.75rem)] [--toolbar-top:env(safe-area-inset-top)] lg:[--toolbar-top:-1.25rem]">
       <h1 className="sr-only">Dashboard</h1>
       <div className="mb-2 flex items-center justify-between gap-3">
         <button
@@ -144,9 +149,9 @@ export function DashboardPage({ id }: { id: string }) {
             aria-pressed={self.pinned}
             title={self.pinned ? "Take it out of your pinned dashboards" : "Keep it with your tabs. Only you see this."}
             onClick={() => pin.mutate({ id, pinned: !self.pinned })}
-            className="-mr-2 flex min-h-target shrink-0 cursor-pointer items-center gap-1.5 rounded-control px-2 text-sm font-medium text-muted hover:text-ink aria-pressed:text-accent"
+            className="-mr-2 flex min-h-target shrink-0 cursor-pointer items-center gap-1.5 rounded-control px-2 text-sm font-medium text-muted hover:text-ink aria-pressed:text-ink"
           >
-            <Icon name="pin" className={`size-5 ${self.pinned ? "fill-accent-soft" : ""}`} />
+            <Icon name="pin" className={`size-5 ${self.pinned ? "fill-soft" : ""}`} />
             {self.pinned ? "Pinned" : "Pin"}
           </button>
         )}
@@ -156,9 +161,13 @@ export function DashboardPage({ id }: { id: string }) {
           <EditorForm ref={form} page item={answer.dashboard} kind={kind} onClose={goUp} today={today ?? ""} onOpen={open} />
         </LivePageProvider>
       ) : unopened ? (
-        <Message onClose={goUp}>{unopened}</Message>
+        <div className="panel p-panel">
+          <Message onClose={goUp}>{unopened}</Message>
+        </div>
       ) : (
-        <SkeletonForm label="Opening…" />
+        <div className="panel p-panel">
+          <SkeletonForm label="Opening…" />
+        </div>
       )}
       {opened && today && <OpenedItem {...opened} today={today} onClose={() => setOpened(null)} />}
       {adding && answer?.ok && (
@@ -174,34 +183,32 @@ export function DashboardPage({ id }: { id: string }) {
   );
 }
 
-type FieldsProps = {
-  draft: DashboardDraft;
-  set: (values: Partial<DashboardDraft>) => void;
-  dashboard: Dashboard;
-  children: React.ReactNode;
-};
+type NameProps = { draft: DashboardDraft; set: (values: Partial<DashboardDraft>) => void };
 
-function Fields({ draft, set, dashboard, children }: FieldsProps) {
+function NameField({ draft, set }: NameProps) {
+  return (
+    <Field label="Name">
+      {(id) => (
+        <IconPicker value={draft.icon} onChange={(icon) => set({ icon })}>
+          <input
+            id={id}
+            required
+            maxLength={200}
+            autoComplete="off"
+            className="field text-lg font-semibold"
+            value={draft.title}
+            onChange={(event) => set({ title: event.target.value })}
+          />
+        </IconPicker>
+      )}
+    </Field>
+  );
+}
+
+function Fields({ draft, set, dashboard }: NameProps & { dashboard: Dashboard }) {
   const home = useHome("parentId", draft, set);
   return (
     <>
-      <Field label="Name">
-        {(id) => (
-          <IconPicker value={draft.icon} onChange={(icon) => set({ icon })}>
-            <input
-              id={id}
-              required
-              maxLength={200}
-              autoComplete="off"
-              className="field text-lg font-semibold"
-              value={draft.title}
-              onChange={(event) => set({ title: event.target.value })}
-            />
-          </IconPicker>
-        )}
-      </Field>
-      <GoalField value={draft.goal} onChange={(goal) => set({ goal })} />
-      {children}
       <PageField label="Text" value={draft.page} onChange={(page) => set({ page })} item={dashboard} />
       <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
       <DashboardField

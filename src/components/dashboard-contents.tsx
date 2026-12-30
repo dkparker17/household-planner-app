@@ -6,6 +6,7 @@ import { itemKey } from "@/lib/calendar";
 import { splitEvents } from "@/lib/dashboards";
 import { useContents, useDashboardList } from "@/lib/use-dashboards";
 import { useFresh } from "@/lib/use-fresh";
+import { Card } from "./card";
 import { DashboardCards, ProgressBar } from "./dashboard-card";
 import { EventRow } from "./event-row";
 import type { OpenItem } from "./opened-item";
@@ -56,29 +57,37 @@ export function DashboardContents({ dashboard: { id }, today, shown, onOpen, onA
   );
 
   return (
-    <div className="grid gap-section">
+    <div className="@container grid gap-4 lg:gap-5">
       {error && <LoadProblem error={error} />}
-      {progress && (
-        <div className="grid gap-3">
-          <ProgressBar progress={progress.own} label={hasInside ? "Here: " : ""} />
-          {hasInside && <ProgressBar progress={progress.all} label="With everything inside: " />}
+      <div className="grid items-start gap-4 lg:gap-5 @min-[46rem]:grid-cols-[1.35fr_1fr]">
+        <div className="grid min-w-0 gap-4 lg:gap-5">
+          {progress && (
+            <Card title="How it’s going">
+              <div className="grid gap-3 pb-2">
+                <ProgressBar progress={progress.own} label={hasInside ? "Here: " : ""} />
+                {hasInside && <ProgressBar progress={progress.all} label="With everything inside: " />}
+              </div>
+            </Card>
+          )}
+          {hasInside && !(shown.tasks && shown.events) && (
+            <div className="flex">
+              <Switch label="Which tasks and events" options={SCOPES} value={scope} onChange={setScope} />
+            </div>
+          )}
+          <Section hidden={shown.tasks} title="Tasks" add="Add task" onAdd={(from) => onAdd("task", from)}>
+            <TaskList tasks={data.tasks} today={today} view={scope} onOpen={onOpen} />
+          </Section>
         </div>
-      )}
-      <Section hidden={shown.dashboards} title="Sub-dashboards" add="Add sub-dashboard" onAdd={(from) => onAdd("dashboard", from)}>
-        {hasInside && <DashboardCards dashboards={data.dashboards} list={list ?? NOTHING} onVisit={onVisit} />}
-      </Section>
-      {hasInside && !(shown.tasks && shown.events) && (
-        <div className="flex">
-          <Switch label="Which tasks and events" options={SCOPES} value={scope} onChange={setScope} />
+        <div className="grid min-w-0 gap-4 empty:hidden lg:gap-5">
+          <Section hidden={shown.events} title="Events" add="Add event" onAdd={(from) => onAdd("event", from)}>
+            {coming.length > 0 ? eventRows(coming) : past.length > 0 && <p className="pb-2 text-muted">Nothing coming up.</p>}
+            {past.length > 0 && <Folded title="Past" count={past.length}>{eventRows(past)}</Folded>}
+          </Section>
+          <Section hidden={shown.dashboards} title="Sub-dashboards" add="Add sub-dashboard" onAdd={(from) => onAdd("dashboard", from)}>
+            {hasInside && <DashboardCards dashboards={data.dashboards} list={list ?? NOTHING} onVisit={onVisit} />}
+          </Section>
         </div>
-      )}
-      <Section hidden={shown.tasks} title="Tasks" add="Add task" onAdd={(from) => onAdd("task", from)}>
-        <TaskList tasks={data.tasks} today={today} view={scope} onOpen={onOpen} />
-      </Section>
-      <Section hidden={shown.events} title="Events" add="Add event" onAdd={(from) => onAdd("event", from)}>
-        {coming.length > 0 ? eventRows(coming) : past.length > 0 && <p className="text-muted">Nothing coming up.</p>}
-        {past.length > 0 && <Folded title="Past" count={past.length}>{eventRows(past)}</Folded>}
-      </Section>
+      </div>
     </div>
   );
 }
@@ -91,18 +100,19 @@ type SectionProps = { hidden: boolean; title: string; add: string; onAdd: (from:
 function Section({ hidden, title, add, onAdd, children }: SectionProps) {
   if (hidden) return null;
   return (
-    <section aria-label={title}>
-      <div className="flex min-h-target items-center justify-between gap-3">
-        <h2 className="font-semibold">{title}</h2>
+    <Card
+      title={title}
+      action={
         <button
           type="button"
           onClick={(event) => onAdd(event.currentTarget)}
-          className="min-h-target cursor-pointer text-sm font-medium text-accent underline-offset-4 hover:underline"
+          className="min-h-target cursor-pointer text-sm font-medium underline-offset-4 hover:underline"
         >
           {add}
         </button>
-      </div>
+      }
+    >
       {children}
-    </section>
+    </Card>
   );
 }
