@@ -738,6 +738,32 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** one more query for each list, which is small at this size.
 
+## 78. One Pages screen for dashboards and notes
+
+**Chosen:** one tab and one screen, dashboards first and notes below, with one tag filter for both. Notes and dashboards keep their own addresses, `/notes/…` and `/dashboards/…`, and the old `/notes` list leads to the new one.
+
+**Why:** a phone has room for four tabs. One screen means a note is still one tap away, and there is no switch to remember.
+
+**Rejected:** a switch between two lists, which hides one of them. Two tabs on a computer and one on a phone, because the two would then have to be learned separately.
+
+**Cost:** notes start lower on the screen as dashboards are added. Only top-level dashboards are listed, which keeps that short.
+
+## 79. A dashboard uses the same form as a note
+
+**Chosen:** the page is the shared editor form, so unsaved text, conflicts, links and export work as everywhere else. What is in the dashboard sits between its name and its text, and is saved separately: ticking off a task there is the same action as on Today.
+
+**Rejected:** separate viewing and editing modes, which add a step before every small change. Saving each field on its own, which would lose the one clear Save button.
+
+**Cost:** settings such as the icon are always on the page, below the text. Live blocks in the next step will let the text decide what is shown, and this fixed list can then move into it.
+
+## 80. The screen warns, and the server still decides
+
+**Chosen:** the form takes a shared item out of a private dashboard as soon as "Shared" is chosen, says so, and puts it back if the choice is undone before saving. Making a dashboard private is asked about only after the server answers with a count, because only the server knows what is in it now.
+
+**Rejected:** counting on the screen, which could be a few seconds out of date and would repeat a privacy rule in a second place.
+
+**Cost:** one extra request in the rare case where something would be taken out.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
