@@ -22,7 +22,7 @@ export function RepeatFields({ value, start, onChange, names = EVERY, min = "200
   const endsMonth = (value?.every === "month" && day > 28) || (value?.every === "year" && month === "02" && day === 29);
   return (
     <div>
-      <div className={`grid items-start gap-4 sm:grid-cols-2 ${children ? "lg:grid-cols-3" : ""}`}>
+      <div className={`grid items-start gap-4 sm:grid-cols-2 ${children !== undefined ? "lg:grid-cols-3" : ""}`}>
         <Field label="Repeats">
           {(id) => (
             <select
