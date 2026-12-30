@@ -1,6 +1,6 @@
 import type { DashboardSummary, EventSummary, TaskSummary } from "@/server/data";
 import { eventDays } from "./calendar";
-import { addDays } from "./dates";
+import { addDays, byDue } from "./dates";
 import { liveIn, showsAll, type Settings } from "./live-blocks";
 import type { Block } from "./page";
 import { hasAnyTag, inView } from "./today";
@@ -29,9 +29,8 @@ export function withInside<T extends Placed>(list: T[], id: string): Set<string>
 
 /** Open tasks by date, undated ones last. Finished ones with the latest first. */
 export function splitTasks(tasks: TaskSummary[]): { open: TaskSummary[]; done: TaskSummary[] } {
-  const due = (task: TaskSummary) => task.dueDate ?? "9999";
   return {
-    open: tasks.filter((task) => !task.completedAt).sort((a, b) => due(a).localeCompare(due(b))),
+    open: tasks.filter((task) => !task.completedAt).sort(byDue),
     done: tasks.filter((task) => task.completedAt).sort((a, b) => b.completedAt!.localeCompare(a.completedAt!)),
   };
 }

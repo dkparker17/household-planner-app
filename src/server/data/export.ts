@@ -1,6 +1,6 @@
 import "server-only";
 import { repeatText } from "../../lib/calendar";
-import { formatDay } from "../../lib/dates";
+import { formatDay, formatDue } from "../../lib/dates";
 import type { Block, StyledText } from "../../lib/page";
 import { clockIn } from "../../lib/time-zone";
 import type { Database } from "../db/types";
@@ -57,7 +57,7 @@ function detailsOf(item: Task | PlannerEvent | Note | Dashboard, members: Member
   }
   if ("dueDate" in item) {
     return [
-      ["Due", item.dueDate ? day(item.dueDate) : ""],
+      ["Due", formatDue(item, "")],
       ["Repeats", item.repeats ? repeatText(item.repeats, "") : ""],
       ["Priority", item.priority === "high" ? "High" : ""],
       ["Assigned to", peopleOf(item.assigneeId, members)],

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ItemRef, LinkedItem } from "@/server/data";
 import { dayAndTime, repeatText } from "@/lib/calendar";
-import { formatDay } from "@/lib/dates";
+import { formatDue } from "@/lib/dates";
 import { NO_CONNECTION } from "@/lib/task-client";
 import { explainLink, useFindToLink, useLinks, useSetLinked } from "@/lib/use-links";
 import { Button } from "./button";
@@ -192,7 +192,7 @@ export function ItemLabel({ item, today, part }: { item: LinkedItem; today: stri
         : done
         ? "Done"
         : item.dueDate
-          ? `Due ${formatDay(item.dueDate, today)}`
+          ? `Due ${formatDue(item, today)}`
           : "Task";
   return (
     <>

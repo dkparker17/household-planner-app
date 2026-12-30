@@ -27,7 +27,7 @@ import { useMembers } from "./planner-provider";
 import { TaskRepeatFields } from "./repeat-fields";
 import { Switch } from "./switch";
 import { TagPicker } from "./tag-picker";
-import { AssigneeField, DueDateField, GoalField, VisibilityField } from "./task-fields";
+import { AssigneeField, DueFields, GoalField, VisibilityField } from "./task-fields";
 import { useToast } from "./toasts";
 
 const KINDS = { task: "Task", event: "Event", note: "Note", dashboard: "Dashboard" };
@@ -57,9 +57,10 @@ function useLatest(title: string) {
   return latest;
 }
 
-type NewDraft = Pick<Task, "dueDate" | "assigneeId" | "visibility" | "tagIds" | "dashboardId" | "repeats">;
+type NewDraft = Pick<Task, "dueDate" | "dueTime" | "assigneeId" | "visibility" | "tagIds" | "dashboardId" | "repeats">;
 const newTask = (day: string | null, home?: Home): NewDraft => ({
   dueDate: day,
+  dueTime: null,
   assigneeId: null,
   visibility: home?.visibility ?? "shared",
   tagIds: [],
@@ -131,21 +132,18 @@ function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps
   return (
     <form onSubmit={submit} className="grid gap-4">
       <TitleField kind="task" value={title} onChange={setTitle} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <DueDateField
-          value={draft.dueDate}
-          required={draft.repeats !== null}
-          onChange={(dueDate) => setDraft((current) => ({ ...current, dueDate }))}
-        />
-        <AssigneeField value={draft.assigneeId} onChange={assign} />
-        <div className="sm:col-span-2">
-          <VisibilityField
-            value={draft.visibility}
-            mustShare={other !== undefined}
-            onChange={(visibility) => place.set({ visibility })}
-          />
-        </div>
-      </div>
+      <DueFields
+        value={draft}
+        today={localDate(new Date())}
+        required={draft.repeats !== null}
+        onChange={(values) => setDraft((current) => ({ ...current, ...values }))}
+      />
+      <AssigneeField value={draft.assigneeId} onChange={assign} />
+      <VisibilityField
+        value={draft.visibility}
+        mustShare={other !== undefined}
+        onChange={(visibility) => place.set({ visibility })}
+      />
       <TaskRepeatFields
         value={draft.repeats}
         dueDate={draft.dueDate}

@@ -90,14 +90,25 @@ export type Entry = { key: string; first: string; last: string } & (
 
 const RANK = { several: 0, allDay: 1, timed: 2, task: 3, finished: 4 };
 function rank(entry: Entry): number {
-  if (entry.kind === "task") return entry.task.completedAt ? RANK.finished : RANK.task;
+  if (entry.kind === "task") return entry.task.completedAt ? RANK.finished : entry.task.dueTime ? RANK.timed : RANK.task;
   if (entry.first !== entry.last) return RANK.several;
   return entry.event.when.allDay ? RANK.allDay : RANK.timed;
 }
-const startOf = (entry: Entry) =>
-  entry.kind === "event" && !entry.event.when.allDay ? entry.event.when.startsAt : entry.first;
 
-/** Events and dated tasks in reading order: several days, all day, by time, then tasks. */
+/** The moment something begins or is due on this device, or null if it only has a day. */
+export function momentOf(entry: Entry): string | null {
+  const at =
+    entry.kind === "event"
+      ? entry.event.when.allDay
+        ? null
+        : entry.event.when.startsAt
+      : entry.task.dueTime && `${entry.first}T${entry.task.dueTime}`;
+  // Written the same way for both, so they sort together.
+  return at && new Date(at).toISOString();
+}
+const startOf = (entry: Entry) => momentOf(entry) ?? entry.first;
+
+/** Events and dated tasks in reading order: several days, all day, by time, then tasks without one. */
 export function toEntries(events: EventSummary[], tasks: TaskSummary[]): Entry[] {
   const entries: Entry[] = [
     ...events.map((event) => ({ kind: "event" as const, key: itemKey(event), event, ...eventDays(event) })),
@@ -140,15 +151,15 @@ const DAY = 24 * 60;
 /** Shorter events are drawn this tall, in minutes, so their name fits. */
 const SHORTEST = 30;
 
-/** In the hours of the week view. All-day events, tasks and events of a day or longer go above them. */
+/** In the hours of the week view. Whatever has no time, and events of a day or longer, go above them. */
 export const inHours = (entry: Entry) =>
-  entry.kind === "event" &&
-  !entry.event.when.allDay &&
-  Date.parse(entry.event.when.endsAt) - Date.parse(entry.event.when.startsAt) < DAY * 60_000;
+  entry.kind === "task"
+    ? entry.task.dueTime !== null
+    : !entry.event.when.allDay && Date.parse(entry.event.when.endsAt) - Date.parse(entry.event.when.startsAt) < DAY * 60_000;
 
-export type Block = { entry: Entry & { kind: "event" }; top: number; height: number; column: number; columns: number };
+export type Block = { entry: Entry; top: number; height: number; column: number; columns: number };
 
-/** Where a day's timed events go, in minutes from midnight. Those that overlap share the width. */
+/** Where a day's timed events and tasks go, in minutes from midnight. Those that overlap share the width. */
 export function placeHours(entries: Entry[], day: string): Block[] {
   const minuteOf = (iso: string) => {
     const at = new Date(iso);
@@ -158,9 +169,11 @@ export function placeHours(entries: Entry[], day: string): Block[] {
   };
   const blocks = onDay(entries, day)
     .flatMap((entry): Block[] => {
-      if (entry.kind !== "event" || entry.event.when.allDay || !inHours(entry)) return [];
-      const start = Math.min(minuteOf(entry.event.when.startsAt), DAY - SHORTEST);
-      const height = Math.max(minuteOf(entry.event.when.endsAt) - start, SHORTEST);
+      if (!inHours(entry)) return [];
+      const start = Math.min(minuteOf(momentOf(entry)!), DAY - SHORTEST);
+      // A task is due at one moment, so it is as short as it can be.
+      const end = entry.kind === "event" && !entry.event.when.allDay ? minuteOf(entry.event.when.endsAt) : 0;
+      const height = Math.max(end - start, SHORTEST);
       return [{ entry, top: start, height, column: 0, columns: 1 }];
     })
     .sort((a, b) => a.top - b.top || b.height - a.height);

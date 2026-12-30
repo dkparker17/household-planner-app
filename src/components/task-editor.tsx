@@ -2,7 +2,7 @@
 
 import type { ItemRef, Task } from "@/server/data";
 import { repeatText } from "@/lib/calendar";
-import { formatDay } from "@/lib/dates";
+import { formatClock, formatDay } from "@/lib/dates";
 import { toDraft, type Draft } from "@/lib/draft";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
 import { useDashboardNames } from "@/lib/use-dashboards";
@@ -16,7 +16,7 @@ import { PageField } from "./page-field";
 import { useMembers } from "./planner-provider";
 import { TaskRepeatFields } from "./repeat-fields";
 import { TagPicker } from "./tag-picker";
-import { AssigneeField, DueDateField, Field, OwnerVisibility } from "./task-fields";
+import { AssigneeField, DueFields, Field, OwnerVisibility } from "./task-fields";
 
 type Props = {
   id: string;
@@ -51,6 +51,7 @@ export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
         title: (v) => v.title,
         page: (v) => plainText(v.page) || "No notes",
         dueDate: (v) => (v.dueDate ? formatDay(v.dueDate, today) : "No date"),
+        dueTime: (v) => (v.dueTime ? formatClock(v.dueTime) : "No time"),
         priority: (v) => (v.priority === "high" ? "High" : "Normal"),
         assigneeId: (v) => assigneeName(v.assigneeId, members),
         visibility: (v) => (v.visibility === "shared" ? "Shared" : "Private"),
@@ -99,8 +100,15 @@ function TaskFields({ draft, set, task, today }: FieldsProps) {
       </Field>
       <PageField value={draft.page} onChange={(page) => set({ page })} item={task} />
       <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
+      <DueFields value={draft} today={today} required={draft.repeats !== null} onChange={set} />
+      <TaskRepeatFields
+        value={draft.repeats}
+        dueDate={draft.dueDate}
+        today={today}
+        savedDue={task.repeats && task.dueDate}
+        onChange={set}
+      />
       <div className="grid gap-4 sm:grid-cols-2">
-        <DueDateField value={draft.dueDate} required={draft.repeats !== null} onChange={(dueDate) => set({ dueDate })} />
         <Field label="Priority">
           {(id) => (
             <select
@@ -114,23 +122,16 @@ function TaskFields({ draft, set, task, today }: FieldsProps) {
             </select>
           )}
         </Field>
-      </div>
-      <TaskRepeatFields
-        value={draft.repeats}
-        dueDate={draft.dueDate}
-        today={today}
-        savedDue={task.repeats && task.dueDate}
-        onChange={set}
-      />
-      <div>
-        <AssigneeField
-          value={draft.assigneeId}
-          onChange={(assigneeId) => set({ assigneeId })}
-          onlyViewer={draft.visibility === "private"}
-        />
-        {draft.visibility === "private" && (
-          <p className="mt-1 text-sm text-muted">To assign this to anyone else, share it first.</p>
-        )}
+        <div>
+          <AssigneeField
+            value={draft.assigneeId}
+            onChange={(assigneeId) => set({ assigneeId })}
+            onlyViewer={draft.visibility === "private"}
+          />
+          {draft.visibility === "private" && (
+            <p className="mt-1 text-sm text-muted">To assign this to anyone else, share it first.</p>
+          )}
+        </div>
       </div>
       <OwnerVisibility
         ownerId={task.ownerId}
@@ -152,6 +153,7 @@ const LABELS: Record<keyof Draft, string> = {
   title: "Task",
   page: "Notes",
   dueDate: "Due",
+  dueTime: "Time",
   priority: "Priority",
   assigneeId: "Assigned to",
   visibility: "Who can see it",

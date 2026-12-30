@@ -2,7 +2,7 @@
 
 import type { TaskSummary } from "@/server/data";
 import { everyText } from "@/lib/calendar";
-import { formatDay, overdueBy } from "@/lib/dates";
+import { formatClock, formatDue, overdueBy } from "@/lib/dates";
 import { useCompleteTask } from "@/lib/use-tasks";
 import { Icon } from "./icon";
 import { ItemDetails, ItemPeople, Pulse } from "./item-details";
@@ -66,8 +66,12 @@ export function TaskRow({ task, today, day = today, leaving, fresh, onSeen, onDo
           </button>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             {task.priority === "high" && !done && <Late>High priority</Late>}
-            {task.dueDate && (overdue || task.dueDate !== day) && (
-overdue ? <Late>{overdueBy(task.dueDate, today)}</Late> : <span>{formatDay(task.dueDate, today)}</span>
+            {overdue ? (
+              <Late>{overdueBy(task.dueDate!, today)}</Late>
+            ) : task.dueDate !== day ? (
+              task.dueDate && <span>{formatDue(task, today)}</span>
+            ) : (
+              task.dueTime && <span>{formatClock(task.dueTime)}</span>
             )}
             {task.repeats && !done && (
               <span className="flex items-center gap-1">

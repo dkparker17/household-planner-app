@@ -69,6 +69,7 @@ const EXPLANATIONS: Record<AnyRefusal["reason"], string> = {
   inside_itself: "A dashboard can’t be inside itself.",
   must_be_shared: "Only a task for you or nobody can be private.",
   needs_due_date: "A task that repeats needs a due date.",
+  time_needs_date: "A time needs a due date.",
   ends_before_start: "Check the dates: the last one can’t be before the due date.",
   unknown_assignee: "That person isn’t in this household.",
   unknown_tag: "One of those tags has been deleted. Check the tags and save again.",

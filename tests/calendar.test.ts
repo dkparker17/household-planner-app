@@ -56,7 +56,7 @@ const event = (id: string, when: EventWhen, more: Partial<EventSummary> = {}): E
   date: null,
   ...more,
 });
-const task = (id: string, dueDate: string | null, completedAt: string | null = null): TaskSummary => ({
+const task = (id: string, dueDate: string | null, completedAt: string | null = null, dueTime: string | null = null): TaskSummary => ({
   id,
   ownerId: "me",
   assigneeId: null,
@@ -64,6 +64,7 @@ const task = (id: string, dueDate: string | null, completedAt: string | null = n
   visibility: "shared",
   title: id,
   dueDate,
+  dueTime,
   priority: "normal",
   version: 1,
   completedAt,
@@ -270,13 +271,29 @@ describe("placing a day's hours", () => {
     expect(place([today("late", "23:55", "23:59")])).toMatchObject([{ top: 1410, height: 30 }]);
   });
 
-  it("leaves all-day events, tasks and events of a day or longer to the rows above", () => {
+  it("leaves all-day events, tasks without a time and events of a day or longer to the rows above", () => {
     const entries = toEntries(
       [event("holiday", allDay(day)), event("trip", at("2027-01-12T09:00", "2027-01-13T09:00")), today("call", "09:00", "10:00")],
       [task("rent", day)],
     );
     expect(ids(entries.filter(inHours))).toEqual(["call"]);
     expect(placeHours(entries, day).map((block) => block.entry.key)).toEqual(["call"]);
+  });
+
+  it("puts a task with a time at that time, sharing the width with an event then", () => {
+    const at2 = [task("bank", day, null, "14:00"), task("done", day, `${day}T20:00:00Z`, "23:50"), task("tomorrow", "2027-01-13", null, "14:00")];
+    const blocks = placeHours(toEntries([today("call", "13:00", "14:30")], at2), day);
+    expect(blocks.map(({ entry, top, height, columns }) => [entry.key, top, height, columns])).toEqual([
+      ["call", 780, 90, 2],
+      ["bank", 840, 30, 2],
+      ["done", 1410, 30, 1],
+    ]);
+  });
+
+  it("lists tasks with a time among the day's events, and the others after them", () => {
+    const events = [today("lunch", "12:00", "13:00"), today("film", "20:00", "22:00"), event("holiday", allDay(day))];
+    const entries = toEntries(events, [task("any", day), task("bank", day, null, "14:00"), task("call", day, null, "08:30")]);
+    expect(ids(entries)).toEqual(["holiday", "call", "lunch", "bank", "film", "any"]);
   });
 });
 

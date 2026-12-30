@@ -19,24 +19,48 @@ export function Field({ label, children }: { label: string; children: (id: strin
   );
 }
 
-type DueProps = { value: string | null; onChange: (v: string | null) => void; /** A task that repeats counts from it. */ required?: boolean };
+type Due = Pick<Task, "dueDate" | "dueTime">;
+type DueProps = {
+  value: Due;
+  today: string;
+  onChange: (values: Partial<Due>) => void;
+  /** A task that repeats counts from its date. */
+  required?: boolean;
+};
 
-export function DueDateField({ value, onChange, required }: DueProps) {
+/** A time means nothing without a day, so choosing one fills in today, and clearing the day clears both. */
+export function DueFields({ value: { dueDate, dueTime }, today, onChange, required }: DueProps) {
   return (
-    <Field label="Due">
-      {(id) => (
-        <input
-          id={id}
-          type="date"
-          required={required}
-          min="2000-01-01"
-          max="2100-12-31"
-          className="field"
-          value={value ?? ""}
-          onChange={(event) => onChange(event.target.value || null)}
-        />
-      )}
-    </Field>
+    <div className="flex flex-wrap gap-4 *:flex-[1_1_8.5rem] *:first:flex-[1_1_9.25rem]">
+      <Field label="Due">
+        {(id) => (
+          <input
+            id={id}
+            type="date"
+            required={required}
+            min="2000-01-01"
+            max="2100-12-31"
+            className="field"
+            value={dueDate ?? ""}
+            onChange={(event) => onChange(event.target.value ? { dueDate: event.target.value } : { dueDate: null, dueTime: null })}
+          />
+        )}
+      </Field>
+      <Field label="Time (optional)">
+        {(id) => (
+          <input
+            id={id}
+            type="time"
+            className="field"
+            value={dueTime ?? ""}
+            onChange={(event) => {
+              const time = event.target.value || null;
+              onChange({ dueTime: time, ...(time && !dueDate && { dueDate: today }) });
+            }}
+          />
+        )}
+      </Field>
+    </div>
   );
 }
 

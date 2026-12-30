@@ -1,7 +1,7 @@
 "use client";
 
-import { eventTime, everyText, monthWeeks, onDay, placeWeek, shortTime, type Entry, type Placed } from "@/lib/calendar";
-import { formatDay } from "@/lib/dates";
+import { eventTime, everyText, momentOf, monthWeeks, onDay, placeWeek, shortTime, type Entry, type Placed } from "@/lib/calendar";
+import { formatClock, formatDay } from "@/lib/dates";
 import type { Member } from "@/server/data";
 import { Avatar, assigneeName } from "./avatar";
 import { Icon } from "./icon";
@@ -103,8 +103,9 @@ export function describeEntry(entry: Entry, today: string, members: Member[]): s
   const item = entry.kind === "event" ? entry.event : entry.task;
   const to = entry.kind === "event" ? entry.event.person : entry.task.assigneeId;
   const kind = entry.kind === "event" ? eventTime(entry.event, today) : entry.task.completedAt ? "finished task" : "task";
+  const time = entry.kind === "task" && entry.task.dueTime && formatClock(entry.task.dueTime);
   const repeats = item.repeats && !("completedAt" in item && item.completedAt) && everyText(item.repeats).toLowerCase();
-  return [item.title, kind, repeats, to && `for ${assigneeName(to, members)}`, item.visibility].filter(Boolean).join(", ");
+  return [item.title, kind, time, repeats, to && `for ${assigneeName(to, members)}`, item.visibility].filter(Boolean).join(", ");
 }
 
 type ItemProps = Placed & EntryActions & { week: string[]; today: string };
@@ -115,9 +116,9 @@ export function LaneItem({ entry, column, span, lane, week, today, fresh, onSeen
   const item = entry.kind === "event" ? entry.event : entry.task;
   const to = entry.kind === "event" ? entry.event.person : entry.task.assigneeId;
   const done = entry.kind === "task" && entry.task.completedAt !== null;
-  const timed = entry.kind === "event" && !entry.event.when.allDay ? entry.event.when : null;
+  const starts = momentOf(entry);
   // A bar for whole days, and plain text for a time or a task.
-  const bar = entry.kind === "event" && (!timed || entry.first !== entry.last);
+  const bar = entry.kind === "event" && (!starts || entry.first !== entry.last);
   const ends = `${entry.first < week[0] ? "rounded-l-none ml-0" : "ml-1"} ${entry.last > week[6] ? "rounded-r-none mr-0" : "mr-1"}`;
   return (
     <button
@@ -131,7 +132,7 @@ export function LaneItem({ entry, column, span, lane, week, today, fresh, onSeen
       {fresh.includes(entry.key) && <Pulse key={item.version} onSeen={() => onSeen(entry.key)} />}
       {entry.kind === "task" && <Icon name={done ? "check" : "circle"} className="size-3.5" />}
       {item.visibility === "private" && <Icon name="private" className="size-3.5" />}
-      {timed && <span className="hidden shrink-0 text-muted @min-[45rem]:inline">{shortTime(timed.startsAt)}</span>}
+      {starts && <span className="hidden shrink-0 text-muted @min-[45rem]:inline">{shortTime(starts)}</span>}
       <span className={`min-w-0 flex-1 truncate ${done ? "line-through" : ""}`}>{item.title}</span>
       <span className="hidden shrink-0 -space-x-1.5 @min-[62rem]:flex">
         {assigned(to).map((person) => (

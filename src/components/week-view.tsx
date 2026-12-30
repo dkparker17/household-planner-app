@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { inHours, placeHours, placeWeek, shortTime, type Block, type Entry } from "@/lib/calendar";
+import { inHours, momentOf, placeHours, placeWeek, shortTime, type Block, type Entry } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
 import { Avatar } from "./avatar";
 import { Icon } from "./icon";
@@ -151,13 +151,15 @@ type ItemProps = Block & EntryActions & { today: string };
 
 function HourItem({ entry, top, height, column, columns, today, fresh, onSeen, onOpen }: ItemProps) {
   const { members, assigned } = useMembers();
-  const { event } = entry;
+  const item = entry.kind === "event" ? entry.event : entry.task;
+  const to = entry.kind === "event" ? entry.event.person : entry.task.assigneeId;
+  const done = entry.kind === "task" && entry.task.completedAt !== null;
   const alone = columns === 1;
   return (
     <button
       type="button"
       aria-label={describeEntry(entry, today, members)}
-      title={event.title}
+      title={item.title}
       onClick={(press) => onOpen(entry, press.currentTarget)}
       style={{
         top: percent(top, 1440),
@@ -166,20 +168,21 @@ function HourItem({ entry, top, height, column, columns, today, fresh, onSeen, o
         width: percent(1, columns),
       }}
       // The border in the panel's color keeps neighbors apart.
-      className="absolute isolate flex cursor-pointer flex-col overflow-hidden rounded-control border border-surface bg-soft px-1 text-left text-xs hover:underline"
+      className={`absolute isolate flex cursor-pointer flex-col overflow-hidden rounded-control border border-surface bg-soft px-1 text-left text-xs hover:underline ${done ? "text-muted" : ""}`}
     >
-      {fresh.includes(entry.key) && <Pulse key={event.version} onSeen={() => onSeen(entry.key)} />}
+      {fresh.includes(entry.key) && <Pulse key={item.version} onSeen={() => onSeen(entry.key)} />}
       <span className="flex w-full min-w-0 items-center gap-1 leading-5.5 font-medium">
-        {event.visibility === "private" && <Icon name="private" className="size-3.5" />}
-        <span className={height >= (alone ? 90 : 60) ? "line-clamp-2 wrap-anywhere" : "truncate"}>{event.title}</span>
+        {entry.kind === "task" && <Icon name={done ? "check" : "circle"} className="size-3.5" />}
+        {item.visibility === "private" && <Icon name="private" className="size-3.5" />}
+        <span className={height >= (alone ? 90 : 60) ? "line-clamp-2 wrap-anywhere" : `truncate ${done ? "line-through" : ""}`}>{item.title}</span>
       </span>
       {/* Side by side, the name needs the space more, and the position already shows the time. */}
-      {alone && height >= 60 && !event.when.allDay && (
-        <span className="w-full truncate text-muted">{shortTime(event.when.startsAt)}</span>
+      {alone && height >= 60 && (
+        <span className="w-full truncate text-muted">{shortTime(momentOf(entry)!)}</span>
       )}
       {height >= 90 && (
         <span className="mt-1 flex -space-x-1.5">
-          {assigned(event.person).map((person) => (
+          {assigned(to).map((person) => (
             <Avatar key={person.id} member={person} size="small" />
           ))}
         </span>
