@@ -68,3 +68,6 @@ export function plainText(page: Block[]): string {
     .filter((line) => line.trim() !== "")
     .join("\n");
 }
+
+/** How many characters of a note's text a list gets. */
+export const EXCERPT = 200;

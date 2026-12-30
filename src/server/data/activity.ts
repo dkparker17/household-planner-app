@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { activityLog, events, links, tasks } from "../db/schema";
+import { activityLog, events, links, notes, tasks } from "../db/schema";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
 import { bothEndsAccessibleTo, bothTitles, ends, joinEnd } from "./link-ends";
@@ -48,7 +48,7 @@ const columns = {
   action: activityLog.action,
   itemType: activityLog.itemType,
   itemId: activityLog.itemId,
-  title: sql<string>`coalesce(${tasks.title}, ${events.title}, ${bothTitles})`,
+  title: sql<string>`coalesce(${tasks.title}, ${events.title}, ${notes.title}, ${bothTitles})`,
   changed: sql<string[]>`array(select jsonb_object_keys(${activityLog.after}) order by 1)`,
   dates: sql<Activity["dates"]>`(
     select coalesce(
@@ -60,6 +60,7 @@ const columns = {
 };
 const itsTask = and(eq(activityLog.itemType, "task"), eq(tasks.id, activityLog.itemId));
 const itsEvent = and(eq(activityLog.itemType, "event"), eq(events.id, activityLog.itemId));
+const itsNote = and(eq(activityLog.itemType, "note"), eq(notes.id, activityLog.itemId));
 const itsLink = and(eq(activityLog.itemType, "link"), eq(links.id, activityLog.itemId));
 
 /**
@@ -70,7 +71,7 @@ const visibleTo = (viewer: Viewer) =>
   and(
     eq(activityLog.householdId, viewer.householdId),
     // Each entry joins one item or link, and a filter is never true for an empty side.
-    or(accessibleTo(viewer, tasks), accessibleTo(viewer, events), bothEndsAccessibleTo(viewer)),
+    or(accessibleTo(viewer, tasks), accessibleTo(viewer, events), accessibleTo(viewer, notes), bothEndsAccessibleTo(viewer)),
     or(eq(activityLog.visibility, "shared"), eq(activityLog.itemOwnerId, viewer.userId)),
   );
 
@@ -81,11 +82,14 @@ export async function listActivity(db: Database, viewer: Viewer, limit = 50): Pr
     .from(activityLog)
     .leftJoin(tasks, itsTask)
     .leftJoin(events, itsEvent)
+    .leftJoin(notes, itsNote)
     .leftJoin(links, itsLink)
     .leftJoin(ends.aTask, joinEnd.aTask)
     .leftJoin(ends.aEvent, joinEnd.aEvent)
     .leftJoin(ends.bTask, joinEnd.bTask)
     .leftJoin(ends.bEvent, joinEnd.bEvent)
+    .leftJoin(ends.aNote, joinEnd.aNote)
+    .leftJoin(ends.bNote, joinEnd.bNote)
     .where(visibleTo(viewer))
     .orderBy(desc(activityLog.createdAt), desc(activityLog.id))
     .limit(Math.min(Math.max(Math.trunc(limit) || 1, 1), 100));
@@ -105,11 +109,14 @@ export async function listBatches(
     .from(activityLog)
     .leftJoin(tasks, itsTask)
     .leftJoin(events, itsEvent)
+    .leftJoin(notes, itsNote)
     .leftJoin(links, itsLink)
     .leftJoin(ends.aTask, joinEnd.aTask)
     .leftJoin(ends.aEvent, joinEnd.aEvent)
     .leftJoin(ends.bTask, joinEnd.bTask)
     .leftJoin(ends.bEvent, joinEnd.bEvent)
+    .leftJoin(ends.aNote, joinEnd.aNote)
+    .leftJoin(ends.bNote, joinEnd.bNote)
     .where(and(visibleTo(viewer), eq(activityLog.actorId, viewer.userId), inArray(activityLog.batchId, batchIds)))
     .orderBy(asc(activityLog.createdAt), asc(activityLog.version), asc(activityLog.id));
   for (const { batchId, ...row } of rows) {

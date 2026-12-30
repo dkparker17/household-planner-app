@@ -134,8 +134,8 @@ type Kind<Row extends ItemRow, Item> = {
     load: (tx: Tx, itemIds: string[]) => Promise<Map<string, Row["dates"]>>;
     save: (tx: Tx, row: Row, changes: Record<string, unknown>) => Promise<void>;
   };
-  /** The column with text from before pages had blocks. */
-  original: keyof Row & string;
+  /** The column with text from before pages had blocks, for a type that is old enough to have one. */
+  original?: keyof Row & string;
   /** What leaves the server. */
   toItem: (row: Tagged<Row>) => Item;
 };
@@ -317,7 +317,7 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
         }
       }
       // From before pages had blocks. Without any, the page is converted from this text again.
-      if (kind.original in before) Object.assign(before, { blocks: null, blocksFormat: null, blocksText: null });
+      if (kind.original && kind.original in before) Object.assign(before, { blocks: null, blocksFormat: null, blocksText: null });
       return before as Changes;
     },
   };

@@ -16,6 +16,7 @@ import * as events from "./events";
 import * as household from "./household";
 import type { Days } from "./items";
 import * as links from "./links";
+import * as notes from "./notes";
 import * as tags from "./tags";
 import * as tasks from "./tasks";
 import { undoBatch } from "./undo";
@@ -72,6 +73,11 @@ export async function getEventsAroundNow() {
   const day = (plus: number) => new Date(Date.now() + plus * 86_400_000).toISOString().slice(0, 10);
   const found = await events.listEvents(getDb(), viewer, { from: day(-1), to: day(1) });
   return found.ok ? found.events : [];
+}
+
+export async function getNotes() {
+  const viewer = await requireViewer();
+  return notes.listNotes(getDb(), viewer);
 }
 
 export async function getTags() {
@@ -146,6 +152,20 @@ export const eventApi = {
     asViewer((v) => events.restoreEvent(getDb(), v, id, version as number, date as string | undefined)),
 };
 
+export const noteApi = {
+  list: () =>
+    asViewer(async (v) => {
+      const [noteList, tagList] = await Promise.all([notes.listNotes(getDb(), v), tags.listTags(getDb(), v)]);
+      return { ok: true as const, notes: noteList, tags: tagList };
+    }),
+  get: (id: string) => asViewer((v) => notes.getNote(getDb(), v, id)),
+  create: (input: unknown) => asViewer((v) => notes.createNote(getDb(), v, input as notes.NewNote)),
+  update: (id: string, version: unknown, changes: unknown) =>
+    asViewer((v) => notes.updateNote(getDb(), v, id, version as number, changes as notes.NoteChanges)),
+  remove: (id: string) => asViewer((v) => notes.deleteNote(getDb(), v, id)),
+  restore: (id: string, version: unknown) => asViewer((v) => notes.restoreNote(getDb(), v, id, version as number)),
+};
+
 export const linkApi = {
   list: (item: links.ItemRef) => asViewer((v) => links.listLinks(getDb(), v, item)),
   /** Answers with the links as they are now, so the screen needn't ask again. */
@@ -206,6 +226,7 @@ export type {
 export type { Member } from "./household";
 export type { Days } from "./items";
 export type { ItemRef, LinkedItem, LinkRefusal } from "./links";
+export type { NewNote, Note, NoteChanges, NoteRefusal, NoteSummary } from "./notes";
 export type { NewTag, Tag, TagRefusal } from "./tags";
 export type { Assignee, NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
 export type { BatchUndo } from "./undo";

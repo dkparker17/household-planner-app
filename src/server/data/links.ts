@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, eq, getTableColumns, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Repeats } from "../../lib/repeats";
-import { activityLog, events, LINKABLE, links, tasks } from "../db/schema";
+import { activityLog, events, LINKABLE, links, notes, tasks } from "../db/schema";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
 import { FROM_USER, record, type Origin, type Tx } from "./activity";
@@ -22,6 +22,7 @@ export type LinkedItem = { id: string; title: string; visibility: "private" | "s
   | { type: "task"; dueDate: string | null; completed: boolean }
   /** A repeating event is linked as a whole, so `when` is its first date. */
   | { type: "event"; when: EventWhen; repeats: Repeats | null }
+  | { type: "note" }
 );
 export type LinkRefusal = { ok: false; reason: "invalid" | "not_found" };
 /** `changed` is false when it was already that way, and so there is nothing to undo. */
@@ -34,7 +35,8 @@ const searchText = z
   .max(200)
   .refine((s) => !s.includes("\0"));
 
-const TABLES = { task: tasks, event: events };
+const TABLES = { task: tasks, event: events, note: notes };
+type Table = (typeof TABLES)[keyof typeof TABLES];
 const taskFields = { id: tasks.id, title: tasks.title, visibility: tasks.visibility, dueDate: tasks.dueDate, completedAt: tasks.completedAt };
 
 const fromTask = ({ completedAt, ...task }: Pick<typeof tasks.$inferSelect, keyof typeof taskFields>): LinkedItem => ({
@@ -51,6 +53,8 @@ const fromEvent = (event: Omit<typeof events.$inferSelect, "page" | "blocks" | "
   when: toWhen(event),
   repeats: toRepeats(event),
 });
+const noteFields = { id: notes.id, title: notes.title, visibility: notes.visibility };
+const fromNote = (note: Pick<typeof notes.$inferSelect, keyof typeof noteFields>): LinkedItem => ({ type: "note", ...note });
 
 /** The IDs of what an item is linked to, before anyone's access is checked. Never send these out. */
 async function otherEnds(db: Database, viewer: Viewer, { id }: ItemRef): Promise<string[]> {
@@ -88,17 +92,18 @@ export async function listLinks(
   if (!(await canSee(db, viewer, parsed.data))) return { ok: false, reason: "not_found" };
   const ids = await otherEnds(db, viewer, parsed.data);
   if (ids.length === 0) return { ok: true, links: [] };
-  const visible = (table: typeof tasks | typeof events) =>
+  const visible = (table: Table) =>
     and(inArray(table.id, ids), accessibleTo(viewer, table), isNull(table.deletedAt));
-  const [foundTasks, foundEvents] = await Promise.all([
+  const [foundTasks, foundEvents, foundNotes] = await Promise.all([
     db.select(taskFields).from(tasks).where(visible(tasks)),
     db.select(eventFields).from(events).where(visible(events)),
+    db.select(noteFields).from(notes).where(visible(notes)),
   ]);
-  const found = [...foundTasks.map(fromTask), ...foundEvents.map(fromEvent)];
+  const found = [...foundTasks.map(fromTask), ...foundEvents.map(fromEvent), ...foundNotes.map(fromNote)];
   return { ok: true, links: found.sort((one, two) => ids.indexOf(one.id) - ids.indexOf(two.id)) };
 }
 
-/** Items that could still be linked to this one: open tasks first, and events closest to now. */
+/** Items that could still be linked to this one: open tasks first, events closest to now, and the latest notes. */
 export async function findToLink(
   db: Database,
   viewer: Viewer,
@@ -111,14 +116,14 @@ export async function findToLink(
   if (!parsed.success || !wanted.success) return { ok: false, reason: "invalid" };
   if (!(await canSee(db, viewer, parsed.data))) return { ok: false, reason: "not_found" };
   const leaveOut = [parsed.data.id, ...(await otherEnds(db, viewer, parsed.data))];
-  const suits = (table: typeof tasks | typeof events) =>
+  const suits = (table: Table) =>
     and(
       accessibleTo(viewer, table),
       isNull(table.deletedAt),
       notInArray(table.id, leaveOut),
       sql`strpos(lower(${table.title}), lower(${wanted.data}::text)) > 0`,
     );
-  const [foundTasks, foundEvents] = await Promise.all([
+  const [foundTasks, foundEvents, foundNotes] = await Promise.all([
     db
       .select(taskFields)
       .from(tasks)
@@ -133,8 +138,9 @@ export async function findToLink(
         sql`abs(extract(epoch from coalesce(${events.startsAt}, ${events.startDate}::timestamp at time zone 'UTC') - now())), ${events.id}`,
       )
       .limit(limit),
+    db.select(noteFields).from(notes).where(suits(notes)).orderBy(desc(notes.updatedAt), asc(notes.id)).limit(limit),
   ]);
-  return { ok: true, items: [...foundTasks.map(fromTask), ...foundEvents.map(fromEvent)] };
+  return { ok: true, items: [...foundTasks.map(fromTask), ...foundEvents.map(fromEvent), ...foundNotes.map(fromNote)] };
 }
 
 /** Private if either end is, because the entry names both. Only that item's owner could have made the change. */
@@ -178,7 +184,7 @@ export async function setLinked(
   const [a, b] = [parsed.data.one, parsed.data.other].sort((x, y) => (x.id < y.id ? -1 : 1));
 
   return db.transaction(async (tx): Promise<LinkResult> => {
-    // Held until the end, so neither item can be hidden or deleted halfway. Tasks before events, as everywhere.
+    // Held until the end, so neither item can be hidden or deleted halfway. Always tasks, events, then notes.
     const found: { visibility: "private" | "shared" }[] = [];
     for (const type of LINKABLE) {
       const table = TABLES[type];
@@ -237,18 +243,20 @@ export async function undoLinks(tx: Tx, viewer: Viewer, batchId: string) {
   const locked = await tx.select().from(links).where(inArray(links.id, ids)).orderBy(asc(links.id)).for("update");
   // Read after locking, so a second press sees what the first one did.
   const entries = await tx.select().from(activityLog).where(inBatch).orderBy(asc(activityLog.version));
-  const { aTask, aEvent, bTask, bEvent } = ends;
+  const { aTask, aEvent, aNote, bTask, bEvent, bNote } = ends;
   // Deleted ends still count: the items may have been undone a moment ago.
   const visible = await tx
     .select({
       id: links.id,
-      ends: sql<("private" | "shared" | null)[]>`json_build_array(${aTask.visibility}, ${aEvent.visibility}, ${bTask.visibility}, ${bEvent.visibility})`,
+      ends: sql<("private" | "shared" | null)[]>`json_build_array(${aTask.visibility}, ${aEvent.visibility}, ${aNote.visibility}, ${bTask.visibility}, ${bEvent.visibility}, ${bNote.visibility})`,
     })
     .from(links)
     .leftJoin(aTask, joinEnd.aTask)
     .leftJoin(aEvent, joinEnd.aEvent)
     .leftJoin(bTask, joinEnd.bTask)
     .leftJoin(bEvent, joinEnd.bEvent)
+    .leftJoin(aNote, joinEnd.aNote)
+    .leftJoin(bNote, joinEnd.bNote)
     .where(and(inArray(links.id, ids), bothEndsAccessibleTo(viewer)));
 
   for (const id of ids) {

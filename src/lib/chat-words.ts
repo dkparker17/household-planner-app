@@ -59,8 +59,11 @@ const FIELDS: Record<string, string> = {
   repeatUntil: "how it repeats",
 };
 /** Moving an event can change several fields at once, so each word is used only once. */
-const fields = (names: string[]) =>
-  listed([...new Set(names.map((name) => FIELDS[name] ?? "").filter(Boolean))]) || "details";
+const fields = (names: string[], type: Activity["itemType"]) => {
+  const words = names.map((name) => FIELDS[name] ?? "").filter(Boolean);
+  // A note's page is its text, not notes about something else.
+  return listed([...new Set(words.map((word) => (type === "note" && word === "notes" ? "text" : word)))]) || "details";
+};
 
 /** Whether it changed single dates of a repeating event. A change to all dates can reset some, which needs no mention. */
 const onlyDates = ({ action, changed, dates }: Activity) =>
@@ -102,7 +105,7 @@ export function summarize(changes: Activity[], today: string): ChangeLine[] {
           ? "Linked"
           : "Added"
         : [
-            edited.length > 0 && `Changed ${fields(edited)}`,
+            edited.length > 0 && `Changed ${fields(edited, all[0].itemType)}`,
             ...dateWords(made, today),
             did("complete") && "Completed",
             did("reopen") && "Marked not done",
@@ -114,8 +117,8 @@ export function summarize(changes: Activity[], today: string): ChangeLine[] {
 }
 
 /** "an event" or "a task". */
-const named = (title: string | null | undefined, type: "task" | "event" | "link" | "item") =>
-  title ? `“${title}”` : `${type === "task" || type === "link" ? "a" : "an"} ${type} that’s no longer available`;
+const named = (title: string | null | undefined, type: Activity["itemType"] | "item") =>
+  title ? `“${title}”` : `${type === "event" || type === "item" ? "an" : "a"} ${type} that’s no longer available`;
 const quoted = (names: string[]) => listed(names.map((name) => `“${name}”`));
 
 /** A time that isn't saved yet, on this device's clock. */
@@ -292,7 +295,7 @@ export function describeActivity(entry: Activity, members: Member[], today: stri
     detail: onlyDates(entry)
       ? `only ${days(entry.dates.map(({ date }) => date), today)}`
       : entry.action === "update"
-        ? fields(entry.changed)
+        ? fields(entry.changed, entry.itemType)
         : "",
   };
 }

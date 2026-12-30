@@ -342,7 +342,6 @@ export const eventTags = pgTable(
   ],
 );
 
-/** What can be linked. A new type adds its name here, two columns to `links`, and widens one check. */
 /** When an event is, as it leaves the server. */
 export type EventWhen =
   /** The end is the last day, not the day after. */
@@ -391,7 +390,66 @@ export const eventDates = pgTable(
   ],
 );
 
-export const LINKABLE = ["task", "event"] as const;
+/** A title and a page. Nothing about it needs a date or a person, so it has no other fields. */
+export const notes = pgTable(
+  "notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    // No default: code has to say which one it means.
+    visibility: text("visibility", { enum: ["private", "shared"] }).notNull(),
+    title: text("title").notNull(),
+    // Never empty here, because notes have had blocks from the start.
+    blocks: jsonb("blocks").$type<Block[]>().notNull(),
+    blocksFormat: integer("blocks_format").notNull(),
+    blocksText: text("blocks_text").notNull(),
+    /** Goes up by one with every change, so a stale edit or undo can be refused. */
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: instant("deleted_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "notes_owner_in_household",
+      columns: [t.householdId, t.ownerId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    check("notes_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
+    check("notes_title_length", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
+    ...pageChecks("notes", t),
+    // Lets tags and links reference a note together with its household.
+    unique("notes_household_id_id_unique").on(t.householdId, t.id),
+  ],
+);
+
+/** Both keys include the household, so a tag can't be put on another household's note. */
+export const noteTags = pgTable(
+  "note_tags",
+  {
+    householdId: uuid("household_id").notNull(),
+    noteId: uuid("note_id").notNull(),
+    tagId: uuid("tag_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.noteId, t.tagId] }),
+    foreignKey({
+      name: "note_tags_note_in_household",
+      columns: [t.householdId, t.noteId],
+      foreignColumns: [notes.householdId, notes.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "note_tags_tag_in_household",
+      columns: [t.householdId, t.tagId],
+      foreignColumns: [tags.householdId, tags.id],
+    }).onDelete("cascade"),
+    index("note_tags_tag_id_idx").on(t.tagId),
+  ],
+);
+
+/** What can be linked. A new type adds its name here, two columns to `links`, and widens one check. */
+export const LINKABLE = ["task", "event", "note"] as const;
 
 /**
  * One row for each pair of items ever linked. Neither end is first: they are kept in a fixed
@@ -413,6 +471,8 @@ export const links = pgTable(
     aEventId: uuid("a_event_id").generatedAlwaysAs(sql`case when a_type = 'event' then a_id end`),
     bTaskId: uuid("b_task_id").generatedAlwaysAs(sql`case when b_type = 'task' then b_id end`),
     bEventId: uuid("b_event_id").generatedAlwaysAs(sql`case when b_type = 'event' then b_id end`),
+    aNoteId: uuid("a_note_id").generatedAlwaysAs(sql`case when a_type = 'note' then a_id end`),
+    bNoteId: uuid("b_note_id").generatedAlwaysAs(sql`case when b_type = 'note' then b_id end`),
     /** Goes up by one each time it is linked or unlinked, so a stale undo can be refused. */
     version: integer("version").notNull().default(1),
     createdAt: createdAt(),
@@ -441,8 +501,18 @@ export const links = pgTable(
       columns: [t.householdId, t.bEventId],
       foreignColumns: [events.householdId, events.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "links_a_note_in_household",
+      columns: [t.householdId, t.aNoteId],
+      foreignColumns: [notes.householdId, notes.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "links_b_note_in_household",
+      columns: [t.householdId, t.bNoteId],
+      foreignColumns: [notes.householdId, notes.id],
+    }).onDelete("cascade"),
     // Without this, an unknown type would leave the generated columns empty and skip the foreign keys.
-    check("links_types_known", sql`${t.aType} in ('task', 'event') and ${t.bType} in ('task', 'event')`),
+    check("links_types_known", sql`${t.aType} in ('task', 'event', 'note') and ${t.bType} in ('task', 'event', 'note')`),
     // Also rules out linking an item to itself. IDs are unique across types.
     check("links_ends_in_order", sql`${t.aId} < ${t.bId}`),
     unique("links_pair_unique").on(t.aId, t.bId),
@@ -470,7 +540,7 @@ export const activityLog = pgTable(
       enum: ["create", "update", "complete", "reopen", "delete", "restore", "undo"],
     }).notNull(),
     /** A link counts as an item here: its changes are logged and undone in the same way. */
-    itemType: text("item_type", { enum: ["task", "event", "link"] }).notNull(),
+    itemType: text("item_type", { enum: ["task", "event", "note", "link"] }).notNull(),
     itemId: uuid("item_id").notNull(),
     itemOwnerId: uuid("item_owner_id").notNull(),
     /** Private if the item was private before or after the change. Never updated later. */
@@ -495,7 +565,7 @@ export const activityLog = pgTable(
     check("activity_log_claude_has_batch", sql`${t.source} = 'user' or ${t.batchId} is not null`),
     check("activity_log_source_known", sql`${t.source} in ('user', 'claude')`),
     check("activity_log_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
-    check("activity_log_item_type_known", sql`${t.itemType} in ('task', 'event', 'link')`),
+    check("activity_log_item_type_known", sql`${t.itemType} in ('task', 'event', 'note', 'link')`),
     check(
       "activity_log_action_known",
       sql`${t.action} in ('create', 'update', 'complete', 'reopen', 'delete', 'restore', 'undo')`,

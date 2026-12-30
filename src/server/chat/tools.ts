@@ -4,7 +4,7 @@ import type { Origin } from "../data/activity";
 import { holdChanges } from "../data/chat";
 import { getEvent, listEvents, type EventSummary, type PlannerEvent } from "../data/events";
 import { applyChange, type HeldChange, type Item, type ItemType } from "../data/held";
-import { listLinks, setLinked } from "../data/links";
+import { listLinks, setLinked, type ItemRef } from "../data/links";
 import type { Member } from "../data/household";
 import { listTags, type Tag } from "../data/tags";
 import { getTask, listTasks, type Task, type TaskSummary } from "../data/tasks";
@@ -84,7 +84,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
   const touched = new Set<string>();
   const waiting = new Set<string>();
   /** The type of every item shown to Claude, including ones only seen as a link. */
-  const types = new Map<string, ItemType>();
+  const types = new Map<string, ItemRef["type"]>();
   /** New tags already on the card, so asking twice doesn't list them twice. */
   const offered = new Set<string>();
   /** Short names for the blocks shown to Claude. Each keeps its name all through this answer. */
