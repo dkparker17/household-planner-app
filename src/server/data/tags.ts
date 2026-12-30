@@ -57,6 +57,27 @@ export async function createTag(db: Database, viewer: Viewer, input: NewTag): Pr
   );
 }
 
+/** The household's tag with this name, created if there is none. For use inside a transaction. */
+export async function findOrCreateTag(tx: Database, viewer: Viewer, input: string): Promise<TagResult> {
+  const parsed = newTag.shape.name.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  const name = parsed.data;
+  const existing = await listTags(tx, viewer);
+  const same = (tag: Tag) => tag.name.toLowerCase() === name.toLowerCase();
+  const found = existing.find(same);
+  if (found) return { ok: true, tag: found };
+  // The color used least, so tags stay easy to tell apart.
+  const uses = (color: string) => existing.filter((tag) => tag.color === color).length;
+  const color = TAG_COLORS.reduce((best, next) => (uses(next) < uses(best) ? next : best));
+  const [made] = await tx
+    .insert(tags)
+    .values({ name, color, householdId: viewer.householdId })
+    .onConflictDoNothing() // A refused insert would end the whole transaction.
+    .returning(columns);
+  const tag = made ?? (await listTags(tx, viewer)).find(same); // The other person added it a moment ago.
+  return tag ? { ok: true, tag } : { ok: false, reason: "invalid" };
+}
+
 export async function updateTag(
   db: Database,
   viewer: Viewer,
