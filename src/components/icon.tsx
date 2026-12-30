@@ -73,3 +73,12 @@ export function Icon({ name, className = "size-4" }: { name: keyof typeof PATHS;
     </svg>
   );
 }
+
+/** An item's icon in its own box, in a list or beside its name. */
+export function IconTile({ icon }: { icon: DashboardIcon | "note" }) {
+  return (
+    <span className="grid size-target shrink-0 place-items-center rounded-control bg-accent-soft text-accent">
+      <Icon name={icon} className="size-5" />
+    </span>
+  );
+}

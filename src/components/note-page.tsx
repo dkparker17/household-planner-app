@@ -9,7 +9,7 @@ import { plainText } from "@/lib/page";
 import { NO_CONNECTION } from "@/lib/task-client";
 import { useDeleteNote, useNote, useUpdateNote } from "@/lib/use-notes";
 import { useTagNames } from "@/lib/use-tags";
-import { Icon } from "./icon";
+import { Icon, IconTile } from "./icon";
 import { EditorForm, Message, type Closer, type Kind } from "./item-editor";
 import { OpenedItem, type OpenItem } from "./opened-item";
 import { PageField } from "./page-field";
@@ -60,17 +60,21 @@ export function NotePage({ id }: { id: string }) {
     explain: (refusal) => explainNote(refusal as Parameters<typeof explainNote>[0]),
     fields: (draft, set, note) => (
       <>
+        {/* In the same place as a dashboard's icon, but not a button: every note has this one. */}
         <Field label="Title">
           {(id) => (
-            <input
-              id={id}
-              required
-              maxLength={200}
-              autoComplete="off"
-              className="field text-lg font-semibold"
-              value={draft.title}
-              onChange={(event) => set({ title: event.target.value })}
-            />
+            <div className="flex items-center gap-3">
+              <IconTile icon="note" />
+              <input
+                id={id}
+                required
+                maxLength={200}
+                autoComplete="off"
+                className="field text-lg font-semibold"
+                value={draft.title}
+                onChange={(event) => set({ title: event.target.value })}
+              />
+            </div>
           )}
         </Field>
         <PageField label="Text" value={draft.page} onChange={(page) => set({ page })} item={note} />

@@ -1,17 +1,8 @@
 import Link from "next/link";
 import type { DashboardSummary, Progress } from "@/server/data";
-import type { DashboardIcon } from "@/lib/dashboard-icons";
 import { useFresh } from "@/lib/use-fresh";
-import { Icon } from "./icon";
+import { IconTile } from "./icon";
 import { ItemDetails, Pulse } from "./item-details";
-
-export function DashboardTile({ icon }: { icon: DashboardIcon }) {
-  return (
-    <span className="grid size-target shrink-0 place-items-center rounded-control bg-accent-soft text-accent">
-      <Icon name={icon} className="size-5" />
-    </span>
-  );
-}
 
 /** How many tasks are done, in words and as a bar. */
 export function ProgressBar({ progress: { done, total }, label = "" }: { progress: Progress; label?: string }) {
@@ -50,7 +41,7 @@ export function DashboardCard({ dashboard, inside, unsaved = false, fresh, onSee
   return (
     <li className="relative isolate flex gap-3 border-line p-4 not-last:border-b hover:bg-accent-soft">
       {fresh && <Pulse key={dashboard.version} onSeen={onSeen} />}
-      <DashboardTile icon={dashboard.icon} />
+      <IconTile icon={dashboard.icon} />
       <div className="grid min-w-0 flex-1 gap-1">
         <Link
           href={`/dashboards/${dashboard.id}`}

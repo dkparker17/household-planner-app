@@ -8,6 +8,7 @@ import { hasAnyTag } from "@/lib/today";
 import { useFresh } from "@/lib/use-fresh";
 import { useNoteList } from "@/lib/use-notes";
 import { useUnsaved } from "@/lib/use-unsaved";
+import { IconTile } from "./icon";
 import { ItemDetails, Pulse } from "./item-details";
 import { EmptyState, LoadProblem } from "./screen";
 import { SkeletonList } from "./skeleton";
@@ -53,21 +54,24 @@ type RowProps = { note: NoteSummary; today: string; unsaved: boolean; fresh: boo
 
 function NoteRow({ note, today, unsaved, fresh, onSeen }: RowProps) {
   return (
-    <li className="relative isolate border-line px-4 py-3.5 not-last:border-b hover:bg-accent-soft">
+    <li className="relative isolate flex gap-3 border-line p-4 not-last:border-b hover:bg-accent-soft">
       {fresh && <Pulse key={note.version} onSeen={onSeen} />}
-      <Link
-        href={`/notes/${note.id}`}
-        // Stretched over the whole row, so any part of it opens the note.
-        className="font-medium wrap-anywhere after:absolute after:inset-0"
-      >
-        {note.title}
-      </Link>
-      {note.excerpt && <p className="mt-0.5 line-clamp-2 text-sm text-muted wrap-anywhere">{note.excerpt}</p>}
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-        {unsaved && <span className="font-semibold text-accent">Unsaved text on this device</span>}
-        <span>Changed {formatDay(localDate(new Date(note.updatedAt)), today)}</span>
-        <ItemDetails visibility={note.visibility} hasPage={false} tagIds={note.tagIds} />
-      </p>
+      <IconTile icon="note" />
+      <div className="min-w-0 flex-1">
+        <Link
+          href={`/notes/${note.id}`}
+          // Stretched over the whole row, so any part of it opens the note.
+          className="font-medium wrap-anywhere after:absolute after:inset-0"
+        >
+          {note.title}
+        </Link>
+        {note.excerpt && <p className="mt-0.5 line-clamp-2 text-sm text-muted wrap-anywhere">{note.excerpt}</p>}
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+          {unsaved && <span className="font-semibold text-accent">Unsaved text on this device</span>}
+          <span>Changed {formatDay(localDate(new Date(note.updatedAt)), today)}</span>
+          <ItemDetails visibility={note.visibility} hasPage={false} tagIds={note.tagIds} />
+        </p>
+      </div>
     </li>
   );
 }
