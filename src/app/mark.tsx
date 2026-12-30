@@ -4,13 +4,14 @@ import { ImageResponse } from "next/og";
 export const CANVAS = "#f3e9dc";
 export const INK = "#241d16";
 
-export function Mark({ size }: { size: number }) {
+/** `full` fills the whole square, for devices that cut out their own shape. */
+export function Mark({ size, full = false }: { size: number; full?: boolean }) {
   return (
     <div
       style={{
         width: size,
         height: size,
-        borderRadius: size * 0.24,
+        borderRadius: full ? 0 : size * 0.24,
         background: INK,
         display: "flex",
         alignItems: "center",
@@ -24,5 +25,5 @@ export function Mark({ size }: { size: number }) {
   );
 }
 
-export const markImage = (size: { width: number; height: number }) =>
-  new ImageResponse(<Mark size={size.width} />, size);
+export const markImage = (size: { width: number; height: number }, { full = false } = {}) =>
+  new ImageResponse(<Mark size={size.width} full={full} />, size);
