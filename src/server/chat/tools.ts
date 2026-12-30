@@ -1,12 +1,13 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Origin } from "../data/activity";
-import { holdChanges } from "../data/chat";
+import { holdChanges, holdPlan, waitingPlans } from "../data/chat";
 import { getEvent, listEvents, type EventSummary, type PlannerEvent } from "../data/events";
 import { applyChange, type HeldChange, type Item, type ItemType } from "../data/held";
 import { listLinks, setLinked, type ItemRef } from "../data/links";
 import type { Member } from "../data/household";
 import { getNote, listNotes, type Note, type NoteSummary } from "../data/notes";
+import { applyPlan, planTags } from "../data/plans";
 import { searchText } from "../data/search";
 import { listTags, type Tag } from "../data/tags";
 import { getTask, listTasks, type Task, type TaskSummary } from "../data/tasks";
@@ -16,6 +17,7 @@ import { itemKey } from "../../lib/calendar";
 import { clockIn } from "../../lib/time-zone";
 import { PAGE_FORMAT, type Block, type BlockEdit } from "../../lib/page";
 import { fromMarkdownText, toMarkdownText } from "../page/markdown";
+import { describePlan, planDays, toPlan } from "./draft";
 import { firstName } from "./prompt";
 import { parse, type Call } from "./schemas";
 import { daysOf, describeWhen, resolveWhen } from "./times";
@@ -84,10 +86,10 @@ const aboutDates = (dates: Which, item?: Partial<Pick<Seen, "when" | "repeats">>
 const savedDates = (item: Item) =>
   "when" in item ? aboutDates(item.date ? { scope: "one", date: item.date } : { scope: "all" }, item) : {};
 
-type Setting = { db: Database; viewer: Viewer; members: Member[]; messageId: string; timeZone: string };
+type Setting = { db: Database; viewer: Viewer; members: Member[]; messageId: string; timeZone: string; today: string };
 
 /** Everything the server remembers while answering one message. Nothing here comes from Claude's say-so. */
-export function createToolbox({ db, viewer, members, messageId, timeZone }: Setting) {
+export function createToolbox({ db, viewer, members, messageId, timeZone, today }: Setting) {
   const origin: Origin = { source: "claude", batchId: messageId };
   const other = members.find((m) => !m.isViewer);
   let tags: Tag[] = [];
@@ -105,6 +107,8 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
   const namedBlocks = new Map<string, { itemId: string; id: string }>();
   let holdEverything = false;
   let calls = 0;
+  /** The card with the draft this message made, if it made one. */
+  let drafted: string | null = null;
 
   const person = (userId: string | null) => {
     if (!userId) return "nobody";
@@ -441,6 +445,32 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
     return { content: { [result.changed ? "saved" : "alreadyThatWay"]: linked ? "linked" : "not linked" } };
   }
 
+  /** Always waits for the button, however small. That press covers everything in the draft. */
+  async function draft({ replaces, ...input }: Extract<Call, { name: "draft_dashboard" }>["input"]): Promise<Outcome> {
+    if (drafted && replaces !== drafted) {
+      return problem(`This answer already has a draft. To change it, send the whole new version with replaces "${drafted}".`);
+    }
+    tags = await listTags(db, viewer);
+    const plan = toPlan(input, { timeZone, today, tags, toPerson });
+    if (typeof plan === "string") return problem(plan);
+    const checked = await applyPlan(db, viewer, plan, origin, { rehearse: true });
+    if (!checked.ok) return problem(`“${checked.title}”: ${PROBLEMS[checked.reason]}`);
+    const held = await holdPlan(db, viewer, messageId, plan, replaces);
+    if (!held.ok) {
+      return problem("That draft isn't waiting any more. The person may have approved it already. Tell them, and ask what they would like.");
+    }
+    drafted = held.id;
+    const newTags = planTags(plan).filter((name) => !tags.some((tag) => sameName(tag.name, name)));
+    return {
+      content: {
+        waiting: "Nothing is saved yet. The person sees a preview and has to press a button to approve it.",
+        draft: held.id,
+        dates: planDays(plan),
+        ...(newTags.length > 0 && { newTags }),
+      },
+    };
+  }
+
   async function run(call: Call | string): Promise<Outcome> {
     if (typeof call === "string") return problem(call);
     switch (call.name) {
@@ -466,6 +496,13 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
       }
       case "link_items":
         return link(call.input);
+      case "draft_dashboard":
+        return draft(call.input);
+      case "get_dashboard_drafts": {
+        const waitingNow = await waitingPlans(db, viewer);
+        if (waitingNow.length === 0) return { content: { drafts: [], note: "None is waiting. It may have been approved, declined or left for over a day." } };
+        return { content: { drafts: waitingNow.map(({ id, plan }) => ({ id, ...describePlan(plan, person) })) } };
+      }
       default:
         return change(call);
     }

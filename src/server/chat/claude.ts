@@ -26,7 +26,8 @@ export function connectToClaude(options: { apiKey: string; model: string; baseUR
         .stream(
           {
             model,
-            max_tokens: 8000,
+            // Room for a draft of a dashboard with everything in it.
+            max_tokens: 16_000,
             system,
             tools,
             messages,

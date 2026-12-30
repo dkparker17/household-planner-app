@@ -1,6 +1,7 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { DASHBOARD_ICONS } from "../../lib/dashboard-icons";
 import { REPEATS } from "../../lib/repeats";
 
 // What Claude can ask for. No tool takes a user or household ID. Lengths, dates and
@@ -77,6 +78,32 @@ const edits = z
   .min(1)
   // Checked here, not in the schema, because the API doesn't take a limit there.
   .refine((edits) => edits.length <= 50);
+
+const inside = z.string().describe("The name of the dashboard in this draft that it goes in. Left out, it goes in the first one.").optional();
+const planTags = z.array(z.string()).describe("Names of tags, only if the person asked for them. Approving creates the ones that don't exist.").optional();
+const plannedNotes = notes.optional();
+const from = z
+  .enum(["here", "inside", "everywhere"])
+  .describe('"here" is what is in this dashboard. "inside" also has everything in the dashboards inside it. "everywhere" is the whole planner.');
+const onlyTag = z.string().describe("Only items with this tag.").optional();
+const onlyPerson = z.enum(["me", "other"]).describe("Only items for this person.").optional();
+const pagePart = z.union([
+  z.strictObject({ type: z.literal("text"), markdown: z.string() }),
+  z
+    .strictObject({
+      type: z.literal("tasks"),
+      from,
+      dates: z.enum(["any", "today", "week", "month"]).optional(),
+      byDay: z.boolean().describe("Group the tasks by day.").optional(),
+      tag: onlyTag,
+      person: onlyPerson,
+    })
+    .describe("A live list of tasks."),
+  z
+    .strictObject({ type: z.literal("calendar"), from, view: z.enum(["month", "week"]).optional(), tag: onlyTag, person: onlyPerson })
+    .describe("A live calendar with events and due tasks."),
+  z.strictObject({ type: z.literal("dashboards") }).describe("A live card with progress for each dashboard inside this one."),
+]);
 
 const TOOLS = {
   list_tasks: {
@@ -198,6 +225,62 @@ const TOOLS = {
     description: "Asks to delete a note. The person always has to approve it first.",
     input: z.strictObject({ id: noteId }),
   },
+  draft_dashboard: {
+    description:
+      "Drafts a new dashboard with everything in it: dashboards inside it, text, tasks and events. The person sees a preview and has to approve it, and nothing is saved before that. Send the whole draft in one call.",
+    input: z.strictObject({
+      replaces: z
+        .string()
+        .describe("To change a draft that is waiting: its ID, from get_dashboard_drafts. Send the whole new version, also what stays the same.")
+        .optional(),
+      visibility: visibility.describe("For everything in the draft. Private means only the signed-in person can see it."),
+      dashboards: z
+        .array(
+          z.strictObject({
+            name: z.string(),
+            icon: z.enum(DASHBOARD_ICONS),
+            goal: z.string().describe("What it is for, in one short sentence.").optional(),
+            inside,
+            text: z.array(pagePart).describe("What its page shows, from top to bottom.").optional(),
+            tags: planTags,
+          }),
+        )
+        .describe("The main dashboard first, then any inside it. Each comes after the one it is inside."),
+      tasks: z
+        .array(
+          z.strictObject({
+            title: z.string(),
+            inside,
+            dueDate: z.string().describe("YYYY-MM-DD.").optional(),
+            priority: z.enum(["normal", "high"]).optional(),
+            assignee: z.enum(["me", "other", "both"]).describe("Only if the person said who does it.").optional(),
+            notes: plannedNotes,
+            tags: planTags,
+          }),
+        )
+        .optional(),
+      events: z
+        .array(
+          z.strictObject({
+            title: z.string(),
+            inside,
+            start,
+            end: eventDetails.end,
+            timeZone: eventDetails.timeZone,
+            person,
+            location: z.string().optional(),
+            repeats: repeats.optional(),
+            notes: plannedNotes,
+            tags: planTags,
+          }),
+        )
+        .optional(),
+    }),
+  },
+  get_dashboard_drafts: {
+    description: "Shows the drafts of dashboards that are still waiting for the person's approval, in full. Needed before changing one.",
+    input: z.strictObject({}),
+  },
 };
 type ToolName = keyof typeof TOOLS;
 export type Call = { [N in ToolName]: { name: N; input: z.infer<(typeof TOOLS)[N]["input"]> } }[ToolName];
@@ -207,7 +290,7 @@ export type Call = { [N in ToolName]: { name: N; input: z.infer<(typeof TOOLS)[N
  * formats are too complex together. These have the most optional fields or came last, so they go without.
  * Nothing depends on strict mode: `parse` checks every call.
  */
-const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event", "edit_notes", "search_notes", "get_note", "create_note", "update_note", "delete_note"] satisfies ToolName[];
+const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event", "edit_notes", "search_notes", "get_note", "create_note", "update_note", "delete_note", "draft_dashboard", "get_dashboard_drafts"] satisfies ToolName[];
 
 /** Generated from the schemas above, so what Claude is told and what we check can't differ. */
 export const toolDefinitions: Anthropic.Tool[] = Object.entries(TOOLS).map(([name, tool]) => {

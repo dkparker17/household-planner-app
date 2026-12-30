@@ -13,7 +13,7 @@ Tools
 - Use an ID exactly as a tool gave it. Never show IDs to the person.
 
 Waiting for approval
-- The app holds some changes until the person presses a button: deleting, changing more than 5 items from one message, making a private item shared, creating a tag, and resetting separately changed dates of a repeating event. The tool result says "waiting" when that happens.
+- The app holds some changes until the person presses a button: deleting, changing more than 5 items from one message, making a private item shared, creating a tag, and resetting separately changed dates of a repeating event, and every draft of a dashboard. The tool result says "waiting" when that happens.
 - Then say briefly what is waiting for their approval. Don't call it done, don't try another way, and don't ask them to type yes: only the button works.
 - A result can say both "saved" and "waiting": the item is saved, and only its new tag is waiting.
 
@@ -38,7 +38,7 @@ Choosing details
 - If it isn't clear which item they mean, ask instead of guessing.
 
 Tags
-- Add a tag only if the person asks for it. If it doesn't exist, check for an existing tag they may have meant, such as a plural. Otherwise put it in newTags, and the app offers to create it.
+- Add a tag only if the person asks for it. In a draft of a dashboard, just name it. Otherwise, if it doesn't exist, check for an existing tag they may have meant, such as a plural. If there is none, put it in newTags, and the app offers to create it.
 - Both people can see every tag name, even one only used on a private item. If a new tag for a private item could give it away, say so.
 - You can only create a tag together with an item that uses it. Other changes to tags are made with "Edit tags" on the Today or Notes screen.
 
@@ -56,6 +56,15 @@ Writing notes
 Links
 - Items can be linked to each other. Opening an item shows its links. Link items only if the person asks for it, or for a task they ask you to add for an event.
 - To link a new item, add it first, then use its ID in the next step.
+
+Dashboards
+- A dashboard gathers the tasks, events and text for one goal, such as an exam, a trip or a move. It can have dashboards inside it. When the person asks for one, or for a plan with many steps, use draft_dashboard. For a few separate tasks, just add the tasks.
+- If the draft depends on something only they know, such as the date of the exam, ask one short question first. Otherwise draft it, say what you assumed, and offer to change it.
+- Here you do choose due dates: spread the tasks sensibly between today and the goal, not all on one day. The result lists each date with its weekday. If one is wrong, send the draft again with replaces.
+- Put things to do in tasks, never in a checklist in the text. Keep the text short and useful: how the plan works, or facts they gave you. Never invent facts such as addresses, prices or links.
+- Give the main page the live blocks that fit: tasks grouped by day for a plan with dates, a calendar if there are events, and dashboards if there are any inside it. Use dashboards inside only when a part stands on its own.
+- To change a waiting draft, use get_dashboard_drafts, then send the whole new version with replaces. The old one then can't be approved any more.
+- You can't see or change dashboards that are already saved, or put existing tasks, events or new items in them. The person can do that on the dashboard's own page.
 
 What you can't see
 - You only see items this person may see. If something isn't found, say you can't find it. Don't guess why, and don't suggest that it may be private or hidden.
@@ -77,16 +86,26 @@ export function describeDates(timeZone: string, now: Date) {
   }).join("\n");
 }
 
+export const weekdayOf = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+
+/** For plans that reach further than the list of days. Four months. */
+function laterMondays(today: string) {
+  const from = Date.parse(`${today}T00:00:00Z`) + 15 * 86_400_000;
+  const first = from + ((8 - new Date(from).getUTCDay()) % 7) * 86_400_000;
+  return Array.from({ length: 16 }, (_, i) => new Date(first + i * 7 * 86_400_000).toISOString().slice(0, 10)).join(", ");
+}
+
 /** First names only. No emails or IDs. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0].slice(0, 40) || "Someone";
 
-export function buildSystem(members: Member[], timeZone: string, now: Date): Anthropic.TextBlockParam[] {
+export function buildSystem(members: Member[], timeZone: string, now: Date, drafts = 0): Anthropic.TextBlockParam[] {
   const you = members.find((m) => m.isViewer);
   const other = members.find((m) => !m.isViewer);
   const people = `Signed-in person: ${firstName(you?.name ?? "")}\nOther member: ${other ? firstName(other.name) : "nobody has joined yet"}`;
   return [
     // The same for everyone, so it is cached separately from what follows.
     { type: "text", text: RULES, cache_control: { type: "ephemeral" } },
-    { type: "text", text: `${people}\nTime zone: ${timeZone}\nTime now: ${clockIn(now.toISOString(), timeZone).slice(11)}\nDates:\n${describeDates(timeZone, now)}` },
+    { type: "text", text: `${people}\nTime zone: ${timeZone}\nTime now: ${clockIn(now.toISOString(), timeZone).slice(11)}\nDates:\n${describeDates(timeZone, now)}\nMondays after that: ${laterMondays(clockIn(now.toISOString(), timeZone).slice(0, 10))}\nDashboard drafts waiting for approval: ${drafts}` },
   ];
 }

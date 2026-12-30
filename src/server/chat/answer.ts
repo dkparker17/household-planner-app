@@ -4,6 +4,7 @@ import {
   finishMessage,
   listExchanges,
   recentWords,
+  waitingPlans,
   startMessage,
   type Exchange,
   type NewMessage,
@@ -11,7 +12,7 @@ import {
   type SendRefusal,
   type Usage,
 } from "../data/chat";
-import { isTimeZone } from "../../lib/time-zone";
+import { clockIn, isTimeZone } from "../../lib/time-zone";
 import { listMembers } from "../data/household";
 import type { Viewer } from "../data/viewer";
 import type { Database } from "../db/types";
@@ -91,9 +92,14 @@ async function converse(
   usage: Usage,
 ): Promise<string> {
   const signal = AbortSignal.timeout(timeLimit);
-  const [members, earlier] = await Promise.all([listMembers(db, viewer), recentWords(db, viewer, message.id)]);
-  const system = buildSystem(members, timeZone, now);
-  const toolbox = createToolbox({ db, viewer, members, messageId: message.id, timeZone });
+  const [members, earlier, drafts] = await Promise.all([
+    listMembers(db, viewer),
+    recentWords(db, viewer, message.id),
+    waitingPlans(db, viewer),
+  ]);
+  const system = buildSystem(members, timeZone, now, drafts.length);
+  const today = clockIn(now.toISOString(), timeZone).slice(0, 10);
+  const toolbox = createToolbox({ db, viewer, members, messageId: message.id, timeZone, today });
   // Only added to, never edited: Claude's own blocks have to go back exactly as they came.
   const messages: Anthropic.MessageParam[] = [
     ...earlier.flatMap(({ text, reply }): Anthropic.MessageParam[] => [
