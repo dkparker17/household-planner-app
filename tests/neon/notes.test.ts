@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { listLinks, setLinked, type ItemRef } from "@/server/data/links";
 import { createNote, deleteNote, getNote, listNotes, updateNote } from "@/server/data/notes";
-import { searchText } from "@/server/data/search";
+import { findItems, searchText } from "@/server/data/search";
 import type { Viewer } from "@/server/data/viewer";
 import { activityLog } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
@@ -72,6 +72,8 @@ it("searches titles and text the same way on real Postgres", async () => {
   };
   expect(await search("CAFÉ boiler")).toEqual([["note", id, true]]);
   expect(await search("été 50%")).toEqual([["note", id, true]]);
+  expect(await findItems(b, other, "boiler")).toMatchObject({ ok: true, items: [{ type: "note", id, part: "" }], more: false });
   await updateNote(a, owner, id, 2, { visibility: "private" });
   expect(await search("boiler")).toEqual([]);
+  expect(await findItems(b, other, "boiler")).toEqual({ ok: true, items: [], more: false });
 });
