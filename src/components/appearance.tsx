@@ -73,7 +73,7 @@ export function Appearance({ saved }: { saved: Look }) {
               <Switch label="Color" options={SCHEMES} value={look.colorScheme} onChange={(colorScheme) => change({ colorScheme })} />
             </Choice>
             <Choice title="Brightness" note="Only for this device.">
-              <Switch label="Brightness" options={BRIGHTNESS} value={look.brightness} onChange={(brightness) => change({ brightness })} />
+              <Switch compact label="Brightness" options={BRIGHTNESS} value={look.brightness} onChange={(brightness) => change({ brightness })} />
             </Choice>
             {failed && (
               <p role="alert" className="rounded-control bg-danger-soft px-4 py-3 text-sm text-danger">

@@ -5,7 +5,7 @@ type Props<T extends string> = {
   options: Record<T, string>;
   value: T;
   onChange: (value: T) => void;
-  /** Narrower on a phone, for more than three options. */
+  /** Narrower on a phone, for options that take much room. */
   compact?: boolean;
 };
 
