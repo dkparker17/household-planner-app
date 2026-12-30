@@ -346,7 +346,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 40. Links name each end's type and ID, and Postgres still checks them
 
-**Status:** approved, not built yet. Tried in a throwaway database.
+**Status:** built.
 
 **Chosen:** a link stores the type and ID of both ends. Postgres works out a hidden column for each type from those, and each has a real foreign key that includes the household. The two ends are kept in a fixed order, so one rule stops duplicates in either direction and links to itself.
 
@@ -459,6 +459,34 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** strict mode for every tool, because going over the limit would stop chat completely, and the tests' fake Claude can't show that. Fewer fields, which would take away things such as places or notes.
 
 **Cost:** Claude may now and then send a badly formed event and have to try again. A test keeps the strict tools under 24 optional fields, the published limit for older models.
+
+## 52. Links have their own history and never touch the items
+
+**Chosen:** linking doesn't raise either item's version. Each link has its own version and its own entries in the activity log. An entry is private if either item is private.
+
+**Why:** the version of a shared item is sent to both people. If Alex linked a shared task to a private event, the task's new version would tell Sam that something hidden had happened. It would also refuse an edit Sam had open.
+
+**Unlinking keeps the row** and marks it removed. Undo then works as it does for items: a link that anyone changed since is left alone.
+
+**Rejected:** a list of links saved with the item, like tags. It is simpler, but has both problems above.
+
+**Cost:** undo has a second, smaller path for links.
+
+## 53. Links save right away, not with the form
+
+**Chosen:** adding or removing a link in the editor saves immediately, and an unlinked item can be linked again with Undo. Opening a linked item asks first if there are unsaved changes.
+
+**Rejected:** saving links with the Save button. A link belongs to two items, so it could clash with an edit to either.
+
+**Cost:** Cancel doesn't take a link back, so the form says that links save right away.
+
+## 54. Claude's bulk links are refused, not held
+
+**Chosen:** one message can change at most 5 items without a button press, and linked items count towards that. Links past the limit are refused, and Claude is told to offer the rest in the next message.
+
+**Rejected:** a new kind of approval card. A page still open from before the update can't show a new kind of card, and crashed on one after the last update.
+
+**Cost:** linking many items takes more than one message.
 
 ## Known issues
 
