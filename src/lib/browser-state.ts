@@ -83,6 +83,9 @@ function readFilter(saved: string | null): Filter {
 }
 export const useCalendarFilter = remembered<Filter>("planner.calendar.filter", readFilter, JSON.stringify);
 
+/** Whether someone said "Not now" to installing on this device. */
+export const useInstallDismissed = remembered<boolean>("planner.install.dismissed", (saved) => saved === "true", String);
+
 const IDLE_AFTER = 5 * 60_000;
 const ACTIVITY = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];
 

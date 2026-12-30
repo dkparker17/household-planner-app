@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { getAppearance } from "@/server/data";
+import { KEEP_INSTALL_PROMPT } from "@/lib/keep-install-prompt";
 import "./globals.css";
 import { CANVAS } from "./mark";
 
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
     title: "Household Planner",
     description: "A calm planner for a two-person household.",
   },
+  appleWebApp: { title: "Planner", statusBarStyle: "default" },
   twitter: { card: "summary_large_image" },
   robots: { index: false, follow: false },
 };
@@ -40,7 +42,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { colorScheme, brightness } = await getAppearance();
   return (
     <html lang="en" data-scheme={colorScheme} data-brightness={brightness}>
-      <body className="min-h-svh antialiased">{children}</body>
+      <body className="min-h-svh antialiased">
+        <script dangerouslySetInnerHTML={{ __html: KEEP_INSTALL_PROMPT }} />
+        {children}
+      </body>
     </html>
   );
 }

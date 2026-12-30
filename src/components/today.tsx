@@ -18,6 +18,7 @@ import { firstName } from "./avatar";
 import { Card } from "./card";
 import { PinnedRow } from "./dashboard-card";
 import { EventRow } from "./event-row";
+import { InstallCard } from "./install";
 import { OpenedItem, type OpenItem } from "./opened-item";
 import { useMembers } from "./planner-provider";
 import { EmptyState, LoadProblem } from "./screen";
@@ -203,6 +204,8 @@ export function Today({ initialTasks, initialEvents, initialDashboards }: Props)
           </div>
         </div>
       </Slide>
+      {/* Last, because a browser may only offer it after a while, and nothing should move under a finger. */}
+      <InstallCard />
       {managing && <TagManager from={managing.from} onClose={() => setManaging(null)} />}
       {opened && <OpenedItem {...opened} today={today} onClose={() => setOpened(null)} />}
     </div>

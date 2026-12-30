@@ -1,5 +1,6 @@
 import { Appearance } from "@/components/appearance";
 import { ChatPanel, ChatProvider } from "@/components/chat-panel";
+import { NoConnectionPage } from "@/components/install";
 import { Members } from "@/components/members";
 import { Nav, PageSlide, PinnedDashboards } from "@/components/nav";
 import { BoxButton, BoxIcon, OneBox } from "@/components/one-box";
@@ -13,6 +14,7 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
   const [members, tags, dashboards, appearance] = await Promise.all([getMembers(), getTags(), getDashboards(), getAppearance(), convertOldNotes()]);
   return (
     <PlannerProvider members={members} tags={tags}>
+      <NoConnectionPage />
       <ChatProvider>
         <OneBox>
           {/* On a phone, the Chat tab shows the panel in place of the main column. */}
