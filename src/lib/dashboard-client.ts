@@ -23,6 +23,8 @@ export const dashboardClient = {
   update: (id: string, version: number, changes: DashboardChanges, takeOut?: boolean) =>
     send<One, DashboardRefusal>("PATCH", `/dashboards/${id}`, { version, changes, takeOut }),
   remove: (id: string) => send<One, DashboardRefusal>("DELETE", `/dashboards/${id}`, {}),
+  pin: (id: string, pinned: boolean) =>
+    send<object, { ok: false; reason: "invalid" | "not_found" }>("PUT", `/dashboards/${id}/pin`, { pinned }),
   restore: (id: string, version: number) => send<One, DashboardRefusal>("POST", `/dashboards/${id}/undo`, { version }),
 };
 

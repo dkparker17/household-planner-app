@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createDashboard, getDashboard, updateDashboard, deleteDashboard, type NewDashboard } from "@/server/data/dashboards";
+import { createDashboard, getDashboard, listDashboards, pinDashboard, updateDashboard, deleteDashboard, type NewDashboard } from "@/server/data/dashboards";
 import { setLinked } from "@/server/data/links";
 import { createTask, getTask, updateTask } from "@/server/data/tasks";
 import { undoBatch } from "@/server/data/undo";
@@ -107,4 +107,14 @@ it("stores live blocks with the newer format, and gives them back as they were",
   expect(await getDashboard(b, other, id)).toMatchObject({ dashboard: { pageFormat: 1 } });
   const naming = { ...list, props: { ...list.props, from: id } };
   expect(await updateDashboard(a, owner, id, 2, { page: [naming] as never })).toEqual({ ok: false, reason: "invalid" });
+});
+
+it("keeps one pin when it is pinned twice at once", async () => {
+  const id = await add();
+  const answers = await Promise.all([a, b, a, b].map((db) => pinDashboard(db, other, id, true)));
+  expect(answers.every(({ ok }) => ok)).toBe(true);
+  const pin = async (viewer: Viewer) => (await listDashboards(b, viewer)).find((each) => each.id === id)?.pinned;
+  expect([await pin(other), await pin(owner)]).toEqual([true, false]);
+  await pinDashboard(a, other, id, false);
+  expect(await pin(other)).toBe(false);
 });

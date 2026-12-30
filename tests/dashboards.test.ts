@@ -7,6 +7,7 @@ import {
   getDashboard,
   listContents,
   listDashboards,
+  pinDashboard,
   restoreDashboard,
   updateDashboard,
   type DashboardChanges,
@@ -363,4 +364,48 @@ it("logs moves without telling the other person about private ones", async () =>
   expect(entry.changed).toEqual(["dashboardId", "visibility"]);
   expect(await listActivity(db, sam)).toEqual([]);
   expect(await db.select().from(activityLog).where(eq(activityLog.itemId, task.id))).toHaveLength(3);
+});
+
+describe("pins", () => {
+  const pinned = async (viewer: Viewer) =>
+    (await listDashboards(db, viewer)).filter((each) => each.pinned).map((each) => each.title);
+
+  it("belong to one person, and leave the dashboard as it was", async () => {
+    const { id, version } = await add("Trip");
+    expect(await pinDashboard(db, sam, id, true)).toEqual({ ok: true });
+    expect(await pinDashboard(db, sam, id, true)).toEqual({ ok: true }); // Twice changes nothing.
+    expect([await pinned(sam), await pinned(alex)]).toEqual([["Trip"], []]);
+    expect(await getDashboard(db, alex, id)).toMatchObject({ dashboard: { version } });
+    expect(JSON.stringify(await listActivity(db, alex))).not.toMatch(/pin/i);
+
+    // Someone else taking off a pin they don't have leaves Sam's alone.
+    await pinDashboard(db, alex, id, false);
+    expect(await pinned(sam)).toEqual(["Trip"]);
+    await pinDashboard(db, sam, id, false);
+    expect(await pinned(sam)).toEqual([]);
+  });
+
+  it("can't be put on what the person can't open", async () => {
+    const [mine, gone] = [await add("Gifts", { visibility: "private" }), await add("Old")];
+    await deleteDashboard(db, alex, gone.id);
+    const no = { ok: false, reason: "not_found" };
+    expect(await pinDashboard(db, sam, mine.id, true)).toEqual(no);
+    expect(await pinDashboard(db, alex, gone.id, true)).toEqual(no);
+    expect(await pinDashboard(db, stranger, (await add("Trip")).id, true)).toEqual(no);
+    expect(await pinDashboard(db, alex, "nope", true)).toEqual({ ok: false, reason: "invalid" });
+    expect(await pinDashboard(db, alex, mine.id, "yes" as never)).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("disappear with a deleted or hidden dashboard, and come back with it", async () => {
+    const { id } = await add("Trip");
+    await pinDashboard(db, sam, id, true);
+    await change(id, { visibility: "private" });
+    expect(await pinned(sam)).toEqual([]);
+    await change(id, { visibility: "shared" });
+    expect(await pinned(sam)).toEqual(["Trip"]);
+    const removed = await deleteDashboard(db, alex, id);
+    expect(await pinned(sam)).toEqual([]);
+    if (removed.ok) await restoreDashboard(db, alex, id, removed.dashboard.version);
+    expect(await pinned(sam)).toEqual(["Trip"]);
+  });
 });

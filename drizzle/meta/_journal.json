@@ -92,6 +92,13 @@
       "when": 1798640300246,
       "tag": "0012_dashboards",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798644595487,
+      "tag": "0013_dashboard_pins",
+      "breakpoints": true
     }
   ]
 }

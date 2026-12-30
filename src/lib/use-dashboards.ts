@@ -24,8 +24,8 @@ const listQuery = (client: QueryClient) =>
     retry: (failures, error) => failures < 1 && !(error instanceof SignedOutError),
   });
 
-/** Every dashboard, for choosing one. Undefined until it loads. */
-export const useDashboards = () => useQuery(listQuery(useQueryClient()));
+/** Every dashboard, for choosing one. Undefined until it loads, unless it comes with the page. */
+export const useDashboards = (initialData?: DashboardSummary[]) => useQuery({ ...listQuery(useQueryClient()), initialData });
 
 /** Puts a chosen dashboard into words. */
 export function useDashboardNames() {
@@ -83,8 +83,8 @@ const NONE = { own: { done: 0, total: 0 }, all: { done: 0, total: 0 } };
 function putInList(client: QueryClient, { page: _page, pageFormat: _format, original: _original, ...rest }: Dashboard) {
   client.setQueryData<DashboardSummary[]>(DASHBOARDS, (list) => {
     if (!list) return list;
-    const progress = list.find((each) => each.id === rest.id)?.progress ?? NONE;
-    return [...list.filter((each) => each.id !== rest.id), { ...rest, progress }].sort((a, b) => a.title.localeCompare(b.title));
+    const { progress, pinned } = list.find((each) => each.id === rest.id) ?? { progress: NONE, pinned: false };
+    return [...list.filter((each) => each.id !== rest.id), { ...rest, progress, pinned }].sort((a, b) => a.title.localeCompare(b.title));
   });
 }
 const removeFromList = (client: QueryClient, id: string) =>
@@ -111,6 +111,34 @@ export function useUpdateDashboard() {
       if (answer.ok) putInList(client, answer.dashboard);
       else if (answer.reason === "not_found") removeFromList(client, id);
       else if (answer.reason === "unknown_tag") void client.invalidateQueries({ queryKey: TAGS });
+    },
+  });
+}
+
+/** Shows at once, and goes back if it can't be saved. */
+export function usePinDashboard() {
+  const client = useQueryClient();
+  const toast = useToast();
+  const show = (id: string, pinned: boolean) =>
+    client.setQueryData<DashboardSummary[]>(DASHBOARDS, (list) =>
+      list?.map((each) => (each.id === id ? { ...each, pinned } : each)),
+    );
+  return useMutation({
+    ...saveOptions(client),
+    scope: { id: "pin" }, // Quick double presses are sent in order.
+    mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) => dashboardClient.pin(id, pinned),
+    onMutate: async ({ id, pinned }) => {
+      await client.cancelQueries({ queryKey: DASHBOARDS });
+      show(id, pinned);
+    },
+    onSuccess: (answer, { id, pinned }) => {
+      if (answer.ok) return;
+      show(id, !pinned);
+      toast(explainDashboard(answer));
+    },
+    onError: (_error, { id, pinned }) => {
+      show(id, !pinned);
+      toast(NO_CONNECTION);
     },
   });
 }

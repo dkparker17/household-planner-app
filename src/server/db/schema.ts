@@ -561,6 +561,35 @@ export const dashboardTags = pgTable(
   ],
 );
 
+/**
+ * Dashboards someone keeps with their tabs. Only for that person: it isn't part of the dashboard,
+ * so it changes no version and nobody else can tell. A deleted or hidden one keeps its pin, so
+ * undoing or sharing again brings it back.
+ */
+export const dashboardPins = pgTable(
+  "dashboard_pins",
+  {
+    householdId: uuid("household_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    dashboardId: uuid("dashboard_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.dashboardId] }),
+    foreignKey({
+      name: "dashboard_pins_member",
+      columns: [t.householdId, t.userId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "dashboard_pins_dashboard_in_household",
+      columns: [t.householdId, t.dashboardId],
+      foreignColumns: [dashboards.householdId, dashboards.id],
+    }).onDelete("cascade"),
+    index("dashboard_pins_dashboard_id_idx").on(t.dashboardId),
+  ],
+);
+
 /** What can be linked. A new type adds its name here, two columns to `links`, and widens one check. */
 export const LINKABLE = ["task", "event", "note", "dashboard"] as const;
 

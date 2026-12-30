@@ -190,6 +190,7 @@ export const dashboardApi = {
       }),
     ),
   remove: (id: string) => asViewer((v) => dashboards.deleteDashboard(getDb(), v, id)),
+  pin: (id: string, pinned: unknown) => asViewer((v) => dashboards.pinDashboard(getDb(), v, id, pinned as boolean)),
   restore: (id: string, version: unknown) => asViewer((v) => dashboards.restoreDashboard(getDb(), v, id, version as number)),
 };
 

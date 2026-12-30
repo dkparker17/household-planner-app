@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DASHBOARD_ICONS } from "../../lib/dashboard-icons";
-import { dashboards, dashboardTags, events as eventTable, tasks } from "../db/schema";
+import { dashboards, dashboardPins, dashboardTags, events as eventTable, tasks } from "../db/schema";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
 import { FROM_USER, type Origin, type Tx } from "./activity";
@@ -42,7 +42,11 @@ export type Dashboard = Pick<Row, "id" | "ownerId" | "visibility" | "title" | "i
 /** Tasks, counting only the ones the viewer may see. So two people can see different numbers. */
 export type Progress = { done: number; total: number };
 /** A dashboard in a list. `all` also counts the tasks in every dashboard inside it. */
-export type DashboardSummary = Omit<Dashboard, keyof ItemPage> & { progress: { own: Progress; all: Progress } };
+export type DashboardSummary = Omit<Dashboard, keyof ItemPage> & {
+  progress: { own: Progress; all: Progress };
+  /** By the viewer. Nobody else can tell. */
+  pinned: boolean;
+};
 
 export type DashboardRefusal =
   | ItemRefusal<Dashboard>
@@ -103,7 +107,7 @@ const add = (a: Progress, b: Progress): Progress => ({ done: a.done + b.done, to
 /** Every dashboard the viewer may see, by name, with where it is and how far along its tasks are. */
 export async function listDashboards(db: Database, viewer: Viewer): Promise<DashboardSummary[]> {
   const { blocks: _blocks, blocksText: _text, blocksFormat: _format, ...columns } = getTableColumns(dashboards);
-  const [rows, places, counts] = await Promise.all([
+  const [rows, places, counts, pins] = await Promise.all([
     db
       .select({ ...columns, tagIds: tagIdsColumn })
       .from(dashboards)
@@ -115,13 +119,15 @@ export async function listDashboards(db: Database, viewer: Viewer): Promise<Dash
       .from(tasks)
       .where(and(accessibleTo(viewer, tasks), isNull(tasks.deletedAt)))
       .groupBy(tasks.dashboardId),
+    db.select({ id: dashboardPins.dashboardId }).from(dashboardPins).where(eq(dashboardPins.userId, viewer.userId)),
   ]);
   const list = rows.map((row) => {
     const { id, ownerId, visibility, title, icon, goal, version, tagIds } = row;
     const { done = 0, total = 0 } = counts.find((each) => each.id === id) ?? {};
     const updatedAt = row.updatedAt.toISOString();
     const parentId = homeOf(places, "parentId", row.parentId);
-    return { id, ownerId, visibility, title, icon, goal, version, tagIds, updatedAt, parentId, own: { done, total } };
+    const pinned = pins.some((pin) => pin.id === id);
+    return { id, ownerId, visibility, title, icon, goal, version, tagIds, updatedAt, parentId, pinned, own: { done, total } };
   });
   return list.map(({ own, ...dashboard }) => {
     const inside = idsInside(list, dashboard.id);
@@ -174,6 +180,27 @@ export async function listContents(
   const ids = inside ? [...idsInside(list, wanted)] : [wanted];
   const [taskList, eventList] = await Promise.all([listTasksIn(db, viewer, ids), listEventsIn(db, viewer, ids)]);
   return { ok: true, tasks: taskList, events: eventList, dashboards: list.filter((each) => each.parentId === wanted) };
+}
+
+/** Pins a dashboard for the viewer alone, or takes the pin off. Doing it twice changes nothing. */
+export async function pinDashboard(
+  db: Database,
+  viewer: Viewer,
+  id: string,
+  pinned: boolean,
+): Promise<{ ok: true } | { ok: false; reason: "invalid" | "not_found" }> {
+  const parsed = z.tuple([dashboardId, z.boolean()]).safeParse([id, pinned]);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+  const [wanted] = parsed.data;
+  const [found] = await db
+    .select({ id: dashboards.id })
+    .from(dashboards)
+    .where(and(eq(dashboards.id, wanted), accessibleTo(viewer, dashboards), isNull(dashboards.deletedAt)));
+  if (!found) return { ok: false, reason: "not_found" };
+  const { householdId, userId } = viewer;
+  if (pinned) await db.insert(dashboardPins).values({ householdId, userId, dashboardId: wanted }).onConflictDoNothing();
+  else await db.delete(dashboardPins).where(and(eq(dashboardPins.userId, userId), eq(dashboardPins.dashboardId, wanted)));
+  return { ok: true };
 }
 
 export async function createDashboard(
