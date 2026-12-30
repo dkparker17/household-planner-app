@@ -1,6 +1,7 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { REPEATS } from "../../lib/repeats";
 
 // What Claude can ask for. No tool takes a user or household ID. Lengths, dates and
 // permissions are checked again by the functions the tools call.
@@ -33,6 +34,18 @@ const eventId = z.string().describe("The event's ID, from list_events.");
 const person = z
   .enum(["me", "other", "both"])
   .describe('Who it is for. "me" is the signed-in person. "both" is for the two of them.');
+const date = z
+  .string()
+  .describe("Which one of a repeating event: its date exactly as list_events gave it, even if that one was moved to another day.");
+const which = z
+  .enum(["one", "all"])
+  .describe(
+    'Required for a repeating event, together with date. "one" is only that date. "all" is every date, including past ones. If the person didn\'t make it clear, ask them first.',
+  );
+const repeats = z.strictObject({
+  every: z.enum(REPEATS),
+  until: z.string().nullable().describe("The last day it may fall on, YYYY-MM-DD, or null if it has no end."),
+});
 const start = z.string().describe("YYYY-MM-DDTHH:MM, 24-hour. Or only YYYY-MM-DD for an all-day event.");
 const eventDetails = z
   .object({
@@ -82,7 +95,7 @@ const TOOLS = {
   },
   list_events: {
     description:
-      "Lists calendar events on these days, at most 100 days at once, with the household's tags. Tasks are not included. Shows whether an event has notes, but not the notes.",
+      "Lists calendar events on these days, at most 100 days at once, with the household's tags. Tasks are not included. A repeating event is listed once for each date, with the same ID. Shows whether an event has notes, but not the notes.",
     input: z.strictObject({
       from: z.string().describe("First day, YYYY-MM-DD."),
       to: z.string().describe("Last day, YYYY-MM-DD."),
@@ -90,17 +103,22 @@ const TOOLS = {
     }),
   },
   get_event: {
-    description: "Opens one event with its notes and links. Needed before changing notes that already exist.",
-    input: z.strictObject({ id: eventId }),
+    description:
+      "Opens one event with its notes and links. Needed before changing notes that already exist. For a repeating event, give the date.",
+    input: z.strictObject({ id: eventId, date: date.optional() }),
   },
   create_event: {
     description: "Adds a calendar event owned by the signed-in person.",
-    input: z.strictObject({ title: z.string(), start, person, visibility, ...eventDetails }),
+    input: z.strictObject({ title: z.string(), start, person, visibility, repeats: repeats.optional(), ...eventDetails }),
   },
   update_event: {
-    description: "Changes an event. Leave out anything that should stay as it is.",
+    description:
+      "Changes an event. Leave out anything that should stay as it is. For every date of a repeating event, give the new start and end for the date you send, and the others move by as much.",
     input: z.strictObject({
       id: eventId,
+      date: date.optional(),
+      which: which.optional(),
+      repeats: repeats.nullable().optional().describe("How it repeats, or null to stop it repeating. Only for all dates."),
       title: z.string().optional(),
       start: start.optional(),
       person: person.optional(),
@@ -118,8 +136,8 @@ const TOOLS = {
     }),
   },
   delete_event: {
-    description: "Asks to delete an event. The person always has to approve it first.",
-    input: z.strictObject({ id: eventId }),
+    description: "Asks to delete an event, or one date of it. The person always has to approve it first.",
+    input: z.strictObject({ id: eventId, date: date.optional(), which: which.optional() }),
   },
 };
 type ToolName = keyof typeof TOOLS;
@@ -127,10 +145,10 @@ export type Call = { [N in ToolName]: { name: N; input: z.infer<(typeof TOOLS)[N
 
 /**
  * In strict mode the API holds Claude to the exact format, but it refuses every message if the
- * formats are too complex together. These two have the most optional fields, so they go without.
+ * formats are too complex together. These have the most optional fields, so they go without.
  * Nothing depends on strict mode: `parse` checks every call.
  */
-const LOOSE: string[] = ["create_event", "update_event"] satisfies ToolName[];
+const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event"] satisfies ToolName[];
 
 /** Generated from the schemas above, so what Claude is told and what we check can't differ. */
 export const toolDefinitions: Anthropic.Tool[] = Object.entries(TOOLS).map(([name, tool]) => {

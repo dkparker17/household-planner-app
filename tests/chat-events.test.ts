@@ -373,17 +373,212 @@ describe("times", () => {
   });
 });
 
-it("doesn't change or delete a repeating event yet, or put it on a card", async () => {
-  const when = { allDay: false, start: "2027-01-05T16:00", end: "2027-01-05T17:00", timeZone: HOME } as const;
-  const piano = { title: "Piano", visibility: "shared", person: "both", when, repeats: { every: "week", until: null } } as const;
-  const made = await createEvent(db, alex, piano);
-  if (!made.ok) throw new Error(made.reason);
-  const { id } = made.event;
-  const { asked, exchange } = await say([
-    look,
-    { tools: [["update_event", { id, title: "x" }], ["delete_event", { id }], ["update_event", { id, newTags: ["Music"] }]] },
-    done,
-  ]);
-  for (const i of [0, 1, 2]) expect(body(asked[2], i)).toMatchObject({ error: expect.stringContaining("repeats") });
-  expect(exchange).toMatchObject({ changes: [], confirmation: null });
+describe("repeating events from chat", () => {
+  const weekly = { every: "week", until: null } as const;
+  /** Tuesdays in January 2027: 5, 12, 19 and 26. */
+  const piano = (more: Partial<NewEvent> = {}) =>
+    add({ title: "Piano", when: at("2027-01-05T16:00", "2027-01-05T17:00"), repeats: weekly, ...more });
+  const use = (...tools: [string, object][]): Turn => ({ tools });
+  const one = (id: string, date: string) => ({ id, date, which: "one" });
+  const every = (id: string, date?: string) => ({ id, date, which: "all" });
+  const shown = async (viewer = alex) => (await all(viewer)).map((e) => `${e.date} ${e.title}`);
+  const JAN = ["2027-01-05", "2027-01-12", "2027-01-19", "2027-01-26"];
+
+  it("adds one, and lists each date with how it repeats", async () => {
+    const start = "2027-01-05T16:00";
+    const { asked, exchange } = await say([
+      use(["create_event", { title: "Piano", start, person: "both", visibility: "shared", repeats: weekly }]),
+      look,
+      done,
+    ]);
+    expect(body(asked[1]).saved).toMatchObject({ repeats: weekly, timesAreFor: "its first date" });
+    expect((body(asked[2]).events as { date: string }[]).map((e) => e.date)).toEqual(JAN);
+    expect(exchange.changes).toMatchObject([{ action: "create" }]);
+  });
+
+  it("asks which dates, and changes nothing until Claude says", async () => {
+    const { id } = await piano();
+    const { asked, exchange } = await say([
+      look,
+      use(
+        ["update_event", { id, date: JAN[1], title: "x" }],
+        ["delete_event", { id, date: JAN[1] }],
+        ["update_event", { id, title: "x", which: "all" }],
+        ["delete_event", { id, which: "one" }],
+        ["delete_event", one(id, "2027-01-13")],
+        ["update_event", { ...one(id, JAN[1]), visibility: "private" }],
+      ),
+      done,
+    ]);
+    const errors = results(asked[2]).map((r) => r.body.error);
+    expect(errors.slice(0, 2)).toEqual(Array(2).fill(expect.stringMatching(/Say which: one or all.*ask them/)));
+    expect(errors.slice(2, 5)).toEqual(Array(3).fill(expect.stringMatching(/send its date/)));
+    expect(errors[5]).toMatch(/same for every date/);
+    expect(exchange).toMatchObject({ changes: [], confirmation: null });
+  });
+
+  it("changes several single dates in one message, and undoes them together", async () => {
+    const { id } = await piano();
+    const before = await shown();
+    const { id: batch, exchange } = await say([
+      look,
+      use(["update_event", { ...one(id, JAN[1]), title: "Exam" }], ["update_event", { ...one(id, JAN[2]), start: "2027-01-20T10:00" }]),
+      done,
+    ]);
+    expect(exchange.changes.flatMap((change) => change.dates)).toEqual([
+      { date: JAN[1], deleted: false },
+      { date: JAN[2], deleted: false },
+    ]);
+    const events = await all(sam);
+    expect(events.map((e) => e.title)).toEqual(["Piano", "Exam", "Piano", "Piano"]);
+    expect(events[2].when).toMatchObject({ startsAt: "2027-01-20T15:00:00.000Z", endsAt: "2027-01-20T16:00:00.000Z" });
+    expect(await undoBatch(db, alex, batch)).toMatchObject({ ok: true, skipped: [] });
+    expect(await shown()).toEqual(before);
+  });
+
+  it("changes all dates from the one it names, and has to look again afterwards", async () => {
+    const { id } = await piano();
+    const { asked } = await say([
+      look,
+      use(["update_event", { ...every(id, JAN[1]), start: `${JAN[1]}T17:30` }], ["update_event", { ...one(id, JAN[2]), title: "x" }]),
+      done,
+    ]);
+    expect(body(asked[2], 1).error).toMatch(/Look the event up first/);
+    const events = await all();
+    expect(events.map((e) => e.date)).toEqual(JAN);
+    expect(events[0].when).toMatchObject({ startsAt: "2027-01-05T22:30:00.000Z", endsAt: "2027-01-05T23:30:00.000Z" });
+  });
+
+  it("deletes one date or all of them only after the button, and the card says which", async () => {
+    const { id } = await piano();
+    await updateEvent(db, sam, id, 1, { title: "Exam" }, undefined, { scope: "one", date: JAN[1] });
+    const first = await say([look, use(["delete_event", one(id, JAN[1])]), done]);
+    expect(first.card?.changes).toMatchObject([
+      { action: "delete", title: "Exam", dates: { scope: "one", date: JAN[1] }, about: { when: { startsAt: "2027-01-12T21:00:00.000Z" } } },
+    ]);
+    expect(await shown()).toHaveLength(4);
+    expect(await decide(db, alex, first.card!.id, true)).toMatchObject({ refused: [] });
+    expect(await shown()).toEqual([JAN[0], JAN[2], JAN[3]].map((date) => `${date} Piano`));
+    expect(await undoBatch(db, alex, first.id)).toMatchObject({ ok: true, skipped: [] });
+    expect(await shown()).toContain(`${JAN[1]} Exam`);
+
+    const second = await say([look, use(["delete_event", every(id, JAN[2])]), done]);
+    expect(second.card?.changes).toMatchObject([{ title: "Piano", dates: { scope: "all" }, about: { repeats: weekly } }]);
+    await decide(db, alex, second.card!.id, true);
+    expect(await shown()).toEqual([]);
+  });
+
+  it("holds a change that would reset separate dates, and says how many", async () => {
+    const { id } = await piano();
+    await updateEvent(db, sam, id, 1, { title: "Exam" }, undefined, { scope: "one", date: JAN[1] });
+    await deleteEvent(db, sam, id, undefined, { scope: "one", date: JAN[2] });
+    const move = use(["update_event", { ...every(id, JAN[0]), start: "2027-01-06T16:00", newTags: ["Music"] }]);
+    const { card, asked, exchange } = await say([look, move, done]);
+    expect(body(asked[2])).toMatchObject({ waiting: expect.stringMatching(/Nothing has changed yet/) });
+    expect(exchange.changes).toEqual([]);
+    expect(card?.changes).toMatchObject([{ action: "update", resets: 2, dates: { scope: "all", reset: true }, newTags: ["Music"] }]);
+    expect(await decide(db, alex, card!.id, true)).toMatchObject({ refused: [] });
+    const events = await all();
+    expect(events.map((e) => [e.date, e.title, e.tagIds.length])).toEqual(
+      ["2027-01-06", "2027-01-13", "2027-01-20", "2027-01-27"].map((date) => [date, "Piano", 1]),
+    );
+  });
+
+  it("refuses an approved reset if a date changed since the card was made", async () => {
+    const { id } = await piano();
+    await updateEvent(db, sam, id, 1, { title: "Exam" }, undefined, { scope: "one", date: JAN[1] });
+    const { card } = await say([look, use(["update_event", { ...every(id, JAN[0]), repeats: { every: "month", until: null } }]), done]);
+    await updateEvent(db, sam, id, 2, { title: "Recital" }, undefined, { scope: "one", date: JAN[2] });
+    expect(await decide(db, alex, card!.id, true)).toMatchObject({ refused: [{ index: 0, reason: "conflict" }] });
+    expect(await shown()).toContain(`${JAN[2]} Recital`);
+  });
+
+  it("doesn't use times for a date that an earlier change on the card took away", async () => {
+    const { id } = await piano();
+    await updateEvent(db, sam, id, 1, { title: "Exam" }, undefined, { scope: "one", date: JAN[1] });
+    const { card } = await say([
+      look,
+      use(
+        ["update_event", { ...every(id, JAN[2]), start: "2027-01-20T16:00" }],
+        ["update_event", { ...every(id, JAN[2]), start: "2027-01-21T16:00" }],
+      ),
+      done,
+    ]);
+    expect(await decide(db, alex, card!.id, true)).toMatchObject({ refused: [{ index: 1, reason: "not_found" }] });
+    expect((await all())[0]).toMatchObject({ date: "2027-01-06" });
+  });
+
+  it("holds more than five single dates", async () => {
+    const { id } = await piano({ repeats: { every: "day", until: null } });
+    const days = ["06", "07", "08", "09", "10", "11"];
+    const { card, exchange } = await say([
+      look,
+      use(...days.map((day): [string, object] => ["update_event", { ...one(id, `2027-01-${day}`), title: "Off" }])),
+      done,
+    ]);
+    expect(exchange.changes).toEqual([]);
+    expect(await decide(db, alex, card!.id, true)).toMatchObject({ refused: [] });
+    expect((await all()).filter((e) => e.title === "Off")).toHaveLength(6);
+  });
+
+  it("puts a new tag on one date, or on all of a new event", async () => {
+    const { id } = await piano();
+    const { card } = await say([look, use(["update_event", { ...one(id, JAN[1]), newTags: ["Exam"] }]), done]);
+    expect(card?.changes).toMatchObject([{ action: "tag", dates: { scope: "one", date: JAN[1] } }]);
+    expect(await decide(db, alex, card!.id, true)).toMatchObject({ refused: [] });
+    expect((await all()).map((e) => e.tagIds.length)).toEqual([0, 1, 0, 0]);
+
+    const made = await say([
+      use(["create_event", { title: "Choir", start: "2027-01-07", person: "me", visibility: "shared", repeats: weekly, newTags: ["Songs"] }]),
+      done,
+    ]);
+    expect(made.card?.changes).toMatchObject([{ action: "tag", dates: { scope: "all" } }]);
+    expect(await decide(db, alex, made.card!.id, true)).toMatchObject({ refused: [] });
+    expect((await all()).filter((e) => e.title === "Choir").every((e) => e.tagIds.length === 1)).toBe(true);
+  });
+
+  it("starts, changes and stops repeating", async () => {
+    const event = await add();
+    const repeats = { every: "month", until: "2027-06-30" };
+    await say([look, use(["update_event", { id: event.id, repeats }]), done]);
+    expect(await now(event.id)).toMatchObject({ repeats });
+    await say([look, use(["update_event", { ...every(event.id, "2027-01-14"), repeats: null }]), done]);
+    expect(await now(event.id)).toMatchObject({ repeats: null });
+    const { asked } = await say([
+      look,
+      use(["update_event", { id: event.id, repeats: { every: "week", until: "2027-01-01" } }], ["update_event", { id: event.id, repeats: { every: "fortnight", until: null } }]),
+      done,
+    ]);
+    expect(results(asked[2]).every((r) => r.isError)).toBe(true);
+  });
+
+  it("opens one date with its own notes, and won't write over notes it hasn't read", async () => {
+    const { id } = await piano();
+    await updateEvent(db, sam, id, 1, { page: "Bring the score" }, undefined, { scope: "one", date: JAN[1] });
+    const { asked } = await say([
+      look,
+      use(["update_event", { ...one(id, JAN[1]), notes: "x" }], ["get_event", { id, date: JAN[1] }], ["get_event", { id, date: JAN[2] }]),
+      use(["update_event", { ...one(id, JAN[1]), notes: "Bring both scores" }]),
+      done,
+    ]);
+    expect(error(asked[2])).toMatch(/already has notes/);
+    expect([body(asked[2], 1).notes, body(asked[2], 2).notes]).toEqual(["Bring the score", ""]);
+    expect(body(asked[3]).saved).toMatchObject({ notes: "Bring both scores", date: JAN[1] });
+  });
+
+  it("keeps a private one from the other person's Claude, and off a card once hidden", async () => {
+    const secret = await add({ title: "Secret class", visibility: "private", person: alex.userId, repeats: weekly });
+    const { asked } = await say([look, use(["get_event", { id: secret.id, date: "2027-01-14" }], ["delete_event", every(secret.id, "2027-01-14")]), done], { viewer: sam });
+    expect(JSON.stringify(asked)).not.toContain("Secret class");
+    expect(results(asked[2]).every((r) => r.isError)).toBe(true);
+
+    const { id } = await piano();
+    const { id: message, card } = await say([look, use(["delete_event", one(id, JAN[1])]), done], { viewer: sam });
+    expect(card?.changes[0]).toHaveProperty("about.when");
+    await updateEvent(db, alex, id, 1, { visibility: "private", person: alex.userId }, undefined, { scope: "all" });
+    const [exchange] = await listExchanges(db, sam, message);
+    expect(exchange.confirmation?.changes[0]).toMatchObject({ title: null });
+    expect(JSON.parse(JSON.stringify(exchange.confirmation?.changes[0]))).not.toHaveProperty("about");
+    expect(await decide(db, sam, card!.id, true)).toMatchObject({ refused: [{ index: 0, reason: "not_found" }] });
+  });
 });

@@ -10,6 +10,7 @@ import { listTags, type Tag } from "../data/tags";
 import { getTask, listTasks, type Task, type TaskSummary } from "../data/tasks";
 import type { Viewer } from "../data/viewer";
 import type { Database } from "../db/types";
+import { itemKey } from "../../lib/calendar";
 import { firstName } from "./prompt";
 import { parse, type Call } from "./schemas";
 import { daysOf, describeWhen, resolveWhen } from "./times";
@@ -29,8 +30,10 @@ const PROBLEMS: Record<string, string> = {
   unknown_assignee: "That person isn't in this household.",
   unknown_person: "That person isn't in this household.",
   unknown_tag: "One of those tags no longer exists.",
-  ends_before_start: "It has to end after it starts.",
-  which_dates: "This event repeats, and you can't change or delete repeating events yet. Say so.",
+  ends_before_start: "It has to end after it starts, and a last date can't be before the first.",
+  which_dates: "This event repeats now. Look it up again, then say which dates.",
+  all_dates_only: "Who can see it, and how it repeats, are the same for every date. Ask the person whether to change all of them.",
+  too_long_to_repeat: "Each one has to be over before the next begins.",
 };
 
 type Outcome = { content: unknown; isError?: boolean };
@@ -38,6 +41,7 @@ const problem = (error: string, latest?: unknown): Outcome => ({ content: { erro
 
 type AnyItem = Task | TaskSummary | PlannerEvent | EventSummary;
 type Create = Extract<Call, { name: "create_task" | "create_event" }>;
+type Which = Extract<HeldChange, { action: "delete" }>["dates"];
 type Update = Extract<Call, { name: "update_task" | "update_event" }>;
 type ChangeCall = Create | Update | Extract<Call, { name: "complete_task" | "delete_task" | "delete_event" }>;
 
@@ -45,12 +49,21 @@ type ChangeCall = Create | Update | Extract<Call, { name: "complete_task" | "del
 type Seen = Pick<AnyItem, "version" | "visibility" | "tagIds"> & {
   type: ItemType;
   notesUnread: boolean;
+  /** Only events have these. */
   when?: PlannerEvent["when"];
+  repeats?: PlannerEvent["repeats"];
 };
 
 const typeOf = (name: Call["name"]): ItemType => (name.endsWith("_event") || name === "list_events" ? "event" : "task");
 const matches = (title: string, wanted = "") => title.toLowerCase().includes(wanted.trim().toLowerCase());
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** What the card needs, to say exactly which dates are affected. */
+const aboutDates = (dates: Which, item?: Partial<Pick<Seen, "when" | "repeats">>) =>
+  dates && item?.when && item.repeats ? { dates, about: { when: item.when, repeats: item.repeats } } : {};
+/** A saved item stands for one date, or for all of them. */
+const savedDates = (item: Item) =>
+  "when" in item ? aboutDates(item.date ? { scope: "one", date: item.date } : { scope: "all" }, item) : {};
 
 type Setting = { db: Database; viewer: Viewer; members: Member[]; messageId: string; timeZone: string };
 
@@ -59,6 +72,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
   const origin: Origin = { source: "claude", batchId: messageId };
   const other = members.find((m) => !m.isViewer);
   let tags: Tag[] = [];
+  /** By ID, and by date too for a repeating event, because its dates can differ. */
   const seen = new Map<string, Seen>();
   /** Every existing or new item changed by this message, or asked to be. */
   const touched = new Set<string>();
@@ -89,6 +103,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
         ...shared,
         person: person(item.person),
         ...describeWhen(item.when, timeZone),
+        ...(item.repeats && { repeats: item.repeats, ...(item.date ? { date: item.date } : { timesAreFor: "its first date" }) }),
         location: item.location,
         ...("page" in item ? { notes: item.page } : { hasNotes: item.hasPage }),
       };
@@ -104,9 +119,9 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
   }
   function remember(item: AnyItem, notesUnread: boolean) {
     const { version, visibility, tagIds } = item;
-    const own = "when" in item ? { type: "event" as const, when: item.when } : { type: "task" as const };
+    const own = "when" in item ? { type: "event" as const, when: item.when, repeats: item.repeats } : { type: "task" as const };
     types.set(item.id, own.type);
-    seen.set(item.id, { version, visibility, tagIds, notesUnread, ...own });
+    seen.set(itemKey(item), { version, visibility, tagIds, notesUnread, ...own });
   }
   /** Remembers a whole item that is about to be shown to Claude. */
   function show(item: Item) {
@@ -118,7 +133,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
   function showList(found: (TaskSummary | EventSummary)[]) {
     const listed = found.slice(0, LISTED);
     for (const item of listed) {
-      const before = seen.get(item.id);
+      const before = seen.get(itemKey(item));
       const hasNotes = "when" in item ? item.hasPage : item.hasNotes;
       // Notes already read at this same version still count as read.
       remember(item, hasNotes && !(before?.version === item.version && !before.notesUnread));
@@ -177,14 +192,35 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
     };
   }
 
+  /** What Claude saw of the item it wants to change. For a repeating event, of the date it named. */
+  const lookedUp = (input: ChangeCall["input"]) => {
+    if (!("id" in input)) return undefined;
+    const date = "date" in input ? input.date : undefined;
+    const single = seen.get(input.id);
+    return seen.get(itemKey({ id: input.id, date })) ?? (single?.repeats ? undefined : single);
+  };
+
+  /** Nothing for an event that happens once. Words for Claude if it has to say more. */
+  function datesFor(input: ChangeCall["input"], item?: Seen): Which | string {
+    if (!item?.repeats) return undefined;
+    const { date, which } = input as { date?: string; which?: "one" | "all" };
+    if (!which) return "This event repeats. Say which: one or all. If the person didn't make it clear, ask them.";
+    if (which === "all") return { scope: "all", date };
+    return date ? { scope: "one", date } : "Say which date, exactly as list_events gave it.";
+  }
+
   /** Works out the exact change, using only items Claude has looked at in this answer. */
   async function prepare(call: ChangeCall): Promise<HeldChange | string> {
     const type = typeOf(call.name);
-    const item = "id" in call.input ? seen.get(call.input.id) : undefined;
+    const item = lookedUp(call.input);
+    const dates = datesFor(call.input, item);
     if ("id" in call.input) {
-      if (item?.type !== type) return `Look the ${type} up first, with list_${type}s or get_${type}.`;
+      if (item?.type !== type) return `Look the ${type} up first, with list_${type}s or get_${type}.${type === "event" ? " For a repeating event, send its date too." : ""}`;
+      if (typeof dates === "string") return dates;
       const { id } = call.input;
-      if (call.name === "delete_task" || call.name === "delete_event") return { type, action: "delete", id };
+      if (call.name === "delete_task" || call.name === "delete_event") {
+        return { type, action: "delete", id, ...aboutDates(dates, item) };
+      }
       if (call.name === "complete_task") return { type, action: "complete", id, completed: call.input.completed };
     }
 
@@ -204,8 +240,9 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
       values.dueDate = edit.input.dueDate;
       values.priority = edit.input.priority;
     } else {
-      const { start, end, timeZone: elsewhere, location } = edit.input;
+      const { start, end, timeZone: elsewhere, location, repeats } = edit.input;
       values.location = location;
+      values.repeats = repeats;
       if (start !== undefined || end !== undefined || elsewhere !== undefined) {
         const when = resolveWhen({ start, end, timeZone: elsewhere }, timeZone, item?.when);
         if (typeof when === "string") return when;
@@ -218,36 +255,47 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
     const changes = Object.fromEntries(Object.entries({ ...values, ...known }).filter(([, value]) => value !== undefined));
     if (!("id" in edit.input)) return { type, action: "create", input: changes, ...(newTags && { newTags }) };
     const { id } = edit.input;
+    const on = aboutDates(dates as Which, item);
     if (Object.keys(changes).length > 0) {
-      return { type, action: "update", id, version: item!.version, changes, ...(newTags && { newTags }) };
+      return { type, action: "update", id, version: item!.version, changes, ...(newTags && { newTags }), ...on };
     }
-    return newTags ? { type, action: "tag", id, newTags } : "Say what to change.";
+    return newTags ? { type, action: "tag", id, newTags, ...on } : "Say what to change.";
   }
 
-  const makesShared = (change: HeldChange) =>
+  const makesShared = (change: HeldChange, item?: Seen) =>
     change.action === "update" &&
     change.changes.visibility === "shared" &&
-    seen.get(change.id)?.visibility === "private";
+    item?.visibility === "private";
+
+  /** A change to one date gives the event a new version. The others Claude saw are still as they were. */
+  function keepUp(change: HeldChange, version: number) {
+    if (change.action !== "update" || !change.dates) return;
+    for (const [key, item] of seen) {
+      if (key !== change.id && !key.startsWith(`${change.id} `)) continue;
+      if (change.dates.scope === "all") seen.delete(key); // Its times and the rest may differ now.
+      else if (item.version === change.version) seen.set(key, { ...item, version });
+    }
+  }
 
   /** Puts new tags on the card for an item that is already saved. */
-  async function offer(type: ItemType, id: string, names: string[]) {
-    const keys = names.map((name) => `${id} ${name.toLowerCase()}`);
+  async function offer(type: ItemType, id: string, names: string[], on: ReturnType<typeof aboutDates>) {
+    const keys = names.map((name) => `${id} ${JSON.stringify(on.dates)} ${name.toLowerCase()}`);
     const newTags = names.filter((_, i) => !offered.has(keys[i]));
-    if (newTags.length > 0) await holdChanges(db, viewer, messageId, [{ type, action: "tag", id, newTags }]);
+    if (newTags.length > 0) await holdChanges(db, viewer, messageId, [{ type, action: "tag", id, newTags, ...on }]);
     keys.forEach((key) => offered.add(key));
     const which = names.length > 1 ? `The tags ${names.join(", ")} don't` : `The tag ${names[0]} doesn't`;
     return `${which} exist yet. The person has to press a button to create and add ${names.length > 1 ? "them" : "it"}.`;
   }
 
   async function change(call: ChangeCall): Promise<Outcome> {
-    const planned = await prepare(call);
+    let planned = await prepare(call);
     if (typeof planned === "string") return problem(planned);
     const id = "id" in planned ? planned.id : null;
     // Later changes to an item with something waiting have to wait too, or the approval would clash with them.
-    const hold =
+    let hold =
       holdEverything ||
       planned.action === "delete" ||
-      makesShared(planned) ||
+      makesShared(planned, lookedUp(call.input)) ||
       (id !== null && waiting.has(id));
     const newTags = "newTags" in planned ? planned.newTags : undefined;
 
@@ -257,6 +305,12 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
     if (!hold && planned.action !== "tag" && checked?.ok !== false) {
       const { newTags: _, ...now } = planned as Extract<HeldChange, { action: "create" | "update" }>;
       result = await applyChange(db, viewer, now, origin);
+    }
+    if (planned.action === "update" && planned.dates?.scope === "all" && !result!.ok && result!.reason === "resets_dates") {
+      // Nothing was saved. The card says how many, and the button is the person's yes.
+      planned = { ...planned, dates: { ...planned.dates, reset: true }, resets: result!.count };
+      hold = true;
+      result = await applyChange(db, viewer, planned, origin, { rehearse: true });
     }
     if (!result!.ok) {
       const { reason, latest } = result!;
@@ -270,12 +324,13 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
       if (id) waiting.add(id);
       return { content: { waiting: "Nothing has changed yet. The person has to press a button to approve this." } };
     }
-    if (planned.action === "tag") return { content: { waiting: await offer(planned.type, planned.id, planned.newTags) } };
+    if (planned.action === "tag") return { content: { waiting: await offer(planned.type, planned.id, planned.newTags, aboutDates(planned.dates, planned.about)) } };
     const { item, before } = result!;
+    keepUp(planned, item.version);
     return {
       content: {
         [before === item.version ? "alreadyThatWay" : "saved"]: show(item),
-        ...(newTags && { waiting: await offer(planned.type, item.id, newTags) }),
+        ...(newTags && { waiting: await offer(planned.type, item.id, newTags, savedDates(item)) }),
       },
     };
   }
@@ -311,7 +366,9 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
       case "get_task":
       case "get_event": {
         if (tags.length === 0) tags = await listTags(db, viewer);
-        const found = await (call.name === "get_task" ? getTask : getEvent)(db, viewer, call.input.id);
+        const found = await (call.name === "get_task"
+          ? getTask(db, viewer, call.input.id)
+          : getEvent(db, viewer, call.input.id, call.input.date));
         // A malformed ID gets the same answer as an unknown one.
         if (!found.ok) return problem(PROBLEMS.not_found);
         const item = "task" in found ? found.task : found.event;
@@ -337,7 +394,9 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
         if (typeof call === "string") continue;
         if (call.name.startsWith("create_")) touched.add(blocks[i].id);
         if (call.name === "update_task" || call.name === "update_event" || call.name === "complete_task") {
-          touched.add(call.input.id);
+          // Several single dates of one event count one by one.
+          const date = call.name === "update_event" && call.input.which === "one" ? call.input.date : undefined;
+          touched.add(itemKey({ id: call.input.id, date }));
         }
         if (call.name === "link_items") touched.add(call.input.id).add(call.input.otherId);
       }

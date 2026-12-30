@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { decide, finishMessage, holdChanges, MESSAGES_PER_DAY, startMessage } from "@/server/data/chat";
+import { createEvent, deleteEvent, listEvents, updateEvent } from "@/server/data/events";
 import { listTags } from "@/server/data/tags";
 import { createTask, listTasks, updateTask } from "@/server/data/tasks";
 import type { Viewer } from "@/server/data/viewer";
@@ -104,4 +105,38 @@ it("saving a task doesn't wait for that person's message to be saved", async () 
     createTask(b, alex, { title: "Another", visibility: "shared" }),
   ]);
   expect([message.ok, edit.ok, made.ok]).toEqual([true, true, true]);
+});
+
+it.each(rounds)("approving a reset never discards a date changed at the same moment (round %i)", async () => {
+  const [one, two] = await addHousehold(a, "One", "Two");
+  const repeats = { every: "week", until: null } as const;
+  const when = (day: string) => ({ allDay: true, startDate: day, endDate: day }) as const;
+  const made = await createEvent(a, one, { title: "Piano", visibility: "shared", person: "both", when: when("2027-01-05"), repeats });
+  const message = await startMessage(a, one, { id: crypto.randomUUID(), text: "Hi" });
+  if (!made.ok || !message.ok) throw new Error("setup failed");
+  const { id } = made.event;
+  await deleteEvent(a, two, id, undefined, { scope: "one", date: "2027-01-12" });
+  await holdChanges(a, one, message.id, [
+    {
+      type: "event",
+      action: "update",
+      id,
+      version: 2,
+      changes: { when: when("2027-01-06") },
+      dates: { scope: "all", date: "2027-01-05", reset: true },
+      resets: 1,
+      about: { when: when("2027-01-05"), repeats },
+    },
+  ]);
+  await finishMessage(a, one, message.id, outcome);
+  const card = await a.query.chatConfirmations.findFirst({ where: (t, { eq }) => eq(t.messageId, message.id) });
+  const [approved, edited] = await Promise.all([
+    decide(a, one, card!.id, true),
+    updateEvent(b, two, id, 2, { title: "Exam" }, undefined, { scope: "one", date: "2027-01-19" }),
+  ]);
+  const reset = approved.ok && approved.refused.length === 0;
+  expect(reset).toBe(!edited.ok); // Whoever came second is told.
+  const found = await listEvents(a, two, { from: "2027-01-01", to: "2027-01-31" });
+  const titles = found.ok ? found.events.map((event) => event.title) : [];
+  expect(titles).toEqual(reset ? Array(4).fill("Piano") : ["Piano", "Exam", "Piano"]);
 });
