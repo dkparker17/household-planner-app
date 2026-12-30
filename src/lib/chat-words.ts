@@ -2,7 +2,7 @@ import type { Activity, Confirmation, EventWhen, Exchange, Member, NewEvent, Pro
 import type { ChatRefusal } from "./chat-client";
 import { dayAndTime, eventDays, repeatText } from "./calendar";
 import { formatDay, localDate } from "./dates";
-import { plainText, type BlockEdit } from "./page";
+import { plainText, type Block, type BlockEdit } from "./page";
 import type { Repeats } from "./repeats";
 import { isTimeZone, momentIn, originalTime } from "./time-zone";
 
@@ -150,17 +150,19 @@ function describeDates(change: Held, today: string): string[] {
   }
   return details;
 }
-/** What Claude would write in the notes, and how much it would take out. */
-function describeEdits(edits: BlockEdit[]): string[] {
+const short = (words: string) => (words.length > 200 ? `${words.slice(0, 200).toWellFormed()}…` : words);
+const inOneLine = (blocks: Block[]) => short(plainText(blocks).replaceAll("\n", ", "));
+
+/** What Claude would write in the notes, or in a note's text, and how much it would take out. */
+function describeEdits(edits: BlockEdit[], where: string): string[] {
   const parts = (number: number) => (number === 1 ? "1 part" : `${number} parts`);
   const text = (action: BlockEdit["action"]) =>
-    plainText(edits.filter((edit) => edit.action === action).flatMap((edit) => edit.blocks)).replaceAll("\n", ", ");
-  const short = (words: string) => (words.length > 200 ? `${words.slice(0, 200).toWellFormed()}…` : words);
+    inOneLine(edits.filter((edit) => edit.action === action).flatMap((edit) => edit.blocks));
   const count = (action: BlockEdit["action"]) => edits.filter((edit) => edit.action === action).length;
   return [
-    ...(count("insert_after") ? [`Add to the notes: “${short(text("insert_after"))}”`] : []),
-    ...(count("replace") ? [`Change ${parts(count("replace"))} of the notes to: “${short(text("replace"))}”`] : []),
-    ...(count("remove") ? [`Remove ${parts(count("remove"))} of the notes`] : []),
+    ...(count("insert_after") ? [`Add to the ${where}: “${text("insert_after")}”`] : []),
+    ...(count("replace") ? [`Change ${parts(count("replace"))} of the ${where} to: “${text("replace")}”`] : []),
+    ...(count("remove") ? [`Remove ${parts(count("remove"))} of the ${where}`] : []),
   ];
 }
 type Known = { members: Member[]; tags: Tag[]; today: string };
@@ -185,6 +187,7 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
 
   const values = change.action === "create" ? change.input : change.changes;
   const details: string[] = [...dates];
+  const where = change.type === "note" ? "text" : "notes";
   if (change.action === "update" && values.title !== undefined) details.push(`New title: “${values.title}”`);
   if (values.dueDate !== undefined) {
     details.push(values.dueDate ? `Due ${formatDay(String(values.dueDate), today)}` : "No due date");
@@ -213,10 +216,13 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
   if (values.location) details.push(`At ${values.location}`);
   else if (values.location === "" && change.action === "update") details.push("No place");
   if (Array.isArray(values.page)) {
-    if (values.page.length > 0) details.push(change.action === "create" ? "With notes" : "Replace the notes");
-    else if (change.action === "update") details.push("Clear the notes");
+    if (values.page.length > 0) {
+      const added = change.type === "note" ? `Text: “${inOneLine(values.page as Block[])}”` : "With notes";
+      details.push(change.action === "create" ? added : `Replace the ${where}`);
+    }
+    else if (change.action === "update") details.push(`Clear the ${where}`);
   }
-  if (Array.isArray(values.edits)) details.push(...describeEdits(values.edits as BlockEdit[]));
+  if (Array.isArray(values.edits)) details.push(...describeEdits(values.edits as BlockEdit[], where));
 
   if (change.action === "create") {
     return { what: `Add ${name}`, details: [values.visibility === "private" ? "Private" : "Shared", ...details] };

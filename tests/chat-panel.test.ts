@@ -171,6 +171,18 @@ describe("what the button will do", () => {
     );
   });
 
+  it("calls a note's page its text, and shows how it begins", () => {
+    const note = (changes: Record<string, unknown>): Held => ({ ...change(changes, "Wifi"), type: "note" }) as Held;
+    const add: Held = { type: "note", action: "create", input: { title: "Wifi", visibility: "shared", page: page("- one\n- two") }, title: "Wifi" };
+    expect(say(add)).toBe("Add “Wifi” | Shared | Text: “one, two”");
+    expect(say(note({ edits: [{ action: "remove", id: "t2", blocks: [] }] }))).toBe("Change “Wifi” | Remove 1 part of the text");
+    expect(say(note({ visibility: "shared" }))).toBe("Share “Wifi” with Sam");
+    expect(say({ type: "note", action: "delete", id: "1", title: null })).toBe("Delete a note that’s no longer available");
+    expect(approveLabel([add])).toBe("Add note");
+    expect([add, note({ edits: [] })].every(isKnownChange)).toBe(true);
+    expect(isKnownChange(note({ dueDate: null }))).toBe(false);
+  });
+
   it("makes sharing and deleting plain", () => {
     expect(say(change({ visibility: "shared", title: "Ideas" }))).toBe("Share “Milk” with Sam | New title: “Ideas”");
     expect(say({ type: "task", action: "delete", id: "1", title: "Milk" })).toBe("Delete “Milk”");
@@ -221,7 +233,7 @@ describe("what the button will do", () => {
     // Made by a newer version: a new kind, or a familiar one that says more than this page can show.
     expect(from({ action: "merge" })).toBe(false);
     expect(from({ action: "toString" })).toBe(false);
-    expect(from({ action: "delete", type: "note" })).toBe(false);
+    expect(from({ action: "delete", type: "dashboard" })).toBe(false);
     expect(from({ action: "delete", onlyDate: "2027-01-14" })).toBe(false);
     expect(from({ action: "update", version: 1, changes: { repeats: "weekly" } })).toBe(false);
     expect(from({ action: "update", version: 1, changes: { when: { ...allDay, until: null } } })).toBe(false);

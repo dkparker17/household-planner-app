@@ -15,6 +15,7 @@ const newTags = z
     "Names of tags that don't exist yet, only if the person asked for them. Each waits for the person to press a button, then is created and added to this item.",
   );
 const notes = z.string().describe("Notes for the new item, in Markdown.");
+const noteId = z.string().describe("The note's ID, from search_notes.");
 
 const taskId = z.string().describe("The task's ID, from list_tasks.");
 const taskDetails = z
@@ -143,9 +144,9 @@ const TOOLS = {
   },
   edit_notes: {
     description:
-      "Changes parts of a task's or event's notes, and leaves the rest exactly as it is. Open the item first with get_task or get_event, which show its blocks.",
+      "Changes parts of a note's text, or of a task's or event's notes, and leaves the rest exactly as it is. Open the item first with get_note, get_task or get_event, which show its blocks.",
     input: z.strictObject({
-      id: z.string().describe("The task's or event's ID."),
+      id: z.string().describe("The note's, task's or event's ID."),
       date: date.optional(),
       which: which.optional(),
       edits,
@@ -153,7 +154,7 @@ const TOOLS = {
   },
   link_items: {
     description:
-      "Links two items, or unlinks them. Works for tasks and events in any combination. The link shows on both. Neither item changes otherwise.",
+      "Links two items, or unlinks them. Works for tasks, events and notes in any combination. The link shows on both. Neither item changes otherwise.",
     input: z.strictObject({
       id: z.string().describe("One item's ID."),
       otherId: z.string().describe("The other item's ID."),
@@ -164,16 +165,49 @@ const TOOLS = {
     description: "Asks to delete an event, or one date of it. The person always has to approve it first.",
     input: z.strictObject({ id: eventId, date: date.optional(), which: which.optional() }),
   },
+  search_notes: {
+    description:
+      "Finds what is written down: notes, and also tasks and events, finished and past ones too, by words in their title or notes. Every word has to be there, but part of a word is enough. Shows only a part of the text. Without words, lists the last changed notes.",
+    input: z.strictObject({ words: z.string().describe("One to three words that would be in the text, such as \"wifi\". Not a question.").optional() }),
+  },
+  get_note: {
+    description: "Opens one note with its whole text and links. Needed before changing its text.",
+    input: z.strictObject({ id: noteId }),
+  },
+  create_note: {
+    description: "Adds a note owned by the signed-in person.",
+    input: z.strictObject({
+      title: z.string(),
+      visibility,
+      text: z.string().describe("The note's text, in Markdown. Don't repeat the title.").optional(),
+      tags: tags.optional(),
+      newTags: newTags.optional(),
+    }),
+  },
+  update_note: {
+    description: "Changes a note's title, tags or who can see it. For its text, use edit_notes. Leave out anything that should stay as it is.",
+    input: z.strictObject({
+      id: noteId,
+      title: z.string().optional(),
+      visibility: visibility.optional(),
+      tags: tags.optional(),
+      newTags: newTags.optional(),
+    }),
+  },
+  delete_note: {
+    description: "Asks to delete a note. The person always has to approve it first.",
+    input: z.strictObject({ id: noteId }),
+  },
 };
 type ToolName = keyof typeof TOOLS;
 export type Call = { [N in ToolName]: { name: N; input: z.infer<(typeof TOOLS)[N]["input"]> } }[ToolName];
 
 /**
  * In strict mode the API holds Claude to the exact format, but it refuses every message if the
- * formats are too complex together. These have the most optional fields, so they go without.
+ * formats are too complex together. These have the most optional fields or came last, so they go without.
  * Nothing depends on strict mode: `parse` checks every call.
  */
-const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event", "edit_notes"] satisfies ToolName[];
+const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event", "edit_notes", "search_notes", "get_note", "create_note", "update_note", "delete_note"] satisfies ToolName[];
 
 /** Generated from the schemas above, so what Claude is told and what we check can't differ. */
 export const toolDefinitions: Anthropic.Tool[] = Object.entries(TOOLS).map(([name, tool]) => {

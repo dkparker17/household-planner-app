@@ -631,7 +631,7 @@ type OnDates = {
 };
 
 /** A change that waits for a button press. Worked out by the server, not copied from the model. */
-export type HeldChange = { type: "task" | "event" } & (
+export type HeldChange = { type: "task" | "event" | "note" } & (
   | { action: "create"; input: Record<string, unknown>; newTags?: string[] }
   /** `resets` is how many dates changed on their own go back to normal. */
   | ({ action: "update"; id: string; version: number; changes: Record<string, unknown>; newTags?: string[]; resets?: number } & OnDates)

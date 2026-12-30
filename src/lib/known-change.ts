@@ -1,4 +1,4 @@
-import type { Confirmation, EventChanges, NewEvent, NewTask, TaskChanges, Which } from "@/server/data";
+import type { Confirmation, EventChanges, NewEvent, NewNote, NewTask, NoteChanges, TaskChanges, Which } from "@/server/data";
 import { REPEATS, type Repeats } from "./repeats";
 
 // A page left open during an update can be sent cards made by newer code. It may only offer to
@@ -38,6 +38,7 @@ const EVENT: Fields<NewEvent | EventChanges> = {
   when: true,
   repeats: true,
 };
+const NOTE: Fields<NewNote | NoteChanges> = { title: true, page: true, edits: true, visibility: true, tagIds: true };
 const REPEATING: Fields<Repeats> = { every: true, until: true };
 const DATES: Fields<Which> = { scope: true, date: true, reset: true };
 const WHEN: Fields<NewEvent["when"]> = {
@@ -48,7 +49,7 @@ const WHEN: Fields<NewEvent["when"]> = {
   startDate: true,
   endDate: true,
 };
-const VALUES: Record<Held["type"], Record<string, true>> = { task: TASK, event: EVENT };
+const VALUES: Record<Held["type"], Record<string, true>> = { task: TASK, event: EVENT, note: NOTE };
 
 const onlyHas = (value: unknown, fields: Record<string, true> | undefined) =>
   typeof value === "object" &&

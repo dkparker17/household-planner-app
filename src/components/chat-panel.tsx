@@ -76,7 +76,7 @@ function Ideas({ onChoose }: { onChoose: (text: string) => void }) {
   return (
     <div className="grid gap-3">
       <p className="text-muted text-pretty">
-        Ask about your tasks and calendar, or say what to add or change. Only you can see this chat.
+        Ask about your tasks, calendar and notes, or say what to add or change. Only you can see this chat.
       </p>
       {IDEAS.map((idea) => (
         <button
