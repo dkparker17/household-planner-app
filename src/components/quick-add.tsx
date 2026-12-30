@@ -31,6 +31,7 @@ import { AssigneeField, DueDateField, GoalField, VisibilityField } from "./task-
 import { useToast } from "./toasts";
 
 const KINDS = { task: "Task", event: "Event", note: "Note", dashboard: "Dashboard" };
+const PLACEHOLDERS = { task: "Add a task", event: "Add an event", note: "Add a note", dashboard: "Dashboard Name" };
 export type Kind = keyof typeof KINDS;
 
 /** The dashboard to add to. Something for a private one starts out private. */
@@ -60,7 +61,7 @@ function TitleField({ kind, value, onChange }: { kind: Kind; value: string; onCh
   return (
     <input
       aria-label={`New ${kind}`}
-      placeholder={kind === "event" ? "Add an event" : `Add a ${kind}`}
+      placeholder={PLACEHOLDERS[kind]}
       required
       maxLength={200}
       autoComplete="off"
