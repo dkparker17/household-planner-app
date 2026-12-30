@@ -6,6 +6,7 @@ import { Client, Pool } from "pg";
 import { assertDatabaseMatchesEnvironment } from "@/server/db/guard";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
+import { limitTransactions } from "./limited";
 
 function devUrls() {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
@@ -32,6 +33,17 @@ async function asAdmin(url: string, run: (client: Client) => Promise<unknown>) {
   }
 }
 
+/** Making a role doesn't allow switching to it. Roles are shared by every database here, so test files take turns. */
+async function mayBecomeTheApp(client: Client) {
+  await client.query("select pg_advisory_lock(4815002)");
+  try {
+    const { rows } = await client.query("select pg_has_role(current_user, 'planner_app', 'SET') as ready");
+    if (!rows[0].ready) await client.query("grant planner_app to current_user with set true, inherit false");
+  } finally {
+    await client.query("select pg_advisory_unlock(4815002)");
+  }
+}
+
 /**
  * In-process Postgres has one connection, so it can't show a real race. This opens
  * separate connections through Neon's pooler, as separate Vercel instances would.
@@ -50,11 +62,14 @@ export async function createNeonTestDb(connections: number) {
 
   await asAdmin(direct, (c) => c.query(`create database "${name}"`));
   try {
-    await asAdmin(inTestDatabase(direct), (c) => migrate(drizzle(c), { migrationsFolder: "./drizzle" }));
+    await asAdmin(inTestDatabase(direct), async (c) => {
+      await migrate(drizzle(c), { migrationsFolder: "./drizzle" });
+      await mayBecomeTheApp(c);
+    });
     const instances: Database[] = Array.from({ length: connections }, () => {
       const pool = new Pool({ connectionString: inTestDatabase(pooled), max: 3 });
       pools.push(pool);
-      return drizzle(pool, { schema });
+      return limitTransactions(drizzle(pool, { schema }));
     });
     // Open every connection now, so connection setup doesn't stagger the race.
     await Promise.all(instances.map((db) => db.execute(sql`select 1`)));
