@@ -1084,6 +1084,42 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 
 **Cost:** the heading no longer says "Today". The tab, the page title and screen readers still do.
 
+## 116. The server draws the right theme
+
+**Chosen:** the server knows both choices before it sends anything. It reads the color scheme from the account and the brightness from a cookie, and writes them on the page's first tag. The styles do the rest, so no script has to run first. "Same as device" is a plain media query, which also reacts when the device changes at sunset.
+
+**Rejected:** remembering brightness in the browser's local storage, as Mine or Everyone is. The server can't read that, so the page would need a script that blocks drawing, or it would flash. Also a cookie written by a script, because Safari deletes those after seven days. The server sets ours.
+
+**Cost:** one small extra query per page load. A cookie lasts 400 days at most, and after that the device decides again.
+
+**Check:** pages were recorded frame by frame on a slow connection, with the device set to the opposite brightness. No frame had the wrong theme.
+
+## 117. One list of colors, with light and dark side by side
+
+**Chosen:** each color is written once as `light-dark(light, dark)`. Pink replaces only what differs from Warm. Components keep using the same names and don't know which theme is on. Pink has its own background, so the photo isn't downloaded there.
+
+**Rejected:** a class such as `dark:` on every component, which is easy to forget in one place. Also four full lists, which drift apart.
+
+**Cost:** the build rewrites `light-dark()` for older browsers, so the finished styles are harder to read. The browser's own bars can't read these colors, so four background colors are repeated in the layout. A test checks that they match.
+
+## 118. Shared and the two people look the same in every theme
+
+**Chosen:** the teal, blue and gold discs keep their exact color, with light symbols and letters on them, even in the dark. Tags keep their color names, but are lighter in the dark. Errors are orange-red instead of pink-red, and always come with a sign and words.
+
+**Rejected:** lighter discs in the dark, because then "shared" would have two colors. Also telling anything apart by color alone. People with red-green color blindness can't separate the pink and gray tags, so tags always show their name.
+
+**Cost:** the discs stand out a little less in the dark.
+
+**Check:** text contrast in all four combinations is at least 4.5 to 1, against the real pixels. A test makes sure that Pink never changes shared, people or tags.
+
+## 119. One Appearance window, and the device decides until you do
+
+**Chosen:** a button next to Sign out opens both choices, each with a line that says where it is saved. The page changes at once behind the window. If saving fails, it changes back and says so. Everyone starts with Warm, in the brightness of their device.
+
+**Rejected:** a settings page, for only two choices. Also starting in light for everyone, because then a device set to dark would be ignored until someone found the button.
+
+**Cost:** another device that is already open shows a new color scheme only after it loads the page again.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
