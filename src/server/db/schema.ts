@@ -266,6 +266,8 @@ export const tasks = pgTable(
     ...pageColumns(),
     // A plain date, kept as text, so no time zone can shift it by a day.
     dueDate: date("due_date", { mode: "string" }),
+    /** "14:30", on the clock of whoever looks. Text for the same reason, and it sorts correctly. */
+    dueTime: text("due_time"),
     priority: text("priority", { enum: ["normal", "high"] }).notNull().default("normal"),
     /** Goes up by one with every change, so a stale edit or undo can be refused. */
     version: integer("version").notNull().default(1),
@@ -312,6 +314,8 @@ export const tasks = pgTable(
       columns: [t.householdId, t.nextTaskId],
       foreignColumns: [t.householdId, t.id],
     }),
+    check("tasks_due_time_known", sql`${t.dueTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
+    check("tasks_due_time_has_date", sql`${t.dueTime} is null or ${t.dueDate} is not null`),
     check("tasks_repeats_known", sql`${t.repeats} in ('day', 'week', 'month', 'year')`),
     // Written so the answer is never empty, because an empty one would pass.
     check(
@@ -857,6 +861,8 @@ export type DashboardPlan = {
     title: string;
     inside: number;
     dueDate: string | null;
+    /** Left out if it has none, as in drafts from before tasks had times. */
+    dueTime?: string;
     priority: "normal" | "high";
     assigneeId: string | null;
     /** Left out if it happens once, as in drafts saved before tasks could repeat. */

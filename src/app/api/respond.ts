@@ -28,6 +28,7 @@ const STATUS: Record<Reason, number> = {
   unknown_tag: 422,
   ends_before_start: 422,
   needs_due_date: 422,
+  time_needs_date: 422,
   already_sent: 409,
   busy: 409,
   photo_too_big: 413,

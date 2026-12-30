@@ -20,7 +20,7 @@ type LinkRow = typeof links.$inferSelect;
 
 /** What a list of links shows about the item at the other end. */
 export type LinkedItem = { id: string; title: string; visibility: "private" | "shared" } & (
-  | { type: "task"; dueDate: string | null; completed: boolean }
+  | { type: "task"; dueDate: string | null; dueTime: string | null; completed: boolean }
   /** A repeating event is linked as a whole, so `when` is its first date. */
   | { type: "event"; when: EventWhen; repeats: Repeats | null }
   | { type: "note" }
@@ -39,7 +39,7 @@ const searchText = z
 
 const TABLES = { task: tasks, event: events, note: notes, dashboard: dashboards };
 type Table = (typeof TABLES)[keyof typeof TABLES];
-const taskFields = { id: tasks.id, title: tasks.title, visibility: tasks.visibility, dueDate: tasks.dueDate, completedAt: tasks.completedAt };
+const taskFields = { id: tasks.id, title: tasks.title, visibility: tasks.visibility, dueDate: tasks.dueDate, dueTime: tasks.dueTime, completedAt: tasks.completedAt };
 
 const fromTask = ({ completedAt, ...task }: Pick<typeof tasks.$inferSelect, keyof typeof taskFields>): LinkedItem => ({
   type: "task",

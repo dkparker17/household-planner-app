@@ -94,6 +94,8 @@ export const toItemPage = ({ blocks, blocksFormat }: SavedPage, original: string
 });
 /** A day with no time, such as "2027-01-14". */
 export const plainDate = z.iso.date().refine((d) => d >= "2000-01-01" && d <= LAST_DATE);
+/** A time on the clock, such as "14:30". */
+export const plainTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const itemId = z.uuid();
 const versionNumber = z.int().positive();
 

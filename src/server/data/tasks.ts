@@ -21,6 +21,7 @@ import {
   type ItemPage,
   onlyGiven,
   plainDate,
+  plainTime,
   refuseInput,
   withEdits,
   type Days,
@@ -39,7 +40,7 @@ type TaggedRow = Tagged<Row>;
 export type Assignee = string | null;
 
 /** What leaves the server. Household and deletion details stay behind. */
-export type Task = Pick<Row, "id" | "ownerId" | "visibility" | "title" | "dueDate" | "priority" | "version"> &
+export type Task = Pick<Row, "id" | "ownerId" | "visibility" | "title" | "dueDate" | "dueTime" | "priority" | "version"> &
   ItemPage & {
     assigneeId: Assignee;
     completedAt: string | null;
@@ -58,7 +59,7 @@ export type Refusal =
   | PlaceRefusal
   | { ok: false; reason: "must_be_shared" | "unknown_assignee" }
   /** `ends_before_start`: its last date is before its due date. */
-  | { ok: false; reason: "needs_due_date" | "ends_before_start" };
+  | { ok: false; reason: "needs_due_date" | "time_needs_date" | "ends_before_start" };
 
 export type Result = { ok: true; task: Task } | Refusal;
 /**
@@ -71,6 +72,7 @@ const { edits, ...shared } = itemFields;
 const fields = {
   ...shared,
   dueDate: plainDate.nullable(),
+  dueTime: plainTime.nullable(),
   priority: z.enum(["normal", "high"]),
   assigneeId: z.union([z.literal("both"), z.uuid()]).nullable(),
   dashboardId: homeField,
@@ -88,6 +90,7 @@ const newTask = z.strictObject({
   ...fields,
   page: fields.page.prefault([]),
   dueDate: fields.dueDate.default(null),
+  dueTime: fields.dueTime.default(null),
   priority: fields.priority.default("normal"),
   assigneeId: fields.assigneeId.default(null),
   tagIds: fields.tagIds.default([]),
@@ -114,6 +117,7 @@ const summaryColumns = (viewer: Viewer) => ({
   visibility: tasks.visibility,
   title: tasks.title,
   dueDate: tasks.dueDate,
+  dueTime: tasks.dueTime,
   priority: tasks.priority,
   version: tasks.version,
   completedAt: tasks.completedAt,
@@ -151,11 +155,11 @@ const toColumns = <T extends { assigneeId?: Assignee; page?: SavedPage; repeats?
 });
 
 function toTask(row: TaggedRow): Task {
-  const { id, ownerId, visibility, title, dueDate, priority, version, tagIds } = row;
+  const { id, ownerId, visibility, title, dueDate, dueTime, priority, version, tagIds } = row;
   const completedAt = row.completedAt?.toISOString() ?? null;
   const assigneeId = toAssignee(row);
   const page = toItemPage(storedPage(row, row.notes), row.notes);
-  return { id, ownerId, assigneeId, visibility, title, ...page, dueDate, priority, version, tagIds, dashboardId: row.home ?? null, completedAt, repeats: toRepeats(row) };
+  return { id, ownerId, assigneeId, visibility, title, ...page, dueDate, dueTime, priority, version, tagIds, dashboardId: row.home ?? null, completedAt, repeats: toRepeats(row) };
 }
 
 async function list(db: Database, viewer: Viewer, which: SQL | undefined): Promise<TaskSummary[]> {
@@ -165,6 +169,7 @@ async function list(db: Database, viewer: Viewer, which: SQL | undefined): Promi
     .where(and(accessibleTo(viewer, tasks), isNull(tasks.deletedAt), which))
     .orderBy(
       sql`${tasks.dueDate} asc nulls last`,
+      sql`${tasks.dueTime} asc nulls last`,
       desc(eq(tasks.priority, "high")),
       asc(tasks.createdAt),
       asc(tasks.id),
@@ -213,7 +218,7 @@ export const taskStore = itemStore<Row, Task>({
   table: tasks,
   tagPairs: { table: taskTags, itemKey: "taskId" },
   original: "notes",
-  fields: ["title", "notes", "blocks", "blocksFormat", "blocksText", "dueDate", "priority", "assigneeId", "forBoth", "completedAt", "dashboardId", "repeats", "repeatInterval", "repeatDay", "repeatUntil"],
+  fields: ["title", "notes", "blocks", "blocksFormat", "blocksText", "dueDate", "dueTime", "priority", "assigneeId", "forBoth", "completedAt", "dashboardId", "repeats", "repeatInterval", "repeatDay", "repeatUntil"],
   home: "dashboardId",
   toItem: toTask,
 });
@@ -261,6 +266,7 @@ export async function createTask(
   if (!parsed.success) return refuseInput(parsed.error);
   const { tagIds, ...rest } = parsed.data;
   const values = toColumns(rest);
+  if (values.dueTime && !values.dueDate) return { ok: false, reason: "time_needs_date" };
   const rule = checkRepeats({ dueDate: values.dueDate, repeats: values.repeats ?? null, repeatUntil: values.repeatUntil ?? null });
   if (!rule.ok) return rule;
 
@@ -292,6 +298,8 @@ export async function updateTask(
     const edited = withEdits(parsed.data, storedPage(row, row.notes).blocks);
     if (!edited.ok) return edited;
     const changes = toColumns(edited.changes);
+    // Taking the date away takes its time too, whoever asks and whatever they knew about it.
+    if (changes.dueDate === null) changes.dueTime ??= null;
     const next = { ...row, ...changes };
     const place = await checkPlace(tx, viewer, "dashboardId", next, "dashboardId" in changes, { visibility: row.visibility, home: row.home ?? null });
     const rule = checkRepeats(next, row);
@@ -300,6 +308,7 @@ export async function updateTask(
       (await checkAssignment(tx, viewer, next)) ??
       (place.ok ? null : place) ??
       (rule.ok ? null : rule) ??
+      (next.dueTime && !next.dueDate ? { ok: false as const, reason: "time_needs_date" as const } : null) ??
       (await checkTags(tx, viewer, changes.tagIds));
     if (refusal) return refusal;
     const worked = { ...(place.ok && place.changes), ...(rule.ok && { repeatDay: rule.repeatDay }) };
@@ -337,12 +346,12 @@ async function makeNext(tx: Tx, viewer: Viewer, row: TaggedRow, today: string, o
   const repeats = toRepeats(row);
   const dueDate = repeats && nextDueDate(repeats, row.repeatDay, row.dueDate!, today);
   if (!dueDate || (await lockNext(tx, viewer, row))) return null;
-  const { visibility, title, priority, assigneeId, forBoth, dashboardId, repeatInterval, repeatDay, repeatUntil } = row;
+  const { visibility, title, dueTime, priority, assigneeId, forBoth, dashboardId, repeatInterval, repeatDay, repeatUntil } = row;
   const page = storedPage(row, row.notes);
   const next = await taskStore.insert(
     tx,
     {
-      ...{ visibility, title, priority, assigneeId, forBoth, dashboardId, dueDate },
+      ...{ visibility, title, priority, assigneeId, forBoth, dashboardId, dueDate, dueTime },
       ...{ repeats: row.repeats, repeatInterval, repeatDay, repeatUntil },
       ...page,
       blocks: uncheckAll(page.blocks),
