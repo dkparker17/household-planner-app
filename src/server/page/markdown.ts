@@ -4,8 +4,8 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown, gfmToMarkdown } from "mdast-util-gfm";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
-import type { Block, Cell, Inline, StyledText, Styles } from "../../lib/page";
-import { checkPage, isSafeLink } from "./check";
+import { isSafeLink, type Block, type Cell, type Inline, type StyledText, type Styles } from "../../lib/page";
+import { checkPage } from "./check";
 
 // Markdown is only a way in and out: for the text notes had before, for what Claude drafts,
 // and for exporting. Pages are never stored as Markdown.
@@ -35,7 +35,7 @@ function join<Part extends Inline>(parts: Part[]): Part[] {
 }
 
 /** Builds the blocks. Whatever has no block of its own stays as the text that was typed. */
-function build(markdown: string): Block[] {
+function build(markdown: string, newId: () => string): Block[] {
   const typed = ({ position }: Nodes) => markdown.slice(position!.start.offset, position!.end.offset);
 
   function inline(nodes: PhrasingContent[], styles: Styles = {}): Inline[] {
@@ -74,7 +74,7 @@ function build(markdown: string): Block[] {
   }
 
   function toBlocks(node: RootContent): Block[] {
-    const id = crypto.randomUUID();
+    const id = newId();
     switch (node.type) {
       case "paragraph":
         return [{ id, type: "paragraph", props: LOOK, content: inline(node.children), children: [] }];
@@ -93,7 +93,7 @@ function build(markdown: string): Block[] {
       }
       case "list":
         return node.children.map((item, index): Block => {
-          const block = { id: crypto.randomUUID(), ...opened(item.children) };
+          const block = { id: newId(), ...opened(item.children) };
           if (typeof item.checked === "boolean") {
             return { ...block, type: "checkListItem", props: { ...LOOK, checked: item.checked } };
           }
@@ -126,16 +126,16 @@ function build(markdown: string): Block[] {
  * paragraph, so converting a note never fails and never loses anything. The result still has to
  * pass `checkPage`, which refuses text over the limit.
  */
-export function fromMarkdownText(markdown: string): Block[] {
+export function fromMarkdownText(markdown: string, newId: () => string = () => crypto.randomUUID()): Block[] {
   const text = markdown.replaceAll("\0", "").toWellFormed();
   if (text.trim() === "") return [];
   try {
-    const blocks = build(text);
+    const blocks = build(text, newId);
     if (checkPage(blocks).ok) return blocks;
   } catch (error) {
     if (!(error instanceof RangeError)) throw error; // Nested too deeply for the parser.
   }
-  return [{ id: crypto.randomUUID(), type: "paragraph", props: LOOK, content: [styled(text, {})], children: [] }];
+  return [{ id: newId(), type: "paragraph", props: LOOK, content: [styled(text, {})], children: [] }];
 }
 
 function writeInline(content: Inline[]): PhrasingContent[] {

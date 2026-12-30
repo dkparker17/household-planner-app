@@ -35,3 +35,36 @@ type Kinds =
 
 /** `children` are the blocks indented under it. */
 export type Block = { id: string; children: Block[] } & Kinds;
+
+/** What is saved for a page. The three are only ever saved together. */
+export type SavedPage = { blocks: Block[]; blocksFormat: number; blocksText: string };
+
+/** One of Claude's changes to a page, so that it never sends the whole page back. */
+export type BlockEdit = {
+  action: "replace" | "insert_after" | "remove";
+  /** Null inserts at the start. */
+  id: string | null;
+  blocks: Block[];
+};
+
+const SAFE_LINK = /^(https?:\/\/|mailto:|tel:)[^\s\p{Cc}]+$/iu;
+export const isSafeLink = (href: string) => href.length <= 2_000 && href.isWellFormed() && SAFE_LINK.test(href);
+
+const words = (content: Inline[]): string =>
+  content.map((part) => (part.type === "link" ? words(part.content) : part.text)).join("");
+
+/** One line for each block or table row, without any formatting. */
+export function plainText(page: Block[]): string {
+  const lines = (list: Block[]): string[] =>
+    list.flatMap((item) => [
+      ...(item.type === "divider"
+        ? []
+        : item.type === "table"
+          ? item.content.rows.map((row) => row.cells.map((c) => words(c.content)).join(" "))
+          : [words(item.content)]),
+      ...lines(item.children),
+    ]);
+  return lines(page)
+    .filter((line) => line.trim() !== "")
+    .join("\n");
+}

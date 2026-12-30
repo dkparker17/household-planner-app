@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { PAGE_FORMAT, type Block, type Inline } from "../../lib/page";
+import { isSafeLink, PAGE_FORMAT, plainText, type Block, type SavedPage } from "../../lib/page";
 
 // Decides what a page may contain. The editor itself accepts unsafe links and unknown blocks,
 // and anyone can send a request without using it.
@@ -13,8 +13,6 @@ const MAX_JSON = 2_000_000;
 
 /** Postgres can't store a null character, or half of a character pair, inside JSON. */
 const text = z.string().refine((s) => !s.includes("\0") && s.isWellFormed());
-const SAFE_LINK = /^(https?:\/\/|mailto:|tel:)[^\s\p{Cc}]+$/iu;
-export const isSafeLink = (href: string) => href.length <= 2_000 && href.isWellFormed() && SAFE_LINK.test(href);
 
 const plain = { backgroundColor: z.literal("default"), textColor: z.literal("default") };
 const aligned = { ...plain, textAlignment: z.enum(["left", "center", "right", "justify"]) };
@@ -84,27 +82,6 @@ function isTooBig(page: unknown[]): boolean {
   return JSON.stringify(page).length > MAX_JSON;
 }
 
-const words = (content: Inline[]): string =>
-  content.map((part) => (part.type === "link" ? words(part.content) : part.text)).join("");
-
-/** What search looks through: one line for each block or table row, without any formatting. */
-function plainText(page: Block[]): string {
-  const lines = (list: Block[]): string[] =>
-    list.flatMap((item) => [
-      ...(item.type === "divider"
-        ? []
-        : item.type === "table"
-          ? item.content.rows.map((row) => row.cells.map((c) => words(c.content)).join(" "))
-          : [words(item.content)]),
-      ...lines(item.children),
-    ]);
-  return lines(page)
-    .filter((line) => line.trim() !== "")
-    .join("\n");
-}
-
-/** The columns that hold a page. They are only ever saved together. */
-export type SavedPage = { blocks: Block[]; blocksFormat: number; blocksText: string };
 export type PageCheck = { ok: true; page: SavedPage } | { ok: false; reason: "invalid" | "too_long" };
 
 /** The only way to get a page that may be saved. */
