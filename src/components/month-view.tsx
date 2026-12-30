@@ -135,7 +135,7 @@ export function LaneItem({ entry, column, span, lane, week, today, fresh, onSeen
       <span className={`min-w-0 flex-1 truncate ${done ? "line-through" : ""}`}>{item.title}</span>
       <span className="hidden shrink-0 -space-x-1.5 @min-[62rem]:flex">
         {assigned(to).map((person) => (
-          <Avatar key={person.id} member={person} small />
+          <Avatar key={person.id} member={person} size="small" />
         ))}
       </span>
     </button>

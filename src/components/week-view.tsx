@@ -180,7 +180,7 @@ function HourItem({ entry, top, height, column, columns, today, fresh, onSeen, o
       {height >= 90 && (
         <span className="mt-1 flex -space-x-1.5">
           {assigned(event.person).map((person) => (
-            <Avatar key={person.id} member={person} small />
+            <Avatar key={person.id} member={person} size="small" />
           ))}
         </span>
       )}
