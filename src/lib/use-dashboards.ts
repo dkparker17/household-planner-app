@@ -150,7 +150,7 @@ export function useDeleteDashboard() {
   const { mutate: restore } = useMutation({
     ...saveOptions(client),
     mutationFn: (dashboard: Dashboard) => dashboardClient.restore(dashboard.id, dashboard.version),
-    onMutate: stay,
+    onMutate: (dashboard: Dashboard) => stay(dashboard),
     onSuccess: (answer, dashboard) => {
       if (answer.ok) putInList(client, answer.dashboard);
       else if (answer.reason === "conflict") toast(`Can’t undo: “${dashboard.title}” has changed since.`);

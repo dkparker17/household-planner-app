@@ -85,7 +85,7 @@ export function useDeleteNote() {
   const { mutate: restore } = useMutation({
     ...saveOptions(client),
     mutationFn: (note: Note) => noteClient.restore(note.id, note.version),
-    onMutate: stay,
+    onMutate: (note: Note) => stay(note),
     onSuccess: (answer, note) => {
       if (answer.ok) putInList(client, answer.note);
       else if (answer.reason === "conflict") toast(`Can’t undo: “${note.title}” has changed since.`);
