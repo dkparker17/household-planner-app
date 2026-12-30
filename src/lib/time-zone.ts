@@ -25,6 +25,19 @@ export function clockIn(iso: string, timeZone = deviceTimeZone()): string {
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
 
+/**
+ * The exact moment of a clock time in a time zone. A time that the clocks skip moves
+ * forward by the skipped hour, as it does in Postgres.
+ */
+export function momentIn(clock: string, timeZone: string): string {
+  const wanted = Date.parse(`${clock}Z`);
+  const ahead = (at: number) => Date.parse(`${clockIn(new Date(at).toISOString(), timeZone)}Z`) - at;
+  const first = wanted - ahead(wanted);
+  const second = wanted - ahead(first); // The offset can differ on the day the clocks change.
+  const exact = second + ahead(second) === wanted;
+  return new Date(exact ? second : Math.max(first, second)).toISOString();
+}
+
 /** "America/New_York" becomes "New York". */
 const placeName = (timeZone: string) => timeZone.split("/").at(-1)!.replaceAll("_", " ");
 
