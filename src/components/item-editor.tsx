@@ -364,7 +364,7 @@ export function EditorForm<T extends Item, D extends Fields>({
     setExporting(true);
     try {
       const answer = await exportItem({ type: noun, id: saved.id, date: saved.date });
-      if (answer.ok) saveFile(answer.file);
+      if (answer.ok) void saveFile(answer.file);
       else setProblem(kind.explain(answer));
     } catch {
       setProblem(NO_CONNECTION);
