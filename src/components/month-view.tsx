@@ -2,6 +2,7 @@
 
 import { eventTime, monthWeeks, onDay, placeWeek, shortTime, type Entry, type Placed } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
+import type { Member } from "@/server/data";
 import { Avatar, assigneeName } from "./avatar";
 import { Icon } from "./icon";
 import { Pulse } from "./item-details";
@@ -64,7 +65,7 @@ export function MonthView({ month, today, entries, loading, onDay: openDay, ...a
               </div>
               <div className="pointer-events-none relative grid grid-cols-7 grid-rows-[2.25rem_repeat(3,1.5rem)_1.5rem] gap-y-0.5 pb-1">
                 {placed.map((place) => (
-                  <MonthItem key={place.entry.id} {...place} week={week} today={today} {...actions} />
+                  <LaneItem key={place.entry.id} {...place} week={week} today={today} {...actions} />
                 ))}
                 {hidden.map(
                   (count, column) =>
@@ -97,9 +98,18 @@ export function MonthView({ month, today, entries, loading, onDay: openDay, ...a
   );
 }
 
+/** Says everything about an item, because the small boxes in a grid leave most of it out. */
+export function describeEntry(entry: Entry, today: string, members: Member[]): string {
+  const item = entry.kind === "event" ? entry.event : entry.task;
+  const to = entry.kind === "event" ? entry.event.person : entry.task.assigneeId;
+  const kind = entry.kind === "event" ? eventTime(entry.event, today) : entry.task.completedAt ? "finished task" : "task";
+  return [item.title, kind, to && `for ${assigneeName(to, members)}`, item.visibility].filter(Boolean).join(", ");
+}
+
 type ItemProps = Placed & EntryActions & { week: string[]; today: string };
 
-function MonthItem({ entry, column, span, lane, week, today, fresh, onSeen, onOpen }: ItemProps) {
+/** One item in a week's lanes. The first row is the dates. */
+export function LaneItem({ entry, column, span, lane, week, today, fresh, onSeen, onOpen }: ItemProps) {
   const { members, assigned } = useMembers();
   const item = entry.kind === "event" ? entry.event : entry.task;
   const to = entry.kind === "event" ? entry.event.person : entry.task.assigneeId;
@@ -108,17 +118,10 @@ function MonthItem({ entry, column, span, lane, week, today, fresh, onSeen, onOp
   // A bar for whole days, and plain text for a time or a task.
   const bar = entry.kind === "event" && (!timed || entry.first !== entry.last);
   const ends = `${entry.first < week[0] ? "rounded-l-none ml-0" : "ml-1"} ${entry.last > week[6] ? "rounded-r-none mr-0" : "mr-1"}`;
-  const label = [
-    item.title,
-    entry.kind === "event" ? eventTime(entry.event, today) : done ? "finished task" : "task",
-    to && `for ${assigneeName(to, members)}`,
-    item.visibility,
-  ];
-
   return (
     <button
       type="button"
-      aria-label={label.filter(Boolean).join(", ")}
+      aria-label={describeEntry(entry, today, members)}
       title={item.title}
       onClick={(event) => onOpen(entry, event.currentTarget)}
       style={{ gridColumn: `${column + 1} / span ${span}`, gridRow: lane + 2 }}

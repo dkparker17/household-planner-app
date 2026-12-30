@@ -30,6 +30,7 @@ type FormProps = {
   title: string;
   setTitle: (title: string) => void;
   day: string | null;
+  hour?: number;
   onDone?: () => void;
   onCancel?: () => void;
 };
@@ -122,20 +123,20 @@ function AddTaskForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
 }
 
 /** Shared, for both and an hour long, unless changed. */
-const newEvent = (day: string | null): Omit<EventDraft, "title" | "page"> => ({
-  when: newTimes(day, new Date()),
+const newEvent = (day: string | null, hour?: number): Omit<EventDraft, "title" | "page"> => ({
+  when: newTimes(day, new Date(), hour),
   person: "both",
   visibility: "shared",
   location: "",
   tagIds: [],
 });
 
-function AddEventForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
+function AddEventForm({ title, setTitle, day, hour, onDone, onCancel }: FormProps) {
   const { viewer } = useMembers();
   const toast = useToast();
   const create = useCreateEvent();
   const tags = useTags();
-  const [draft, setDraft] = useState(() => newEvent(day));
+  const [draft, setDraft] = useState(() => newEvent(day, hour));
   const [problem, setProblem] = useState("");
 
   async function submit(event: React.FormEvent) {
@@ -149,7 +150,7 @@ function AddEventForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
       // It may be on a day that isn't on screen, so say which.
       toast(`Added “${answer.event.title}” on ${formatDay(when.start.slice(0, 10), localDate(new Date()))}`);
       setTitle("");
-      setDraft(newEvent(day));
+      setDraft(newEvent(day, hour));
       onDone?.();
     } catch {
       setProblem(NO_CONNECTION);
@@ -179,12 +180,18 @@ function AddEventForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
   );
 }
 
-type AddProps = { initialKind?: Kind; day?: string | null; onDone?: () => void; onCancel?: () => void };
+type AddProps = {
+  initialKind?: Kind;
+  day?: string | null;
+  hour?: number;
+  onDone?: () => void;
+  onCancel?: () => void;
+};
 
-function AddForm({ initialKind = "task", day = null, onDone, onCancel }: AddProps) {
+function AddForm({ initialKind = "task", day = null, hour, onDone, onCancel }: AddProps) {
   const [kind, setKind] = useState(initialKind);
   const [title, setTitle] = useState("");
-  const props = { title, setTitle, day, onDone, onCancel };
+  const props = { title, setTitle, day, hour, onDone, onCancel };
   return (
     <div className="grid gap-4">
       <div className="flex">
@@ -195,12 +202,12 @@ function AddForm({ initialKind = "task", day = null, onDone, onCancel }: AddProp
   );
 }
 
-type DialogProps = { from: Element; initialKind: Kind; day?: string | null; onClose: () => void };
+type DialogProps = { from: Element; initialKind: Kind; day?: string | null; hour?: number; onClose: () => void };
 
-export function AddDialog({ from, initialKind, day, onClose }: DialogProps) {
+export function AddDialog({ from, initialKind, day, hour, onClose }: DialogProps) {
   return (
     <Dialog label="Add a task or event" from={from} focusFirstField onClose={onClose}>
-      <AddForm initialKind={initialKind} day={day} onDone={onClose} onCancel={onClose} />
+      <AddForm initialKind={initialKind} day={day} hour={hour} onDone={onClose} onCancel={onClose} />
     </Dialog>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { agendaDays, formatMonth, onDay, startOfMonth, type Entry } from "@/lib/calendar";
+import { formatMonth, onDay, startOfMonth, type Entry } from "@/lib/calendar";
 import { addDays, formatDay } from "@/lib/dates";
+import type { Days } from "@/server/data";
 import { Button } from "./button";
 import { EventRow } from "./event-row";
 import type { EntryActions } from "./month-view";
@@ -34,29 +35,36 @@ export function DayList({ entries, day, today, fresh, onSeen, onOpen }: ListProp
   );
 }
 
-type Props = EntryActions & { month: string; today: string; entries: Entry[]; loading: boolean };
+type Props = EntryActions & {
+  days: Days;
+  /** "month" or "week", for the button that shows earlier days. */
+  unit: string;
+  filtered: boolean;
+  today: string;
+  entries: Entry[];
+  loading: boolean;
+};
 
-/** Day by day, leaving out empty days. This month starts from today. */
-export function Agenda({ month, today, entries, loading, ...actions }: Props) {
+/** Day by day, leaving out empty days. The current month or week starts from today. */
+export function Agenda({ days: { from, to }, unit, filtered, today, entries, loading, ...actions }: Props) {
   const [earlier, setEarlier] = useState(false);
-  const { from, to } = agendaDays(month, today);
-  const thisMonth = month === startOfMonth(today);
+  const current = from <= today && today <= to;
 
   const days: string[] = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
     if (onDay(entries, day).length > 0 || day === today) days.push(day);
   }
-  const past = thisMonth ? days.filter((day) => day < today) : [];
+  const past = current ? days.filter((day) => day < today) : [];
   const shown = earlier ? days : days.slice(past.length);
 
   if (loading) return <SkeletonList label="Loading your calendar…" />;
-  if (shown.length === 0) return <EmptyState>Nothing in {formatMonth(month, today)} yet.</EmptyState>;
+  if (shown.length === 0) return <EmptyState>{filtered ? "Nothing matches these filters." : "Nothing planned here yet."}</EmptyState>;
   return (
     <div className="arrive grid gap-section">
-      {past.length > 0 && !earlier && <Button onClick={() => setEarlier(true)}>Show earlier this month</Button>}
+      {past.length > 0 && !earlier && <Button onClick={() => setEarlier(true)}>Show earlier this {unit}</Button>}
       {shown.map((day, index) => {
         const list = onDay(entries, day);
-        const newMonth = day.slice(0, 7) !== (shown[index - 1] ?? month).slice(0, 7);
+        const newMonth = day.slice(0, 7) !== (shown[index - 1] ?? from).slice(0, 7);
         return (
           <section key={day} aria-label={formatDay(day, today)}>
             {newMonth && <h3 className="mb-4 text-lg font-semibold">{formatMonth(startOfMonth(day), today)}</h3>}
@@ -66,7 +74,7 @@ export function Agenda({ month, today, entries, loading, ...actions }: Props) {
             {list.length > 0 ? (
               <DayList entries={list} day={day} today={today} {...actions} />
             ) : (
-              <p className="text-muted">Nothing planned today.</p>
+              <p className="text-muted">{filtered ? "Nothing today matches these filters." : "Nothing planned today."}</p>
             )}
           </section>
         );
