@@ -23,7 +23,7 @@ const changesNow = sql`case when d.changes ? 'tagIds'
 end`;
 /** A page can be long, so a list only says whether there is one. */
 const withoutPage = sql`(${changesNow}) - 'page' || case when d.changes ? 'page'
-  then jsonb_build_object('hasPage', d.changes ->> 'page' <> '')
+  then jsonb_build_object('hasPage', coalesce(d.changes -> 'page' -> 'blocks' <> '[]', d.changes ->> 'page' <> ''))
   else '{}'::jsonb
 end`;
 const datesWith = (changes: typeof changesNow) => sql<Dates>`(

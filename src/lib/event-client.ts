@@ -31,6 +31,8 @@ const EXPLANATIONS: Record<(EventRefusal | SignedOut)["reason"], string> = {
   not_found: "This event is unavailable.",
   conflict: "This event has changed since you last saw it.",
   invalid: "That couldn’t be saved. Check what you entered.",
+  page_too_long: "These notes are too long to save. The limit is 100,000 characters, or 2,000 lines.",
+  unknown_block: "Part of these notes has been removed since. Open them again.",
   owner_only: "Only the person who added this event can change who sees it.",
   must_be_shared: "Only an event just for you can be private. If it repeats, that means on every date.",
   unknown_person: "That person isn’t in this household.",

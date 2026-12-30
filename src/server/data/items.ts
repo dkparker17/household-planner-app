@@ -4,6 +4,9 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { activityLog, householdMembers, tags, type Snapshot } from "../db/schema";
 import type { Database } from "../db/types";
+import type { Block, BlockEdit, SavedPage } from "../../lib/page";
+import { checkPage } from "../page/check";
+import { editBlocks } from "../page/stored";
 import { accessibleTo, type ItemTable } from "./access";
 import { record, type Origin, type Tx } from "./activity";
 import type { Viewer } from "./viewer";
@@ -30,19 +33,36 @@ export type Tagged<Row> = Row & { tagIds: string[] };
 type NotFound = { ok: false; reason: "not_found" };
 /** Changed since the caller last saw it. Carries the latest version to show. */
 type Conflict<Item> = { ok: false; reason: "conflict"; latest: Item };
+/** `unknown_block`: Claude tried to change part of a page that is no longer there. */
+type PageRefusal = "page_too_long" | "unknown_block";
 /** The refusals any item can get. */
 export type ItemRefusal<Item> =
   | NotFound
   | Conflict<Item>
-  | { ok: false; reason: "invalid" | "owner_only" | "unknown_tag" };
+  | { ok: false; reason: "invalid" | "owner_only" | "unknown_tag" | PageRefusal };
 
 // Postgres text can't hold a null character, so refuse it here with a clear answer.
 const storable = (s: string) => !s.includes("\0");
 /** Input checks for the fields every item has. */
 export const itemFields = {
   title: z.string().trim().min(1).max(200).refine(storable),
-  // Not trimmed: spaces and line breaks can mean something in Markdown.
-  page: z.string().max(100_000).refine(storable),
+  /** Checked here, so only a valid page can come out, with its version and plain text. */
+  page: z.array(z.unknown()).transform((blocks, context): SavedPage => {
+    const result = checkPage(blocks);
+    if (result.ok) return result.page;
+    context.addIssue({ code: "custom", message: result.reason });
+    return z.NEVER;
+  }),
+  /** Changes to parts of the page. The page they give is checked as a whole. */
+  edits: z
+    .array(
+      z.strictObject({
+        action: z.enum(["replace", "insert_after", "remove"]),
+        id: z.string().nullable(),
+        blocks: z.array(z.custom<Block>((block) => typeof block === "object" && block !== null)),
+      }),
+    )
+    .min(1),
   visibility: z.enum(["private", "shared"]),
   /** The full set, not additions. Sorted, so the same tags always look the same. */
   tagIds: z
@@ -50,6 +70,18 @@ export const itemFields = {
     .max(20)
     .transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))].sort()),
 };
+/** An item's page as it leaves the server. */
+export type ItemPage = {
+  page: Block[];
+  pageFormat: number;
+  /** The text it was converted from, to compare with. Empty for anything newer. */
+  original: string;
+};
+export const toItemPage = ({ blocks, blocksFormat }: SavedPage, original: string): ItemPage => ({
+  page: blocks,
+  pageFormat: blocksFormat,
+  original,
+});
 /** A day with no time, such as "2027-01-14". */
 export const plainDate = z.iso.date().refine((d) => d >= "2000-01-01" && d <= "2100-12-31");
 const itemId = z.uuid();
@@ -62,6 +94,25 @@ export type Days = { from: string; to: string };
 export const dayRange = z
   .strictObject({ from: plainDate, to: plainDate })
   .refine(({ from, to }) => from <= to && Date.parse(to) - Date.parse(from) <= MAX_DAYS * 86_400_000);
+
+/** Why input was refused. A page that is too long gets its own answer, because the person can fix it. */
+export const refuseInput = (error: z.ZodError) => ({
+  ok: false as const,
+  reason: error.issues.some(({ message }) => message === "too_long") ? ("page_too_long" as const) : ("invalid" as const),
+});
+
+/** Turns edits to parts of a page into the whole page. Call it with the item locked, so nothing is lost. */
+export function withEdits<T extends { page?: SavedPage; edits?: BlockEdit[] }>(
+  { edits, ...changes }: T,
+  current: Block[],
+): { ok: true; changes: Omit<T, "edits"> } | { ok: false; reason: PageRefusal | "invalid" } {
+  if (!edits) return { ok: true, changes };
+  const blocks = editBlocks(current, edits);
+  if (!blocks) return { ok: false, reason: "unknown_block" };
+  const result = checkPage(blocks);
+  if (!result.ok) return { ok: false, reason: result.reason === "too_long" ? "page_too_long" : "invalid" };
+  return { ok: true, changes: { ...changes, page: result.page } };
+}
 
 /** A field set to undefined means "leave it alone", never "clear it". */
 export function onlyGiven<T extends object>(changes: T): T {
@@ -83,6 +134,8 @@ type Kind<Row extends ItemRow, Item> = {
     load: (tx: Tx, itemIds: string[]) => Promise<Map<string, Row["dates"]>>;
     save: (tx: Tx, row: Row, changes: Record<string, unknown>) => Promise<void>;
   };
+  /** The column with text from before pages had blocks. */
+  original: keyof Row & string;
   /** What leaves the server. */
   toItem: (row: Tagged<Row>) => Item;
 };
@@ -263,6 +316,8 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
           before[key] = typeof before[key] === "string" ? new Date(before[key]) : null;
         }
       }
+      // From before pages had blocks. Without any, the page is converted from this text again.
+      if (kind.original in before) Object.assign(before, { blocks: null, blocksFormat: null, blocksText: null });
       return before as Changes;
     },
   };

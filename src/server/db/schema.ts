@@ -16,7 +16,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import type { Block } from "../../lib/page";
+import type { Block, SavedPage } from "../../lib/page";
 import { REPEATS, type Repeats } from "../../lib/repeats";
 import { TAG_COLORS } from "../../lib/tag-colors";
 
@@ -156,7 +156,7 @@ export const tasks = pgTable(
     // No default: code has to say which one it means.
     visibility: text("visibility", { enum: ["private", "shared"] }).notNull(),
     title: text("title").notNull(),
-    /** The task's Markdown page, stored exactly as written. */
+    /** Text from before pages had blocks. Never changed any more, and kept until its conversion is confirmed. */
     notes: text("notes").notNull().default(""),
     ...pageColumns(),
     // A plain date, kept as text, so no time zone can shift it by a day.
@@ -258,7 +258,7 @@ export const events = pgTable(
     visibility: text("visibility", { enum: ["private", "shared"] }).notNull(),
     title: text("title").notNull(),
     location: text("location").notNull().default(""),
-    /** The event's Markdown page, stored exactly as written. */
+    /** Text from before pages had blocks. Never changed any more, and kept until its conversion is confirmed. */
     page: text("page").notNull().default(""),
     ...pageColumns(),
     allDay: boolean("all_day").notNull(),
@@ -354,7 +354,8 @@ export type EventWhen =
 export type DateChanges = {
   title?: string;
   location?: string;
-  page?: string;
+  /** Text if it was saved before pages had blocks. `original` keeps that text after a change. */
+  page?: string | (SavedPage & { original?: string });
   /** A member's ID or "both", spelled out, so it can't be confused with a field that wasn't changed. */
   person?: string;
   when?: EventWhen;

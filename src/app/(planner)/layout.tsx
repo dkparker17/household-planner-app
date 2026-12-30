@@ -5,10 +5,10 @@ import { Nav, PageSlide } from "@/components/nav";
 import { PlannerProvider } from "@/components/planner-provider";
 import { QuickAdd } from "@/components/quick-add";
 import { Contain } from "@/components/reload";
-import { getMembers, getTags } from "@/server/data";
+import { convertOldNotes, getMembers, getTags } from "@/server/data";
 
 export default async function PlannerLayout({ children }: LayoutProps<"/">) {
-  const [members, tags] = await Promise.all([getMembers(), getTags()]);
+  const [members, tags] = await Promise.all([getMembers(), getTags(), convertOldNotes()]);
   return (
     <PlannerProvider members={members} tags={tags}>
       {/* On a phone, the Chat tab shows the panel in place of the main column. */}

@@ -3,6 +3,8 @@ import { and, asc, between, desc, eq, getTableColumns, gt, isNotNull, isNull, or
 import { z } from "zod";
 import { tasks, taskTags } from "../db/schema";
 import type { Database } from "../db/types";
+import type { SavedPage } from "../../lib/page";
+import { storedPage } from "../page/stored";
 import { accessibleTo } from "./access";
 import { FROM_USER, type Origin, type Tx } from "./activity";
 import {
@@ -12,8 +14,12 @@ import {
   isMember,
   itemFields,
   itemStore,
+  toItemPage,
+  type ItemPage,
   onlyGiven,
   plainDate,
+  refuseInput,
+  withEdits,
   type Days,
   type ItemRefusal,
   type Tagged,
@@ -27,13 +33,11 @@ type TaggedRow = Tagged<Row>;
 export type Assignee = string | null;
 
 /** What leaves the server. Household and deletion details stay behind. */
-export type Task = Pick<
-  Row,
-  "id" | "ownerId" | "visibility" | "title" | "notes" | "dueDate" | "priority" | "version"
-> & { assigneeId: Assignee; completedAt: string | null; tagIds: string[] };
+export type Task = Pick<Row, "id" | "ownerId" | "visibility" | "title" | "dueDate" | "priority" | "version"> &
+  ItemPage & { assigneeId: Assignee; completedAt: string | null; tagIds: string[] };
 
 /** A task in a list. Its page can be long, so it is loaded only when the task is opened. */
-export type TaskSummary = Omit<Task, "notes"> & { hasNotes: boolean };
+export type TaskSummary = Omit<Task, keyof ItemPage> & { hasPage: boolean };
 
 export type Refusal = ItemRefusal<Task> | { ok: false; reason: "must_be_shared" | "unknown_assignee" };
 
@@ -41,10 +45,9 @@ export type Result = { ok: true; task: Task } | Refusal;
 /** `changed` is false when there was nothing to do, and so nothing to undo. */
 export type ToggleResult = { ok: true; task: Task; changed: boolean } | Refusal;
 
-const { page, ...shared } = itemFields;
+const { edits, ...shared } = itemFields;
 const fields = {
   ...shared,
-  notes: page,
   dueDate: plainDate.nullable(),
   priority: z.enum(["normal", "high"]),
   assigneeId: z.union([z.literal("both"), z.uuid()]).nullable(),
@@ -53,13 +56,13 @@ const fields = {
 // Strict, so a caller that sends an owner or household is refused rather than ignored.
 const newTask = z.strictObject({
   ...fields,
-  notes: fields.notes.default(""),
+  page: fields.page.prefault([]),
   dueDate: fields.dueDate.default(null),
   priority: fields.priority.default("normal"),
   assigneeId: fields.assigneeId.default(null),
   tagIds: fields.tagIds.default([]),
 });
-const taskChanges = z.strictObject(fields).partial().transform(onlyGiven);
+const taskChanges = z.strictObject({ ...fields, edits }).partial().transform(onlyGiven);
 const taskId = z.uuid();
 const undoAction = z.enum(["complete", "delete"]);
 
@@ -82,15 +85,16 @@ const summaryColumns = {
   priority: tasks.priority,
   version: tasks.version,
   completedAt: tasks.completedAt,
-  hasNotes: sql<boolean>`${tasks.notes} <> ''`,
+  hasPage: sql<boolean>`case when ${tasks.blocks} is null then ${tasks.notes} <> '' else ${tasks.blocks} <> '[]' end`,
   tagIds: tagIdsColumn,
 };
 
 const toAssignee = (row: Pick<Row, "assigneeId" | "forBoth">): Assignee => (row.forBoth ? "both" : row.assigneeId);
 
 /** Always sets both columns, so changing one can't leave the other behind. */
-const toColumns = <T extends { assigneeId?: Assignee }>({ assigneeId, ...rest }: T) => ({
+const toColumns = <T extends { assigneeId?: Assignee; page?: SavedPage }>({ assigneeId, page, ...rest }: T) => ({
   ...rest,
+  ...page,
   ...(assigneeId !== undefined && {
     assigneeId: assigneeId === "both" ? null : assigneeId,
     forBoth: assigneeId === "both",
@@ -98,10 +102,11 @@ const toColumns = <T extends { assigneeId?: Assignee }>({ assigneeId, ...rest }:
 });
 
 function toTask(row: TaggedRow): Task {
-  const { id, ownerId, visibility, title, notes, dueDate, priority, version, tagIds } = row;
+  const { id, ownerId, visibility, title, dueDate, priority, version, tagIds } = row;
   const completedAt = row.completedAt?.toISOString() ?? null;
   const assigneeId = toAssignee(row);
-  return { id, ownerId, assigneeId, visibility, title, notes, dueDate, priority, version, tagIds, completedAt };
+  const page = toItemPage(storedPage(row, row.notes), row.notes);
+  return { id, ownerId, assigneeId, visibility, title, ...page, dueDate, priority, version, tagIds, completedAt };
 }
 
 async function list(db: Database, viewer: Viewer, which: SQL | undefined): Promise<TaskSummary[]> {
@@ -153,7 +158,8 @@ export const taskStore = itemStore<Row, Task>({
   type: "task",
   table: tasks,
   tagPairs: { table: taskTags, itemKey: "taskId" },
-  fields: ["title", "notes", "dueDate", "priority", "assigneeId", "forBoth", "completedAt"],
+  original: "notes",
+  fields: ["title", "notes", "blocks", "blocksFormat", "blocksText", "dueDate", "priority", "assigneeId", "forBoth", "completedAt"],
   toItem: toTask,
 });
 
@@ -179,7 +185,7 @@ export async function createTask(
   origin: Origin = FROM_USER,
 ): Promise<Result> {
   const parsed = newTask.safeParse(input);
-  if (!parsed.success) return { ok: false, reason: "invalid" };
+  if (!parsed.success) return refuseInput(parsed.error);
   const { tagIds, ...rest } = parsed.data;
   const values = toColumns(rest);
 
@@ -201,9 +207,11 @@ export async function updateTask(
   origin: Origin = FROM_USER,
 ): Promise<Result> {
   const parsed = taskChanges.safeParse(input);
-  if (!parsed.success) return { ok: false, reason: "invalid" };
-  const changes = toColumns(parsed.data);
+  if (!parsed.success) return refuseInput(parsed.error);
   return taskStore.withLocked(db, viewer, id, { seen: { version: seenVersion } }, async (tx, row): Promise<Result> => {
+    const edited = withEdits(parsed.data, storedPage(row, row.notes).blocks);
+    if (!edited.ok) return edited;
+    const changes = toColumns(edited.changes);
     const next = { ...row, ...changes };
     const refusal =
       checkOwner(viewer, row, next) ??

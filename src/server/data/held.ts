@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { itemKey } from "../../lib/calendar";
 import { eventDates, events, tasks, type HeldChange, type OldHeldChange } from "../db/schema";
 import type { Database } from "../db/types";
+import { fromMarkdownText } from "../page/markdown";
 import { accessibleTo } from "./access";
 import type { Origin, Tx } from "./activity";
 import {
@@ -45,8 +46,21 @@ type Applied =
   | { ok: true; item: Item; before: number | null }
   | { ok: false; reason: string; latest?: Item; count?: number };
 
+/** Changes saved before pages had blocks hold the whole page as text. */
+function withBlocks({ notes, ...values }: Record<string, unknown>): Record<string, unknown> {
+  const text = notes ?? values.page;
+  return typeof text === "string" ? { ...values, page: fromMarkdownText(text) } : values;
+}
+
+/** Changes can wait for a day, so ones saved by older versions still have to work. */
+export function readHeld(saved: HeldChange | OldHeldChange): HeldChange {
+  const change = withType(saved);
+  if (change.action === "create") return { ...change, input: withBlocks(change.input) };
+  return change.action === "update" ? { ...change, changes: withBlocks(change.changes) } : change;
+}
+
 /** Changes saved before events had no type and called the ID `taskId`. */
-export function readHeld(change: HeldChange | OldHeldChange): HeldChange {
+function withType(change: HeldChange | OldHeldChange): HeldChange {
   if ("type" in change) return change;
   if (change.action === "create") return { type: "task", ...change };
   const { taskId, ...rest } = change;

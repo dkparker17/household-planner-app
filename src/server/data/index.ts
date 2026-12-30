@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { cache } from "react";
 import { getAuth } from "../auth";
 import { answerMessage, type ChatEvent } from "../chat/answer";
@@ -10,6 +11,7 @@ import { getEnv } from "../env";
 import * as activity from "./activity";
 import { FROM_USER } from "./activity";
 import * as chat from "./chat";
+import { convertOldPages } from "./convert";
 import * as events from "./events";
 import * as household from "./household";
 import type { Days } from "./items";
@@ -42,6 +44,22 @@ export const getMembers = cache(async () => {
   const viewer = await requireViewer();
   return household.listMembers(getDb(), viewer);
 });
+
+/** People whose old notes this server has already seen converted. */
+const converted = new Set<string>();
+
+/** Converts notes from before pages had blocks, after the page has been sent. Remove it together with the old text. */
+export async function convertOldNotes() {
+  const viewer = await requireViewer();
+  if (converted.has(viewer.userId)) return;
+  after(async () => {
+    try {
+      if ((await convertOldPages(getDb(), viewer)) === 0) converted.add(viewer.userId);
+    } catch {
+      console.error("[notes] converting old notes failed"); // No details, because the error contains the note.
+    }
+  });
+}
 
 export async function getTasks() {
   const viewer = await requireViewer();

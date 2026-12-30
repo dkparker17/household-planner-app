@@ -16,6 +16,7 @@ import type { Database } from "@/server/db/types";
 import { fakeClaude, results, type Turn } from "./helpers/claude";
 import { createTestDb } from "./helpers/db";
 import { addHousehold } from "./helpers/household";
+import { page } from "./helpers/page";
 
 let db: Database;
 let alex: Viewer;
@@ -121,22 +122,22 @@ describe("events from chat", () => {
   });
 
   it("only changes an event it has looked at, and never over a newer edit or unread notes", async () => {
-    const event = await add({ page: "Bring the form" });
+    const event = await add({ page: page("Bring the form") });
     const edit = (changes: object): Turn => ({ tools: [["update_event", { id: event.id, ...changes }]] });
     const blind = await say([edit({ title: "New" }), done]);
     expect(error(blind.asked[1])).toMatch(/Look the event up first/);
     const { asked } = await say([
       look,
-      edit({ notes: "Gone" }),
+      { tools: [["edit_notes", { id: event.id, edits: [{ action: "insert_after", block: null, markdown: "Gone" }] }]] },
       async () => {
         await updateEvent(db, sam, event.id, event.version, { title: "Orthodontist" });
         return { tools: [["update_event", { id: event.id, title: "Checkup" }]] };
       },
       done,
     ]);
-    expect(error(asked[2])).toMatch(/already has notes/);
+    expect(error(asked[2])).toMatch(/Open it with get_event first/);
     expect(body(asked[3])).toMatchObject({ latest: { title: "Orthodontist" } });
-    expect(await now(event.id)).toMatchObject({ title: "Orthodontist", page: "Bring the form" });
+    expect(await now(event.id)).toMatchObject({ title: "Orthodontist", page: page("Bring the form") });
   });
 
   it("doesn't take a task's ID for an event, or the other way round", async () => {
@@ -554,16 +555,16 @@ describe("repeating events from chat", () => {
 
   it("opens one date with its own notes, and won't write over notes it hasn't read", async () => {
     const { id } = await piano();
-    await updateEvent(db, sam, id, 1, { page: "Bring the score" }, undefined, { scope: "one", date: JAN[1] });
+    await updateEvent(db, sam, id, 1, { page: page("Bring the score") }, undefined, { scope: "one", date: JAN[1] });
     const { asked } = await say([
       look,
-      use(["update_event", { ...one(id, JAN[1]), notes: "x" }], ["get_event", { id, date: JAN[1] }], ["get_event", { id, date: JAN[2] }]),
-      use(["update_event", { ...one(id, JAN[1]), notes: "Bring both scores" }]),
+      use(["edit_notes", { ...one(id, JAN[1]), edits: [{ action: "insert_after", block: null, markdown: "x" }] }], ["get_event", { id, date: JAN[1] }], ["get_event", { id, date: JAN[2] }]),
+      use(["edit_notes", { ...one(id, JAN[1]), edits: [{ action: "replace", block: "b1", markdown: "Bring both scores" }] }]),
       done,
     ]);
-    expect(error(asked[2])).toMatch(/already has notes/);
-    expect([body(asked[2], 1).notes, body(asked[2], 2).notes]).toEqual(["Bring the score", ""]);
-    expect(body(asked[3]).saved).toMatchObject({ notes: "Bring both scores", date: JAN[1] });
+    expect(error(asked[2])).toMatch(/Open it with get_event first/);
+    expect([body(asked[2], 1).notes, body(asked[2], 2).notes]).toEqual([[{ block: "b1", markdown: "Bring the score" }], []]);
+    expect(body(asked[3]).saved).toMatchObject({ notes: [{ block: "b1", markdown: "Bring both scores" }], date: JAN[1] });
   });
 
   it("keeps a private one from the other person's Claude, and off a card once hidden", async () => {

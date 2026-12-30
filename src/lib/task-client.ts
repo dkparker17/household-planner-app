@@ -56,6 +56,8 @@ const EXPLANATIONS: Record<AnyRefusal["reason"], string> = {
   not_found: "This task is unavailable.",
   conflict: "This task has changed since you last saw it.",
   invalid: "That couldn’t be saved. Check what you entered.",
+  page_too_long: "These notes are too long to save. The limit is 100,000 characters, or 2,000 lines.",
+  unknown_block: "Part of these notes has been removed since. Open them again.",
   owner_only: "Only the person who added this task can change who sees it.",
   must_be_shared: "Only a task for you or nobody can be private.",
   unknown_assignee: "That person isn’t in this household.",

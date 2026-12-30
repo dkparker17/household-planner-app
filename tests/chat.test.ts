@@ -22,9 +22,11 @@ import { undoBatch } from "@/server/data/undo";
 import type { Viewer } from "@/server/data/viewer";
 import { activityLog, chatConfirmations, chatMessages, users } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
+import { toMarkdownText } from "@/server/page/markdown";
 import { fakeClaude, results, type Turn } from "./helpers/claude";
 import { createTestDb } from "./helpers/db";
 import { addHousehold } from "./helpers/household";
+import { page } from "./helpers/page";
 
 let db: Database;
 let alex: Viewer;
@@ -67,6 +69,7 @@ async function say(turns: Turn[], { viewer = alex, text = "Hello", timeLimit = 5
 }
 const look: Turn = { tools: [["list_tasks", {}]] };
 const done: Turn = { text: "Done." };
+const edit = (task: Task, ...edits: object[]): Turn => ({ tools: [["edit_notes", { id: task.id, edits }]] });
 const errors = (request: Ask) => results(request).map((r) => r.body.error ?? null);
 
 describe("answering", () => {
@@ -257,13 +260,47 @@ describe("changing tasks", () => {
     expect(await now(task)).toMatchObject({ title: "Buy oat milk", priority: "high" });
   });
 
-  it("must read notes before replacing them", async () => {
-    const task = await add({ notes: "Gate code on the fridge" });
-    const write: Turn = { tools: [["update_task", { id: task.id, notes: "New page" }]] };
-    const { asked } = await say([look, write, { tools: [["get_task", { id: task.id }]] }, look, write, done]);
-    expect(errors(asked[2])[0]).toMatch(/already has notes/);
-    expect(JSON.stringify(results(asked[1]))).not.toContain("Gate code");
-    expect(await now(task)).toMatchObject({ notes: "New page" });
+  it("must read notes before changing them, and changes only the blocks it names", async () => {
+    const before = page("# Shop\n\n- [ ] Milk\n  - oat\n- [ ] Eggs");
+    const task = await add({ page: before });
+    const open: Turn = { tools: [["get_task", { id: task.id }]] };
+    const write: Turn = edit(
+      task,
+      { action: "replace", block: "b2", markdown: "- [x] **Milk**" },
+      { action: "remove", block: "b4", markdown: null },
+      { action: "insert_after", block: "b1", markdown: "For Saturday" },
+      { action: "insert_after", block: null, markdown: "Top" },
+    );
+    const { asked } = await say([look, write, open, look, write, done]);
+    expect(JSON.stringify(results(asked[1]))).not.toContain("Eggs");
+    expect(errors(asked[2])[0]).toMatch(/Open it with get_task first/);
+    expect(results(asked[3])[0].body.notes).toEqual([
+      { block: "b1", markdown: "# Shop" },
+      { block: "b2", markdown: "- [ ] Milk" },
+      { block: "b3", markdown: "- oat", under: "b2" },
+      { block: "b4", markdown: "- [ ] Eggs" },
+    ]);
+    const after = (await now(task))!.page;
+    expect(toMarkdownText(after)).toBe(toMarkdownText(page("Top\n\n# Shop\n\nFor Saturday\n\n- [x] **Milk**\n  - oat")));
+    expect(after[1]).toEqual(before[0]);
+    expect(after[3].id).toBe(before[1].id);
+    expect(after[3].children).toEqual(before[1].children);
+  });
+
+  it("is told when a block isn't on that item, or there is nothing to write", async () => {
+    const [task, second] = [await add({ page: page("Milk") }), await add({ page: page("Eggs") })];
+    const open: Turn = { tools: [["get_task", { id: task.id }], ["get_task", { id: second.id }]] };
+    const { asked } = await say([
+      open,
+      edit(task, { action: "remove", block: "b2", markdown: null }),
+      edit(task, { action: "remove", block: null, markdown: null }),
+      edit(task, { action: "replace", block: "b1", markdown: " " }),
+      done,
+    ]);
+    expect(errors(asked[2])[0]).toMatch(/no block b2/);
+    expect(errors(asked[3])[0]).toMatch(/Say which block/);
+    expect(errors(asked[4])[0]).toMatch(/new text/);
+    expect(await now(task)).toMatchObject({ page: page("Milk"), version: 1 });
   });
 
   it("puts existing tags on by name and refuses unknown ones", async () => {
@@ -316,6 +353,31 @@ describe("waiting for approval", () => {
     const answer = await say([look, { tools }, done], options);
     return { ...answer, card: answer.exchange.confirmation! };
   };
+
+  it("keeps both of two approved edits to the same notes", async () => {
+    const secret = await add({ page: page("Milk\n\nEggs"), visibility: "private" });
+    const write = (block: string, markdown: string): [string, unknown] => [
+      "edit_notes",
+      { id: secret.id, edits: [{ action: "replace", block, markdown }] },
+    ];
+    const { exchange } = await say([
+      { tools: [["get_task", { id: secret.id }]] },
+      { tools: [["update_task", { id: secret.id, visibility: "shared" }], write("b1", "Oat milk"), write("b2", "Six eggs")] },
+      done,
+    ]);
+    const card = exchange.confirmation!;
+    expect(await decide(db, alex, card.id, true)).toMatchObject({ refused: [] });
+    expect(toMarkdownText((await now(secret, sam))!.page)).toBe("Oat milk\n\nSix eggs\n");
+  });
+
+  it("still carries out a change that has been waiting since notes were text", async () => {
+    const task = await add({ visibility: "private" });
+    const { card } = await hold([["update_task", { id: task.id, visibility: "shared" }]]);
+    const old = { type: "task", action: "update", id: task.id, version: 1, changes: { visibility: "shared", notes: "- Milk" } };
+    await db.update(chatConfirmations).set({ changes: [old as never] }).where(eq(chatConfirmations.id, card.id));
+    expect(await decide(db, alex, card.id, true)).toMatchObject({ refused: [] });
+    expect(await now(task, sam)).toMatchObject({ page: [{ type: "bulletListItem" }] });
+  });
 
   it("never deletes until the button is pressed, and typing yes doesn't count", async () => {
     const task = await add();
@@ -393,7 +455,7 @@ describe("waiting for approval", () => {
   it("doesn't share as approved if the task was edited meanwhile", async () => {
     const secret = await add({ visibility: "private" });
     const { card } = await hold([["update_task", { id: secret.id, visibility: "shared" }]]);
-    await updateTask(db, alex, secret.id, secret.version, { notes: "Now with a secret" });
+    await updateTask(db, alex, secret.id, secret.version, { page: page("Now with a secret") });
     expect(await decide(db, alex, card.id, true)).toMatchObject({ refused: [{ index: 0, reason: "conflict" }] });
     expect(await now(secret, sam)).toBeNull();
   });

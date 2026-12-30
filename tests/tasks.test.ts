@@ -17,6 +17,7 @@ import { tasks } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
 import { createTestDb } from "./helpers/db";
 import { addHousehold } from "./helpers/household";
+import { page } from "./helpers/page";
 
 let db: Database;
 let owner: Viewer;
@@ -283,12 +284,12 @@ describe("changes made at the same time", () => {
     const task = await add();
     const saved = await updateTask(db, other, task.id, task.version, { title: "Oat milk" });
     if (!saved.ok) throw new Error(saved.reason);
-    expect(await updateTask(db, owner, task.id, task.version, { notes: "Two" })).toEqual({
+    expect(await updateTask(db, owner, task.id, task.version, { page: page("Two") })).toEqual({
       ok: false,
       reason: "conflict",
       latest: saved.task,
     });
-    expect(await stored(task.id)).toMatchObject({ title: "Oat milk", notes: "" });
+    expect(await stored(task.id)).toMatchObject({ title: "Oat milk", blocks: [] });
   });
 
   it("completes a task even though someone just edited it", async () => {
@@ -330,11 +331,11 @@ describe("undo", () => {
     const task = await add();
     const done = await setTaskCompleted(db, owner, task.id, true);
     if (!done.ok) throw new Error(done.reason);
-    await updateTask(db, other, task.id, done.task.version, { notes: "Got two" });
+    await updateTask(db, other, task.id, done.task.version, { page: page("Got two") });
     expect(await undoTask(db, owner, task.id, "complete", done.task.version)).toMatchObject({
       ok: false,
       reason: "conflict",
-      latest: { notes: "Got two" },
+      latest: { page: page("Got two") },
     });
   });
 
@@ -394,24 +395,33 @@ describe("input", () => {
 });
 
 describe("the task's page", () => {
-  it("is stored exactly as written, up to 100,000 characters", async () => {
-    const page = "\n    indented code\n\n- [ ] milk  \n<b>not html</b> 🥛\r\n\n";
-    const task = await add({ notes: page });
-    expect(await getTask(db, other, task.id)).toMatchObject({ ok: true, task: { notes: page } });
-    const long = "x".repeat(100_000);
-    expect(await updateTask(db, owner, task.id, task.version, { notes: long })).toMatchObject({
-      ok: true,
-      task: { notes: long },
-    });
+  it("is stored as its blocks, with their plain text, up to 100,000 characters", async () => {
+    const blocks = page("# Shop\n\n- [ ] milk\n  - oat\n\n<b>not html</b> 🥛");
+    const task = await add({ page: blocks });
+    expect(await getTask(db, other, task.id)).toMatchObject({ ok: true, task: { page: blocks, pageFormat: 1, original: "" } });
+    expect(await stored(task.id)).toMatchObject({ blocksText: "Shop\nmilk\noat\n<b>not html</b> 🥛", notes: "" });
+    const long = page("x".repeat(100_000));
+    expect(await updateTask(db, owner, task.id, task.version, { page: long })).toMatchObject({ ok: true, task: { page: long } });
+    const longer = page("x".repeat(100_001));
+    expect(await updateTask(db, owner, task.id, 2, { page: longer })).toEqual({ ok: false, reason: "page_too_long" });
+  });
+
+  it("refuses text, and blocks it doesn't know", async () => {
+    const task = await add();
+    const [block] = page("Milk");
+    const unsafe = { ...block, content: [{ type: "link", href: "javascript:alert(1)", content: [] }] };
+    for (const wrong of ["Milk", [{ ...block, type: "image" }], [unsafe], [block, block]]) {
+      expect(await updateTask(db, owner, task.id, 1, { page: wrong as never })).toEqual({ ok: false, reason: "invalid" });
+    }
   });
 
   it("stays out of lists, which only say whether there is one", async () => {
-    await add({ title: "with", notes: "A long page" });
+    await add({ title: "with", page: page("A long page") });
     await add({ title: "without" });
     const list = await listTasks(db, owner);
     // By title, because tasks created in the same instant have no fixed order.
-    const hasNotes = Object.fromEntries(list.map((t) => [t.title, t.hasNotes]));
-    expect(hasNotes).toEqual({ with: true, without: false });
+    const hasPage = Object.fromEntries(list.map((t) => [t.title, t.hasPage]));
+    expect(hasPage).toEqual({ with: true, without: false });
     expect(JSON.stringify(list)).not.toContain("A long page");
   });
 });

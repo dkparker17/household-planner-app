@@ -19,6 +19,7 @@ import { activityLog, tasks } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
 import { createTestDb } from "./helpers/db";
 import { addHousehold } from "./helpers/household";
+import { page } from "./helpers/page";
 
 let db: Database;
 let owner: Viewer;
@@ -144,7 +145,7 @@ describe("who can see an entry", () => {
   it("still hides the private period if the task is shared again later", async () => {
     const task = await add();
     await ok(updateTask(db, owner, task.id, 1, { visibility: "private", title: "Secret" }));
-    await ok(updateTask(db, owner, task.id, 2, { notes: "Hidden" }));
+    await ok(updateTask(db, owner, task.id, 2, { page: page("Hidden") }));
     await ok(updateTask(db, owner, task.id, 3, { visibility: "shared", title: "Party" }));
     // Not the two switches, nor the edit between them.
     expect(await seenBy(other)).toEqual(["create Party"]);
@@ -162,9 +163,9 @@ describe("who can see an entry", () => {
 
   it("sends the names of changed fields, never their old or new values", async () => {
     const task = await add();
-    await ok(updateTask(db, owner, task.id, 1, { notes: "A long page", priority: "high" }));
+    await ok(updateTask(db, owner, task.id, 1, { page: page("A long page"), priority: "high" }));
     const [latest] = (await listActivity(db, other)).filter((a) => a.action === "update");
-    expect(latest.changed).toEqual(["notes", "priority"]);
+    expect(latest.changed).toEqual(["blocks", "blocksText", "priority"]);
     expect(Object.keys(latest).sort()).toEqual(
       ["action", "actorId", "changed", "createdAt", "dates", "id", "itemId", "itemType", "source", "title"].sort(),
     );
@@ -176,7 +177,7 @@ describe("undoing a chat message", () => {
   it("restores every kind of change at once", async () => {
     const red = await createTag(db, owner, { name: crypto.randomUUID().slice(0, 8), color: "coral" });
     if (!red.ok) throw new Error(red.reason);
-    const edited = await add({ title: "Edit me", notes: "Page", dueDate: "2027-03-14", tagIds: [red.tag.id] });
+    const edited = await add({ title: "Edit me", page: page("Page"), dueDate: "2027-03-14", tagIds: [red.tag.id] });
     const finished = await add({ title: "Finish me" });
     const removed = await add({ title: "Delete me" });
     const from = chat();
@@ -187,7 +188,7 @@ describe("undoing a chat message", () => {
         owner,
         edited.id,
         1,
-        { title: "Edited", notes: "", dueDate: null, priority: "high", assigneeId: other.userId, tagIds: [] },
+        { title: "Edited", page: [], dueDate: null, priority: "high", assigneeId: other.userId, tagIds: [] },
         from,
       ),
     );
@@ -228,7 +229,7 @@ describe("undoing a chat message", () => {
     const from = chat();
     await ok(updateTask(db, owner, kept.id, 1, { title: "By Claude" }, from));
     await ok(updateTask(db, owner, undone.id, 1, { title: "By Claude" }, from));
-    const latest = await ok(updateTask(db, other, kept.id, 2, { notes: "Mine" }));
+    const latest = await ok(updateTask(db, other, kept.id, 2, { page: page("Mine") }));
     expect(await undoBatch(db, owner, from.batchId)).toEqual({
       ok: true,
       undone: [undone.id],
@@ -242,10 +243,10 @@ describe("undoing a chat message", () => {
     const task = await add();
     const from = chat();
     await ok(updateTask(db, owner, task.id, 1, { title: "By Claude" }, from));
-    await ok(updateTask(db, other, task.id, 2, { notes: "Mine" }));
+    await ok(updateTask(db, other, task.id, 2, { page: page("Mine") }));
     await ok(setTaskCompleted(db, owner, task.id, true, from));
     expect(await undoBatch(db, owner, from.batchId)).toMatchObject({ undone: [], skipped: [{ id: task.id }] });
-    expect(await open(task)).toMatchObject({ title: "By Claude", notes: "Mine", version: 4 });
+    expect(await open(task)).toMatchObject({ title: "By Claude", page: page("Mine"), version: 4 });
   });
 
   it("reveals nothing about a task the other person has since hidden", async () => {

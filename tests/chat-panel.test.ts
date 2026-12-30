@@ -11,6 +11,7 @@ import {
 } from "@/lib/chat-words";
 import { isKnownChange } from "@/lib/known-change";
 import type { Activity, ChatEvent, Confirmation, Exchange, Member, Tag } from "@/server/data";
+import { page } from "./helpers/page";
 
 type Held = Confirmation["changes"][number];
 
@@ -146,15 +147,27 @@ describe("what the button will do", () => {
   };
 
   it("shows every new value", () => {
-    expect(say(change({ title: "Oat milk", dueDate: null, assigneeId: "s", priority: "high", tagIds: ["t1"], notes: "x" }))).toBe(
+    expect(say(change({ title: "Oat milk", dueDate: null, assigneeId: "s", priority: "high", tagIds: ["t1"], page: page("x") }))).toBe(
       "Change “Milk” | New title: “Oat milk” | No due date | For Sam | High priority | Tags: Errands | Replace the notes",
     );
-    expect(say(change({ notes: "", tagIds: [], assigneeId: null, visibility: "private" }))).toBe(
+    expect(say(change({ page: [], tagIds: [], assigneeId: null, visibility: "private" }))).toBe(
       "Change “Milk” | For nobody in particular | No tags | Clear the notes | Hidden from Sam",
     );
     expect(say(change({ assigneeId: "both" }))).toBe("Change “Milk” | For both of you");
     expect(say({ type: "task", action: "create", input: { title: "Gift", visibility: "private", dueDate: "2026-12-31" }, title: "Gift" })).toMatch(
       /^Add “Gift” \| Private \| Due .*31/,
+    );
+  });
+
+  it("shows what an edit would write in the notes, and how much it would take out", () => {
+    const edits = [
+      { action: "insert_after", id: null, blocks: page("- [ ] Eggs\n- [ ] Flour") },
+      { action: "replace", id: "t1", blocks: page("**Oat** milk") },
+      { action: "remove", id: "t2", blocks: [] },
+      { action: "remove", id: "t3", blocks: [] },
+    ];
+    expect(say(change({ edits }))).toBe(
+      "Change “Milk” | Add to the notes: “Eggs, Flour” | Change 1 part of the notes to: “Oat milk” | Remove 2 parts of the notes",
     );
   });
 

@@ -1,4 +1,4 @@
-import type { Confirmation, NewEvent, NewTask, Which } from "@/server/data";
+import type { Confirmation, EventChanges, NewEvent, NewTask, TaskChanges, Which } from "@/server/data";
 import { REPEATS, type Repeats } from "./repeats";
 
 // A page left open during an update can be sent cards made by newer code. It may only offer to
@@ -17,18 +17,20 @@ const CHANGES: { [Action in Held["action"]]: Fields<Extract<Held, { action: Acti
   tag: { type: true, action: true, title: true, id: true, newTags: true, dates: true, about: true },
 };
 
-const TASK: Fields<NewTask> = {
+const TASK: Fields<NewTask | TaskChanges> = {
   title: true,
-  notes: true,
+  page: true,
+  edits: true,
   dueDate: true,
   priority: true,
   assigneeId: true,
   visibility: true,
   tagIds: true,
 };
-const EVENT: Fields<NewEvent> = {
+const EVENT: Fields<NewEvent | EventChanges> = {
   title: true,
   page: true,
+  edits: true,
   location: true,
   person: true,
   visibility: true,

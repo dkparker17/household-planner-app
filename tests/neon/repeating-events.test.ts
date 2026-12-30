@@ -8,6 +8,7 @@ import { eventDates, events } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
 import { addHousehold } from "../helpers/household";
 import { createNeonTestDb } from "../helpers/neon";
+import { page } from "../helpers/page";
 
 let a: Database;
 let b: Database;
@@ -41,11 +42,11 @@ it("stores, reads and lists the same dates through the real driver", async () =>
   const event = await add({ when: at("2027-03-09") });
   const tag = await createTag(a, owner, { name: "Music", color: "blue" });
   if (!tag.ok) throw new Error(tag.reason);
-  const change = { title: "Exam", page: "Notes", tagIds: [tag.tag.id], when: at("2027-03-17") };
+  const change = { title: "Exam", page: page("Notes"), tagIds: [tag.tag.id], when: at("2027-03-17") };
   await updateEvent(a, owner, event.id, 1, change, undefined, one("2027-03-16"));
   await deleteEvent(a, owner, event.id, undefined, one("2027-03-23"));
   const opened = await getEvent(b, other, event.id, "2027-03-16");
-  expect(opened).toMatchObject({ event: { title: "Exam", page: "Notes", tagIds: [tag.tag.id], when: { startsAt: "2027-03-17T21:00:00.000Z" } } });
+  expect(opened).toMatchObject({ event: { title: "Exam", page: page("Notes"), tagIds: [tag.tag.id], when: { startsAt: "2027-03-17T21:00:00.000Z" } } });
   await deleteTag(a, owner, tag.tag.id);
   // An hour earlier in UTC once the clocks have changed.
   expect(await listEvents(b, other, { from: "2027-03-08", to: "2027-03-31" })).toMatchObject({

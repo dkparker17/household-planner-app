@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Repeats } from "../../lib/repeats";
 import { activityLog, events, LINKABLE, links, tasks } from "../db/schema";
@@ -42,7 +42,8 @@ const fromTask = ({ completedAt, ...task }: Pick<typeof tasks.$inferSelect, keyo
   ...task,
   completed: completedAt !== null,
 });
-const fromEvent = (event: typeof events.$inferSelect): LinkedItem => ({
+const { page: _page, blocks: _blocks, blocksText: _text, ...eventFields } = getTableColumns(events);
+const fromEvent = (event: Omit<typeof events.$inferSelect, "page" | "blocks" | "blocksText">): LinkedItem => ({
   type: "event",
   id: event.id,
   title: event.title,
@@ -91,7 +92,7 @@ export async function listLinks(
     and(inArray(table.id, ids), accessibleTo(viewer, table), isNull(table.deletedAt));
   const [foundTasks, foundEvents] = await Promise.all([
     db.select(taskFields).from(tasks).where(visible(tasks)),
-    db.select().from(events).where(visible(events)),
+    db.select(eventFields).from(events).where(visible(events)),
   ]);
   const found = [...foundTasks.map(fromTask), ...foundEvents.map(fromEvent)];
   return { ok: true, links: found.sort((one, two) => ids.indexOf(one.id) - ids.indexOf(two.id)) };
@@ -125,7 +126,7 @@ export async function findToLink(
       .orderBy(sql`${tasks.completedAt} is not null, ${tasks.updatedAt} desc, ${tasks.id}`)
       .limit(limit),
     db
-      .select()
+      .select(eventFields)
       .from(events)
       .where(suits(events))
       .orderBy(

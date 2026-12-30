@@ -14,12 +14,11 @@ const newTags = z
   .describe(
     "Names of tags that don't exist yet, only if the person asked for them. Each waits for the person to press a button, then is created and added to this item.",
   );
-const notes = z.string().describe("The item's page, in Markdown. Replaces the whole page.");
+const notes = z.string().describe("Notes for the new item, in Markdown.");
 
 const taskId = z.string().describe("The task's ID, from list_tasks.");
 const taskDetails = z
   .object({
-    notes,
     dueDate: z.string().nullable().describe("YYYY-MM-DD, or null for no date."),
     priority: z.enum(["normal", "high"]),
     assignee: z
@@ -56,11 +55,27 @@ const eventDetails = z
       .string()
       .describe("Only if the person gives the time in another place, such as Asia/Tokyo. Otherwise times are in the person's own time zone."),
     location: z.string(),
-    notes,
     tags,
     newTags,
   })
   .partial().shape;
+
+const edits = z
+  .array(
+    z.strictObject({
+      action: z
+        .enum(["replace", "insert_after", "remove"])
+        .describe('"replace" changes that block and keeps what is under it. "remove" also removes what is under it.'),
+      block: z.string().nullable().describe('The block, such as "b3", exactly as shown. Null only to insert at the start.'),
+      markdown: z
+        .string()
+        .nullable()
+        .describe('The new text, with its list mark or #, such as "- [ ] Milk". Several blocks at once are fine. Null to remove.'),
+    }),
+  )
+  .min(1)
+  // Checked here, not in the schema, because the API doesn't take a limit there.
+  .refine((edits) => edits.length <= 50);
 
 const TOOLS = {
   list_tasks: {
@@ -69,15 +84,15 @@ const TOOLS = {
     input: z.strictObject({ titleContains }),
   },
   get_task: {
-    description: "Opens one task with its notes and links. Needed before changing notes that already exist.",
+    description: "Opens one task with its notes and links. Needed before changing its notes.",
     input: z.strictObject({ id: taskId }),
   },
   create_task: {
     description: "Adds a task owned by the signed-in person.",
-    input: z.strictObject({ title: z.string(), visibility, ...taskDetails }),
+    input: z.strictObject({ title: z.string(), visibility, notes: notes.optional(), ...taskDetails }),
   },
   update_task: {
-    description: "Changes a task. Leave out anything that should stay as it is.",
+    description: "Changes a task, except its notes. Leave out anything that should stay as it is.",
     input: z.strictObject({
       id: taskId,
       title: z.string().optional(),
@@ -104,16 +119,16 @@ const TOOLS = {
   },
   get_event: {
     description:
-      "Opens one event with its notes and links. Needed before changing notes that already exist. For a repeating event, give the date.",
+      "Opens one event with its notes and links. Needed before changing its notes. For a repeating event, give the date.",
     input: z.strictObject({ id: eventId, date: date.optional() }),
   },
   create_event: {
     description: "Adds a calendar event owned by the signed-in person.",
-    input: z.strictObject({ title: z.string(), start, person, visibility, repeats: repeats.optional(), ...eventDetails }),
+    input: z.strictObject({ title: z.string(), start, person, visibility, repeats: repeats.optional(), notes: notes.optional(), ...eventDetails }),
   },
   update_event: {
     description:
-      "Changes an event. Leave out anything that should stay as it is. For every date of a repeating event, give the new start and end for the date you send, and the others move by as much.",
+      "Changes an event, except its notes. Leave out anything that should stay as it is. For every date of a repeating event, give the new start and end for the date you send, and the others move by as much.",
     input: z.strictObject({
       id: eventId,
       date: date.optional(),
@@ -124,6 +139,16 @@ const TOOLS = {
       person: person.optional(),
       visibility: visibility.optional(),
       ...eventDetails,
+    }),
+  },
+  edit_notes: {
+    description:
+      "Changes parts of a task's or event's notes, and leaves the rest exactly as it is. Open the item first with get_task or get_event, which show its blocks.",
+    input: z.strictObject({
+      id: z.string().describe("The task's or event's ID."),
+      date: date.optional(),
+      which: which.optional(),
+      edits,
     }),
   },
   link_items: {
@@ -148,7 +173,7 @@ export type Call = { [N in ToolName]: { name: N; input: z.infer<(typeof TOOLS)[N
  * formats are too complex together. These have the most optional fields, so they go without.
  * Nothing depends on strict mode: `parse` checks every call.
  */
-const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event"] satisfies ToolName[];
+const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event", "edit_notes"] satisfies ToolName[];
 
 /** Generated from the schemas above, so what Claude is told and what we check can't differ. */
 export const toolDefinitions: Anthropic.Tool[] = Object.entries(TOOLS).map(([name, tool]) => {

@@ -20,6 +20,7 @@ import { activityLog, events, eventTags } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
 import { createTestDb } from "./helpers/db";
 import { addHousehold } from "./helpers/household";
+import { page } from "./helpers/page";
 
 let db: Database;
 let owner: Viewer;
@@ -293,7 +294,7 @@ describe("listing days", () => {
   );
 
   it("leaves out deleted events, and says only whether there is a page", async () => {
-    await add({ title: "Page", page: "Bring the form" });
+    await add({ title: "Page", page: page("Bring the form") });
     const gone = await add({ title: "Gone" });
     await ok(deleteEvent(db, owner, gone.id));
     const result = await listEvents(db, other, { from: "2027-01-01", to: "2027-01-31" });
@@ -332,9 +333,9 @@ describe("checking input", () => {
     expect(await createEvent(db, owner, input)).toEqual({ ok: false, reason: "invalid" });
   });
 
-  it("keeps the page exactly as written", async () => {
-    const page = "  # Notes\n\n- [ ] form  \n";
-    expect((await add({ page })).page).toBe(page);
+  it("keeps every block of the page", async () => {
+    const blocks = page("# Notes\n\n- [ ] form");
+    expect((await add({ page: blocks })).page).toEqual(blocks);
   });
 });
 
@@ -461,11 +462,11 @@ describe("activity and undo", () => {
 
   it("undoes a message that changed both tasks and events, exactly", async () => {
     const health = await tag("Health");
-    const before = await add({ person: other.userId, tagIds: [health], location: "Main St", page: "Form" });
+    const before = await add({ person: other.userId, tagIds: [health], location: "Main St", page: page("Form") });
     const gone = await add({ title: "Gone", when: allDay("2027-01-20", "2027-01-22") });
     const from = chat();
     await ok(updateEvent(db, owner, before.id, 1, { when: allDay("2027-03-01"), person: "both", tagIds: [] }, from));
-    await ok(updateEvent(db, owner, before.id, 2, { location: "", page: "" }, from));
+    await ok(updateEvent(db, owner, before.id, 2, { location: "", page: [] }, from));
     await ok(deleteEvent(db, owner, gone.id, from));
     const made = await add({ title: "New" }, owner, from);
     const task = await createTask(db, owner, { title: "Buy milk", visibility: "shared" }, from);

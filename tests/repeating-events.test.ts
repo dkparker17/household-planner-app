@@ -21,6 +21,7 @@ import { activityLog, eventDates, events } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
 import { createTestDb } from "./helpers/db";
 import { addHousehold } from "./helpers/household";
+import { page } from "./helpers/page";
 
 let db: Database;
 let owner: Viewer;
@@ -108,9 +109,9 @@ describe("listing", () => {
 
 describe("changing one date", () => {
   it("leaves the rest alone and keeps only what changed", async () => {
-    const event = await add({ location: "School", page: "Bring music" });
+    const event = await add({ location: "School", page: page("Bring music") });
     const moved = await ok(edit(event, { when: at("2027-01-13", "17:00", "18:00"), title: "Piano exam" }, one("2027-01-12")));
-    expect(moved).toMatchObject({ date: "2027-01-12", title: "Piano exam", location: "School", page: "Bring music", version: 2 });
+    expect(moved).toMatchObject({ date: "2027-01-12", title: "Piano exam", location: "School", page: page("Bring music"), version: 2 });
     expect(await lines("2027-01-05", "2027-01-19")).toEqual([
       "2027-01-05 Piano 2027-01-05T22:00",
       "2027-01-12 Piano exam 2027-01-13T23:00",
@@ -133,8 +134,8 @@ describe("changing one date", () => {
     const event = await add();
     const tag = await createTag(db, owner, { name: "Music", color: "blue" });
     if (!tag.ok) throw new Error(tag.reason);
-    const changed = await ok(edit(event, { person: other.userId, tagIds: [tag.tag.id], page: "Long page" }, one("2027-01-12"), other));
-    expect(changed).toMatchObject({ person: other.userId, tagIds: [tag.tag.id], page: "Long page" });
+    const changed = await ok(edit(event, { person: other.userId, tagIds: [tag.tag.id], page: page("Long page") }, one("2027-01-12"), other));
+    expect(changed).toMatchObject({ person: other.userId, tagIds: [tag.tag.id], page: page("Long page") });
     const [, listed] = await list();
     expect(listed).toMatchObject({ person: other.userId, tagIds: [tag.tag.id], hasPage: true });
     expect(listed).not.toHaveProperty("page");
@@ -143,7 +144,7 @@ describe("changing one date", () => {
     expect((await list())[1].tagIds).toEqual([]);
     expect(await ok(getEvent(db, owner, event.id, "2027-01-12"))).toMatchObject({ tagIds: [] });
 
-    await ok(edit(changed, { person: "both", tagIds: [], page: "" }, one("2027-01-12")));
+    await ok(edit(changed, { person: "both", tagIds: [], page: [] }, one("2027-01-12")));
     expect(await saved(event.id)).toEqual([]);
   });
 

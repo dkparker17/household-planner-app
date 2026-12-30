@@ -11,6 +11,8 @@ import { getTask, listTasks, type Task, type TaskSummary } from "../data/tasks";
 import type { Viewer } from "../data/viewer";
 import type { Database } from "../db/types";
 import { itemKey } from "../../lib/calendar";
+import { PAGE_FORMAT, type Block, type BlockEdit } from "../../lib/page";
+import { fromMarkdownText, toMarkdownText } from "../page/markdown";
 import { firstName } from "./prompt";
 import { parse, type Call } from "./schemas";
 import { daysOf, describeWhen, resolveWhen } from "./times";
@@ -29,6 +31,8 @@ const PROBLEMS: Record<string, string> = {
   must_be_shared: "An item for the other person, or for both, has to be shared.",
   unknown_assignee: "That person isn't in this household.",
   unknown_person: "That person isn't in this household.",
+  page_too_long: "Notes can hold 100,000 characters and 2,000 blocks. That would be too long.",
+  unknown_block: "One of those blocks is no longer there. Open the item again and use the blocks it shows.",
   unknown_tag: "One of those tags no longer exists.",
   ends_before_start: "It has to end after it starts, and a last date can't be before the first.",
   which_dates: "This event repeats now. Look it up again, then say which dates.",
@@ -43,12 +47,14 @@ type AnyItem = Task | TaskSummary | PlannerEvent | EventSummary;
 type Create = Extract<Call, { name: "create_task" | "create_event" }>;
 type Which = Extract<HeldChange, { action: "delete" }>["dates"];
 type Update = Extract<Call, { name: "update_task" | "update_event" }>;
-type ChangeCall = Create | Update | Extract<Call, { name: "complete_task" | "delete_task" | "delete_event" }>;
+type EditNotes = Extract<Call, { name: "edit_notes" }>;
+type ChangeCall = Create | Update | EditNotes | Extract<Call, { name: "complete_task" | "delete_task" | "delete_event" }>;
 
 /** What Claude last saw of an item. An edit is refused if the item has changed since. */
 type Seen = Pick<AnyItem, "version" | "visibility" | "tagIds"> & {
   type: ItemType;
-  notesUnread: boolean;
+  /** Undefined if it has notes that Claude hasn't read. */
+  page?: Block[];
   /** Only events have these. */
   when?: PlannerEvent["when"];
   repeats?: PlannerEvent["repeats"];
@@ -81,6 +87,9 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
   const types = new Map<string, ItemType>();
   /** New tags already on the card, so asking twice doesn't list them twice. */
   const offered = new Set<string>();
+  /** Short names for the blocks shown to Claude. Each keeps its name all through this answer. */
+  const blockNames = new Map<string, string>();
+  const namedBlocks = new Map<string, { itemId: string; id: string }>();
   let holdEverything = false;
   let calls = 0;
 
@@ -90,6 +99,23 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
     if (userId === viewer.userId) return "me";
     return other?.id === userId ? firstName(other.name) : "someone else";
   };
+  function nameOf(itemId: string, { id }: Block): string {
+    const key = `${itemId} ${id}`;
+    const name = blockNames.get(key) ?? `b${blockNames.size + 1}`;
+    blockNames.set(key, name);
+    namedBlocks.set(name, { itemId, id });
+    return name;
+  }
+  /** Each block as Markdown under its short name, and which block it is indented under. */
+  const describePage = (itemId: string, page: Block[], under?: string): Record<string, string>[] =>
+    page.flatMap((block) => {
+      const name = nameOf(itemId, block);
+      const markdown = toMarkdownText([{ ...block, children: [] }]).trimEnd();
+      return [{ block: name, markdown, ...(under && { under }) }, ...describePage(itemId, block.children, name)];
+    });
+  const canRead = (item: Item) => item.pageFormat <= PAGE_FORMAT;
+  const notesOf = (item: Item) => (canRead(item) ? describePage(item.id, item.page) : "They can't be shown right now.");
+
   function describe(item: AnyItem) {
     const shared = {
       id: item.id,
@@ -105,7 +131,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
         ...describeWhen(item.when, timeZone),
         ...(item.repeats && { repeats: item.repeats, ...(item.date ? { date: item.date } : { timesAreFor: "its first date" }) }),
         location: item.location,
-        ...("page" in item ? { notes: item.page } : { hasNotes: item.hasPage }),
+        ...("page" in item ? { notes: notesOf(item) } : { hasNotes: item.hasPage }),
       };
     }
     return {
@@ -114,18 +140,18 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
       dueDate: item.dueDate,
       priority: item.priority,
       done: item.completedAt !== null,
-      ...("notes" in item ? { notes: item.notes } : { hasNotes: item.hasNotes }),
+      ...("page" in item ? { notes: notesOf(item) } : { hasNotes: item.hasPage }),
     };
   }
-  function remember(item: AnyItem, notesUnread: boolean) {
+  function remember(item: AnyItem, page: Block[] | undefined) {
     const { version, visibility, tagIds } = item;
     const own = "when" in item ? { type: "event" as const, when: item.when, repeats: item.repeats } : { type: "task" as const };
     types.set(item.id, own.type);
-    seen.set(itemKey(item), { version, visibility, tagIds, notesUnread, ...own });
+    seen.set(itemKey(item), { version, visibility, tagIds, page, ...own });
   }
   /** Remembers a whole item that is about to be shown to Claude. */
   function show(item: Item) {
-    remember(item, false);
+    remember(item, canRead(item) ? item.page : undefined);
     return describe(item);
   }
 
@@ -134,9 +160,8 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
     const listed = found.slice(0, LISTED);
     for (const item of listed) {
       const before = seen.get(itemKey(item));
-      const hasNotes = "when" in item ? item.hasPage : item.hasNotes;
       // Notes already read at this same version still count as read.
-      remember(item, hasNotes && !(before?.version === item.version && !before.notesUnread));
+      remember(item, item.hasPage ? (before?.version === item.version ? before.page : undefined) : []);
     }
     return {
       items: listed.map(describe),
@@ -209,10 +234,25 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
     return date ? { scope: "one", date } : "Say which date, exactly as list_events gave it.";
   }
 
+  /** Claude's edits, with each block's real ID and the new text as blocks. */
+  function toEdits({ id: itemId, edits }: EditNotes["input"]): BlockEdit[] | string {
+    const planned: BlockEdit[] = [];
+    for (const { action, block, markdown } of edits) {
+      const named = block === null ? null : namedBlocks.get(block);
+      if (named === undefined || (named && named.itemId !== itemId)) return `This item has no block ${block}. Use the blocks it shows.`;
+      if (!named && action !== "insert_after") return "Say which block.";
+      const blocks = action === "remove" ? [] : fromMarkdownText(markdown ?? "");
+      if (action !== "remove" && blocks.length === 0) return "Give the new text in markdown. To take a block away, use remove.";
+      planned.push({ action, id: named?.id ?? null, blocks });
+    }
+    return planned;
+  }
+
   /** Works out the exact change, using only items Claude has looked at in this answer. */
   async function prepare(call: ChangeCall): Promise<HeldChange | string> {
-    const type = typeOf(call.name);
     const item = lookedUp(call.input);
+    if (call.name === "edit_notes" && !item) return "Open it first, with get_task or get_event. For a repeating event, send its date too.";
+    const type = call.name === "edit_notes" ? item!.type : typeOf(call.name);
     const dates = datesFor(call.input, item);
     if ("id" in call.input) {
       if (item?.type !== type) return `Look the ${type} up first, with list_${type}s or get_${type}.${type === "event" ? " For a repeating event, send its date too." : ""}`;
@@ -222,14 +262,18 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
         return { type, action: "delete", id, ...aboutDates(dates, item) };
       }
       if (call.name === "complete_task") return { type, action: "complete", id, completed: call.input.completed };
+      if (call.name === "edit_notes") {
+        if (!item.page) return `Open it with get_${type} first, so you can see its notes.`;
+        const edits = toEdits(call.input);
+        if (typeof edits === "string") return edits;
+        return { type, action: "update", id, version: item.version, changes: { edits }, ...aboutDates(dates, item) };
+      }
     }
 
     const edit = call as Create | Update;
-    const { title, visibility, notes } = edit.input;
-    if (notes !== undefined && item?.notesUnread) {
-      return `This ${type} already has notes. Open it with get_${type} first, so nothing is lost.`;
-    }
-    const values: Record<string, unknown> = { title, visibility, [type === "event" ? "page" : "notes"]: notes };
+    const { title, visibility } = edit.input;
+    const values: Record<string, unknown> = { title, visibility };
+    if ("notes" in edit.input && edit.input.notes !== undefined) values.page = fromMarkdownText(edit.input.notes);
     const who = "person" in edit.input ? edit.input.person : "assignee" in edit.input ? edit.input.assignee : undefined;
     if (who) {
       const id = who === "nobody" ? null : toPerson(who);
@@ -393,9 +437,9 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
       for (const [i, call] of allowed.entries()) {
         if (typeof call === "string") continue;
         if (call.name.startsWith("create_")) touched.add(blocks[i].id);
-        if (call.name === "update_task" || call.name === "update_event" || call.name === "complete_task") {
+        if (["update_task", "update_event", "complete_task", "edit_notes"].includes(call.name) && "id" in call.input) {
           // Several single dates of one event count one by one.
-          const date = call.name === "update_event" && call.input.which === "one" ? call.input.date : undefined;
+          const date = "which" in call.input && call.input.which === "one" ? call.input.date : undefined;
           touched.add(itemKey({ id: call.input.id, date }));
         }
         if (call.name === "link_items") touched.add(call.input.id).add(call.input.otherId);

@@ -6,6 +6,8 @@ type Result = { ok: true } | { ok: false; reason: Reason };
 
 const STATUS: Record<Reason, number> = {
   invalid: 400,
+  page_too_long: 422,
+  unknown_block: 422,
   signed_out: 401,
   owner_only: 403,
   not_found: 404,

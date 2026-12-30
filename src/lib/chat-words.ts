@@ -2,6 +2,7 @@ import type { Activity, Confirmation, EventWhen, Exchange, Member, NewEvent, Pro
 import type { ChatRefusal } from "./chat-client";
 import { dayAndTime, eventDays, repeatText } from "./calendar";
 import { formatDay, localDate } from "./dates";
+import { plainText, type BlockEdit } from "./page";
 import type { Repeats } from "./repeats";
 import { isTimeZone, momentIn, originalTime } from "./time-zone";
 
@@ -44,6 +45,9 @@ const FIELDS: Record<string, string> = {
   tagIds: "tags",
   location: "place",
   page: "notes",
+  blocks: "notes",
+  blocksFormat: "notes",
+  blocksText: "notes",
   personId: "person",
   allDay: "time",
   startsAt: "time",
@@ -143,6 +147,19 @@ function describeDates(change: Held, today: string): string[] {
   }
   return details;
 }
+/** What Claude would write in the notes, and how much it would take out. */
+function describeEdits(edits: BlockEdit[]): string[] {
+  const parts = (number: number) => (number === 1 ? "1 part" : `${number} parts`);
+  const text = (action: BlockEdit["action"]) =>
+    plainText(edits.filter((edit) => edit.action === action).flatMap((edit) => edit.blocks)).replaceAll("\n", ", ");
+  const short = (words: string) => (words.length > 200 ? `${words.slice(0, 200).toWellFormed()}…` : words);
+  const count = (action: BlockEdit["action"]) => edits.filter((edit) => edit.action === action).length;
+  return [
+    ...(count("insert_after") ? [`Add to the notes: “${short(text("insert_after"))}”`] : []),
+    ...(count("replace") ? [`Change ${parts(count("replace"))} of the notes to: “${short(text("replace"))}”`] : []),
+    ...(count("remove") ? [`Remove ${parts(count("remove"))} of the notes`] : []),
+  ];
+}
 type Known = { members: Member[]; tags: Tag[]; today: string };
 
 /** Spells out what the button will do, with the new values, so nobody approves something they can't see. */
@@ -192,9 +209,11 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
   if (change.newTags) details.push(`New ${change.newTags.length > 1 ? "tags" : "tag"}: ${change.newTags.join(", ")}`);
   if (values.location) details.push(`At ${values.location}`);
   else if (values.location === "" && change.action === "update") details.push("No place");
-  const notes = change.type === "event" ? values.page : values.notes;
-  if (notes) details.push(change.action === "create" ? "With notes" : "Replace the notes");
-  else if (notes === "" && change.action === "update") details.push("Clear the notes");
+  if (Array.isArray(values.page)) {
+    if (values.page.length > 0) details.push(change.action === "create" ? "With notes" : "Replace the notes");
+    else if (change.action === "update") details.push("Clear the notes");
+  }
+  if (Array.isArray(values.edits)) details.push(...describeEdits(values.edits as BlockEdit[]));
 
   if (change.action === "create") {
     return { what: `Add ${name}`, details: [values.visibility === "private" ? "Private" : "Shared", ...details] };

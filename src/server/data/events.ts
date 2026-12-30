@@ -13,8 +13,10 @@ import {
   type Repeats,
 } from "../../lib/repeats";
 import { isTimeZone } from "../../lib/time-zone";
-import { events, eventTags, type EventWhen } from "../db/schema";
+import { events, eventTags, type DateChanges, type EventWhen } from "../db/schema";
 import type { Database } from "../db/types";
+import type { SavedPage } from "../../lib/page";
+import { convertOld, storedPage } from "../page/stored";
 import { accessibleTo } from "./access";
 import { FROM_USER, type Origin, type Tx } from "./activity";
 import {
@@ -34,8 +36,12 @@ import {
   isMember,
   itemFields,
   itemStore,
+  toItemPage,
+  type ItemPage,
   onlyGiven,
   plainDate,
+  refuseInput,
+  withEdits,
   type Days,
   type ItemRefusal,
   type Tagged,
@@ -50,7 +56,7 @@ export type { EventWhen } from "../db/schema";
 /** Who an event is for: one member's ID, or "both". Never empty, so nobody has to guess what a blank means. */
 export type Person = string;
 /** What leaves the server. Household and deletion details stay behind. */
-export type PlannerEvent = Pick<Row, "id" | "ownerId" | "visibility" | "title" | "location" | "page" | "version"> & {
+export type PlannerEvent = Pick<Row, "id" | "ownerId" | "visibility" | "title" | "location" | "version"> & ItemPage & {
   person: Person;
   when: EventWhen;
   tagIds: string[];
@@ -60,7 +66,7 @@ export type PlannerEvent = Pick<Row, "id" | "ownerId" | "visibility" | "title" |
   date: string | null;
 };
 /** An event in a list. Its page can be long, so it is loaded only when the event is opened. */
-export type EventSummary = Omit<PlannerEvent, "page"> & { hasPage: boolean };
+export type EventSummary = Omit<PlannerEvent, keyof ItemPage> & { hasPage: boolean };
 
 export type EventRefusal =
   | ItemRefusal<PlannerEvent>
@@ -90,7 +96,7 @@ const when = z.discriminatedUnion("allDay", [
     timeZone: z.string().regex(/^[A-Za-z]/).refine(isTimeZone),
   }),
 ]);
-const { title, page, visibility, tagIds } = itemFields;
+const { title, page, edits, visibility, tagIds } = itemFields;
 const fields = {
   title,
   location: z
@@ -110,11 +116,11 @@ const fields = {
 const newEvent = z.strictObject({
   ...fields,
   location: fields.location.default(""),
-  page: page.default(""),
+  page: page.prefault([]),
   tagIds: tagIds.default([]),
   repeats: fields.repeats.default(null),
 });
-const eventChanges = z.strictObject(fields).partial().transform(onlyGiven);
+const eventChanges = z.strictObject({ ...fields, edits }).partial().transform(onlyGiven);
 
 export type NewEvent = z.input<typeof newEvent>;
 export type EventChanges = z.input<typeof eventChanges>;
@@ -164,17 +170,27 @@ const fromRepeats = (repeats: Repeats | null): Rule => ({
 
 /** The event as a whole, with the times of its first date. */
 function toEvent(row: Tagged<Row>): PlannerEvent {
-  const { id, ownerId, visibility, title, location, page, version, tagIds } = row;
+  const { id, ownerId, visibility, title, location, version, tagIds } = row;
+  const page = toItemPage(storedPage(row, row.page), row.page);
   const person = row.personId ?? "both";
   const when = toWhen(row);
-  return { id, ownerId, person, visibility, title, location, page, version, when, tagIds, repeats: toRepeats(row), date: null };
+  return { id, ownerId, person, visibility, title, location, ...page, version, when, tagIds, repeats: toRepeats(row), date: null };
 }
 
 /** The event on one date. Expects a date that it falls on. */
-const toEventOn = (row: Tagged<EventRow>, date: string): PlannerEvent => ({
-  ...onDate(toEvent(row), date, row.dates),
-  date,
-});
+function toEventOn(row: Tagged<EventRow>, date: string): PlannerEvent {
+  const { page, ...changes } = row.dates[date]?.changes ?? {};
+  return {
+    ...onDate(toEvent(row), date, { ...row.dates, [date]: { deleted: false, changes } }),
+    ...(page !== undefined && toItemPage(savedOn(page), originalOn(page))),
+    date,
+  };
+}
+
+type DatePage = NonNullable<DateChanges["page"]>;
+/** One date's own page, which is still text if it was saved before pages had blocks. */
+const savedOn = (page: DatePage): SavedPage => (typeof page === "string" ? convertOld(page) : page);
+const originalOn = (page: DatePage) => (typeof page === "string" ? page : (page.original ?? ""));
 
 const fallsOn = (row: EventRow, date: string) =>
   hasDate({ when: toWhen(row), repeats: toRepeats(row), dates: row.dates }, date);
@@ -183,10 +199,14 @@ export const eventStore = itemStore<EventRow, PlannerEvent>({
   type: "event",
   table: events,
   tagPairs: { table: eventTags, itemKey: "eventId" },
+  original: "page",
   fields: [
     "title",
     "location",
     "page",
+    "blocks",
+    "blocksFormat",
+    "blocksText",
     "personId",
     "allDay",
     "startsAt",
@@ -290,8 +310,9 @@ export async function listEvents(
     sql`(${date}::date + ${plus}::int)::timestamp at time zone 'UTC'`;
   // Every column except the long ones.
   const { page: _, blocks: _blocks, blocksText: _text, ...columns } = getTableColumns(events);
+  const hasPage = sql<boolean>`case when ${events.blocks} is null then ${events.page} <> '' else ${events.blocks} <> '[]' end`;
   const rows = await db
-    .select({ ...columns, hasPage: sql<boolean>`${events.page} <> ''`, tagIds: tagIdsColumn, dates: datesWithoutPages })
+    .select({ ...columns, hasPage, tagIds: tagIdsColumn, dates: datesWithoutPages })
     .from(events)
     .where(
       and(
@@ -306,11 +327,11 @@ export async function listEvents(
     )
     .orderBy(asc(events.createdAt), asc(events.id));
   const found = rows.flatMap(({ hasPage, ...summary }) => {
-    const row = { ...summary, page: "", blocks: null, blocksText: null };
+    const row = { ...summary, page: "", blocks: [], blocksText: "" };
     // A date with its own page brings its own `hasPage`, which replaces the event's.
     return (row.repeats ? spread(row, parsed.data) : [toEvent(row)]).map((event) => ({ hasPage, ...event }));
   });
-  return { ok: true, events: found.sort(inOrder).map(({ page: _, ...event }) => event) };
+  return { ok: true, events: found.sort(inOrder).map(({ page: _, pageFormat: _format, original: _original, ...event }) => event) };
 }
 
 /** One event with its page, for opening it. With a date, a repeating event as it is on that date. */
@@ -342,11 +363,11 @@ export async function createEvent(
   origin: Origin = FROM_USER,
 ): Promise<EventResult> {
   const parsed = newEvent.safeParse(input);
-  if (!parsed.success) return { ok: false, reason: "invalid" };
-  const { tagIds, person, when, repeats, ...rest } = parsed.data;
+  if (!parsed.success) return refuseInput(parsed.error);
+  const { tagIds, person, when, repeats, page, ...rest } = parsed.data;
   const times = await toTimes(db, when);
   if ("ok" in times) return times;
-  const values = { ...rest, ...times, ...fromRepeats(repeats), personId: toPersonId(person) };
+  const values = { ...rest, ...page, ...times, ...fromRepeats(repeats), personId: toPersonId(person) };
 
   return db.transaction(async (tx): Promise<EventResult> => {
     const refusal =
@@ -358,7 +379,7 @@ export async function createEvent(
   });
 }
 
-type Edit = z.output<typeof eventChanges>;
+type Edit = Omit<z.output<typeof eventChanges>, "edits">;
 type Saved = { ok: true; event: PlannerEvent };
 type By = { viewer: Viewer; origin: Origin };
 
@@ -377,7 +398,7 @@ async function changeAll(
   { date, reset = false }: { date?: string; reset?: boolean },
   { viewer, origin }: By,
 ): Promise<Saved | EventRefusal> {
-  const { person, when, repeats, ...rest } = edit;
+  const { person, when, repeats, page, ...rest } = edit;
   const opened = date !== undefined && fallsOn(row, date) ? date : null;
   // Times typed for a date that is gone would move the first date there instead.
   if (when && date !== undefined && !opened) return { ok: false, reason: "not_found" };
@@ -387,6 +408,7 @@ async function changeAll(
   if (times && "ok" in times) return times;
   const changes = {
     ...rest,
+    ...page,
     ...times,
     ...(repeats !== undefined && fromRepeats(repeats)),
     ...(person !== undefined && { personId: toPersonId(person) }),
@@ -427,12 +449,19 @@ async function changeOne(
   date: string,
   { viewer, origin }: By,
 ): Promise<Saved | EventRefusal> {
-  const { visibility, repeats, when, ...rest } = edit;
+  const { visibility, repeats, when, page, ...rest } = edit;
   if (visibility !== undefined || repeats !== undefined) return { ok: false, reason: "all_dates_only" };
   const times = when && (await toTimes(tx, when));
   if (times && "ok" in times) return times;
-  const changes = { ...row.dates[date]?.changes, ...rest, ...(times && { when: toWhen(times) }) };
-  const usual = toEventOn({ ...row, dates: {} }, date);
+  const before = row.dates[date]?.changes;
+  const original = before?.page === undefined ? "" : originalOn(before.page);
+  const changes = {
+    ...before,
+    ...rest,
+    ...(page && { page: { ...page, ...(original && { original }) } }),
+    ...(times && { when: toWhen(times) }),
+  };
+  const usual = { ...toEventOn({ ...row, dates: {} }, date), page: storedPage(row, row.page) };
   const personId = toPersonId(changes.person ?? usual.person);
   const refusal = (await checkPerson(tx, viewer, { ...row, personId })) ?? (await checkTags(tx, viewer, rest.tagIds));
   if (refusal) return refusal;
@@ -457,11 +486,16 @@ export async function updateEvent(
   dates?: Which,
 ): Promise<EventResult> {
   const parsed = z.tuple([eventChanges, which]).safeParse([input, dates]);
-  if (!parsed.success) return { ok: false, reason: "invalid" };
-  const [edit, on] = parsed.data;
+  if (!parsed.success) return refuseInput(parsed.error);
+  const [changesGiven, on] = parsed.data;
   const by = { viewer, origin };
   const seen = { version: seenVersion };
   const result = await eventStore.withLocked(db, viewer, id, { seen }, async (tx, row): Promise<EventResult> => {
+    // Edits are to the page of the date that was open.
+    const opened = on?.date !== undefined && fallsOn(row, on.date) ? toEventOn(row, on.date) : toEvent(row);
+    const edited = withEdits(changesGiven, opened.page);
+    if (!edited.ok) return edited;
+    const edit = edited.changes;
     if (on?.scope === "one") {
       return fallsOn(row, on.date) ? changeOne(tx, row, edit, on.date, by) : { ok: false, reason: "not_found" };
     }
