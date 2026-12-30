@@ -876,10 +876,6 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** whether the plan is sensible is still up to Claude, which is why the card shows every date.
 
-## Known issues
-
-- `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
-
 ## 93. Every note has the same icon
 
 **Chosen:** a note shows one fixed page icon in the list and beside its title, in the same place as a dashboard's icon. It isn't stored, and it isn't a button.
@@ -887,3 +883,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** choosing an icon for each note, like a dashboard. The household has a few dashboards, and an icon helps to tell them apart. Notes are many and short-lived, so choosing one would be a small chore each time.
 
 **Cost:** the icon says "this is a note", not which note it is. Choosing one later needs a migration.
+
+## Known issues
+
+- `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
