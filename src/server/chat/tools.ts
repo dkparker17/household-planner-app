@@ -4,6 +4,7 @@ import type { Origin } from "../data/activity";
 import { holdChanges } from "../data/chat";
 import { getEvent, listEvents, type EventSummary, type PlannerEvent } from "../data/events";
 import { applyChange, type HeldChange, type Item, type ItemType } from "../data/held";
+import { listLinks, setLinked } from "../data/links";
 import type { Member } from "../data/household";
 import { listTags, type Tag } from "../data/tags";
 import { getTask, listTasks, type Task, type TaskSummary } from "../data/tasks";
@@ -61,6 +62,8 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
   /** Every existing or new item changed by this message, or asked to be. */
   const touched = new Set<string>();
   const waiting = new Set<string>();
+  /** The type of every item shown to Claude, including ones only seen as a link. */
+  const types = new Map<string, ItemType>();
   /** New tags already on the card, so asking twice doesn't list them twice. */
   const offered = new Set<string>();
   let holdEverything = false;
@@ -101,6 +104,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
   function remember(item: AnyItem, notesUnread: boolean) {
     const { version, visibility, tagIds } = item;
     const own = "when" in item ? { type: "event" as const, when: item.when } : { type: "task" as const };
+    types.set(item.id, own.type);
     seen.set(item.id, { version, visibility, tagIds, notesUnread, ...own });
   }
   /** Remembers a whole item that is about to be shown to Claude. */
@@ -275,6 +279,27 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
     };
   }
 
+  async function linksOf(type: ItemType, id: string) {
+    const found = await listLinks(db, viewer, { type, id });
+    if (!found.ok) return [];
+    found.links.forEach((link) => types.set(link.id, link.type));
+    return found.links.map((link) => ({ id: link.id, type: link.type, title: link.title }));
+  }
+
+  async function link({ id, otherId, linked }: Extract<Call, { name: "link_items" }>["input"]): Promise<Outcome> {
+    const [type, otherType] = [types.get(id), types.get(otherId)];
+    if (!type || !otherType) return problem("Look both items up first, and use their IDs exactly.");
+    // Refused rather than held. A link is quick to ask for again, and grants nothing.
+    if (touched.size > MAX_CHANGED) {
+      return problem(
+        `One message can't change more than ${MAX_CHANGED} items, so this wasn't done and isn't waiting. Say so, and offer to do it in their next message.`,
+      );
+    }
+    const result = await setLinked(db, viewer, { type, id }, { type: otherType, id: otherId }, linked, origin);
+    if (!result.ok) return problem(result.reason === "invalid" ? "An item can't be linked to itself." : PROBLEMS.not_found);
+    return { content: { [result.changed ? "saved" : "alreadyThatWay"]: linked ? "linked" : "not linked" } };
+  }
+
   async function run(call: Call | string): Promise<Outcome> {
     if (typeof call === "string") return problem(call);
     switch (call.name) {
@@ -288,8 +313,11 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
         const found = await (call.name === "get_task" ? getTask : getEvent)(db, viewer, call.input.id);
         // A malformed ID gets the same answer as an unknown one.
         if (!found.ok) return problem(PROBLEMS.not_found);
-        return { content: show("task" in found ? found.task : found.event) };
+        const item = "task" in found ? found.task : found.event;
+        return { content: { ...show(item), links: await linksOf(typeOf(call.name), item.id) } };
       }
+      case "link_items":
+        return link(call.input);
       default:
         return change(call);
     }
@@ -310,6 +338,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
         if (call.name === "update_task" || call.name === "update_event" || call.name === "complete_task") {
           touched.add(call.input.id);
         }
+        if (call.name === "link_items") touched.add(call.input.id).add(call.input.otherId);
       }
       if (touched.size > MAX_CHANGED) holdEverything = true;
 
@@ -317,6 +346,9 @@ export function createToolbox({ db, viewer, members, messageId, timeZone }: Sett
       for (const [i, block] of blocks.entries()) {
         const { content, isError } =
           i < allowed.length ? await run(allowed[i]) : problem("Too many steps for one message. Finish up now.");
+        const { saved } = content as { saved?: { id?: string } };
+        // From here on, a new item counts under its own ID, so linking it doesn't count it twice.
+        if (saved?.id && touched.delete(block.id)) touched.add(saved.id);
         results.push({
           type: "tool_result",
           tool_use_id: block.id,

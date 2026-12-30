@@ -56,7 +56,7 @@ const TOOLS = {
     input: z.strictObject({ titleContains }),
   },
   get_task: {
-    description: "Opens one task with its notes. Needed before changing notes that already exist.",
+    description: "Opens one task with its notes and links. Needed before changing notes that already exist.",
     input: z.strictObject({ id: taskId }),
   },
   create_task: {
@@ -90,7 +90,7 @@ const TOOLS = {
     }),
   },
   get_event: {
-    description: "Opens one event with its notes. Needed before changing notes that already exist.",
+    description: "Opens one event with its notes and links. Needed before changing notes that already exist.",
     input: z.strictObject({ id: eventId }),
   },
   create_event: {
@@ -106,6 +106,15 @@ const TOOLS = {
       person: person.optional(),
       visibility: visibility.optional(),
       ...eventDetails,
+    }),
+  },
+  link_items: {
+    description:
+      "Links two items, or unlinks them. Works for tasks and events in any combination. The link shows on both. Neither item changes otherwise.",
+    input: z.strictObject({
+      id: z.string().describe("One item's ID."),
+      otherId: z.string().describe("The other item's ID."),
+      linked: z.boolean().describe("True to link them, false to unlink them."),
     }),
   },
   delete_event: {
