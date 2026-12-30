@@ -6,21 +6,18 @@ import { Client, Pool } from "pg";
 import { assertDatabaseMatchesEnvironment } from "@/server/db/guard";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
+import { pooled } from "../../scripts/roles";
 import { limitTransactions } from "./limited";
 
 export function devUrls() {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
-  const { DATABASE_URL, DATABASE_URL_UNPOOLED, PRODUCTION_DATABASE_HOST } = process.env;
-  if (!DATABASE_URL || !DATABASE_URL_UNPOOLED || !PRODUCTION_DATABASE_HOST) {
-    throw new Error("Set DATABASE_URL, DATABASE_URL_UNPOOLED and PRODUCTION_DATABASE_HOST in .env.local.");
+  // Tests make databases, so they need the owner. The app's own DATABASE_URL may be the limited role.
+  const { DATABASE_URL_UNPOOLED, PRODUCTION_DATABASE_HOST } = process.env;
+  if (!DATABASE_URL_UNPOOLED || !PRODUCTION_DATABASE_HOST) {
+    throw new Error("Set DATABASE_URL_UNPOOLED and PRODUCTION_DATABASE_HOST in .env.local.");
   }
-  for (const url of [DATABASE_URL, DATABASE_URL_UNPOOLED]) {
-    assertDatabaseMatchesEnvironment(url, { PRODUCTION_DATABASE_HOST });
-  }
-  if (!new URL(DATABASE_URL).hostname.split(".")[0].endsWith("-pooler")) {
-    throw new Error("DATABASE_URL must be Neon's pooled connection string for this test.");
-  }
-  return { pooled: DATABASE_URL, direct: DATABASE_URL_UNPOOLED };
+  assertDatabaseMatchesEnvironment(DATABASE_URL_UNPOOLED, { PRODUCTION_DATABASE_HOST });
+  return { pooled: pooled(DATABASE_URL_UNPOOLED), direct: DATABASE_URL_UNPOOLED };
 }
 
 async function asAdmin(url: string, run: (client: Client) => Promise<unknown>) {
@@ -54,7 +51,8 @@ async function mayBecomeTheApp(client: Client) {
  * is never touched. Call `drop` when finished.
  */
 export async function createNeonTestDb(connections: number) {
-  const { pooled, direct } = devUrls();
+  const urls = devUrls();
+  const { direct } = urls;
   const name = `planner_test_${crypto.randomUUID().replaceAll("-", "")}`;
   const inTestDatabase = (url: string) => Object.assign(new URL(url), { pathname: `/${name}` }).toString();
   const pools: Pool[] = [];
@@ -68,7 +66,7 @@ export async function createNeonTestDb(connections: number) {
     await asAdmin(inTestDatabase(direct), (c) => migrate(drizzle(c), { migrationsFolder: "./drizzle" }));
     await asAdmin(direct, mayBecomeTheApp);
     const instances: Database[] = Array.from({ length: connections }, () => {
-      const pool = new Pool({ connectionString: inTestDatabase(pooled), max: 3 });
+      const pool = new Pool({ connectionString: inTestDatabase(urls.pooled), max: 3 });
       pools.push(pool);
       return limitTransactions(drizzle(pool, { schema }));
     });
