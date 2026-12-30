@@ -544,7 +544,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 59. Claude has to say which dates, and the server fills in the card
 
-**Status:** built, tested with a fake Claude. Not yet tried with the real one.
+**Status:** built. Tested with a fake Claude, then confirmed by a member with the real one on the live site.
 
 **Chosen:** for a repeating event, Claude's tools need "one" or "all", and the date it was listed under. Leaving that out is refused with a message telling Claude to ask the person. The server remembers what Claude saw of each date, so a change to one date starts from that date's own time, tags and notes.
 
