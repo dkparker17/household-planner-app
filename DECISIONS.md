@@ -140,6 +140,8 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 16. Task notes are a Markdown page
 
+**Status:** replaced by decision 60, except that lists still leave the page out.
+
 **Chosen:** the existing `notes` column holds up to 100,000 characters of Markdown, saved exactly as written. Titles are still trimmed, but notes aren't, because spaces and line breaks can mean something in Markdown.
 
 **Lists leave the page out.** They say only whether a task has notes. The page is loaded when the task is opened, so checking for changes every 5 seconds doesn't resend long documents.
@@ -562,7 +564,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 60. Pages are stored as the editor's blocks, not Markdown
 
-**Status:** approved. The format is built, and nothing uses it yet. This replaces decision 16 once the editor ships.
+**Status:** in use for tasks and events. This replaces decision 16.
 
 **Chosen:** each page is saved as BlockNote's own JSON blocks, with a format version. Every paragraph, heading and list item is a block with its own ID. Markdown is only for exporting, and for Claude to draft new content.
 
@@ -570,7 +572,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **BlockNote over Tiptap:** both passed the same tests, and a test page let each be tried on an iPhone before choosing. BlockNote's list items are separate blocks, which suits edits by ID. Tiptap puts them inside lists. BlockNote's paid or GPL "xl" packages aren't used.
 
-**Cost:** the format belongs to one library, which hasn't reached version 1. The format version, our own list of allowed blocks and the export are the way out. BlockNote adds about 290 KB to the first page opened, against 160 KB for Tiptap. Short paragraphs take about 8 times the space of their text.
+**Cost:** the format belongs to one library, which hasn't reached version 1. The format version, our own list of allowed blocks and the export are the way out. BlockNote with its own menus added about 290 KB to the first page opened, against 160 KB for Tiptap. Without them it is about 200 KB (decision 65). Short paragraphs take about 8 times the space of their text.
 
 ## 61. Our own rules decide what a page may contain
 
@@ -589,6 +591,54 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** BlockNote's server converter. It adds `window` and `document` to the whole server process, and the Claude SDK then refuses to start because it thinks it is in a browser.
 
 **Cost:** we keep the two in step ourselves. A test opens every converted sample in BlockNote's own schema and expects it back unchanged.
+
+## 63. Old notes are converted when read, and saved as blocks later
+
+**Chosen:** an old note opens as blocks straight away, converted from its text in memory. After the deploy, the first time each person opens the app, the server saves blocks for everything that person may see. Private notes are converted only for their owner.
+
+**Block IDs from a conversion are numbered,** not random. The same text gives the same page every time, so a block can be edited by ID before the page has been saved.
+
+**Nothing written is touched.** The original text stays in its own column and can be opened with "Show original". Versions and change times stay the same, because nobody changed anything. Each save checks that the note is still unconverted, so it can't overwrite an edit made at the same moment.
+
+**Rejected:** converting in a migration. It would need the converter in SQL, and one bad note could stop the deploy.
+
+**Cost:** two ways to read a page until the original text is deleted. That needs its own migration, and approval.
+
+## 64. Claude's edits are stored as edits
+
+**Chosen:** Claude gets each block with a short name, such as `b3`, and answers with replace, insert or remove. The server turns short names back into real IDs, and only for the item they were shown for. Real IDs are 36 characters long, so this saves tokens and leaves less to copy wrongly.
+
+**A change waiting for approval holds the edits, not the finished page.** Two approved changes to one page then both apply. Two finished pages would overwrite each other. The edits are applied while the item is locked, and the whole page is checked again.
+
+**All or nothing.** If one block is gone, none of the edits is made and Claude is told to look again.
+
+**Cost:** Claude has to open an item before changing its notes, which is one more step.
+
+## 65. The editor's core, with our own toolbar
+
+**Chosen:** only `@blocknote/core`, without BlockNote's React package and menus. The toolbar uses the app's own buttons, with full-size touch targets, and it stays at the top of the dialog while the page scrolls. The editor is loaded only when an item is opened.
+
+**`prosemirror-tables` is now listed directly,** at the version BlockNote already installs, for adding and removing table rows and columns.
+
+**Tab indents only in lists and tables.** Elsewhere it moves on, so nobody using a keyboard gets stuck.
+
+**Cost:** no drag handles and no "/" menu. We maintain the toolbar.
+
+## 66. Opening a page is never a change
+
+**Chosen:** the editor fills in small details when it opens a page, such as an empty last line. The form compares with the page as the editor first showed it, so only real edits count. Without this, just looking at an item could cause a conflict for the other person.
+
+**Pasted content is cleaned in the browser** down to what the server allows, keeping the words. The server still checks everything itself.
+
+## 67. Unsaved text stays on the device
+
+**Chosen:** typed text is kept in the browser's `localStorage` until it is saved or discarded. It records the version it was typed on. If the item changed since, the person chooses, exactly as with any other conflict.
+
+**One person at a time.** Drafts belong to whoever is signed in. They are deleted at sign-out and when someone else signs in, and another open tab can't put them back.
+
+**Rejected:** saving drafts on the server, or saving as you type. Both would send half-finished private thoughts to the database, and the other person could see an unfinished shared page.
+
+**Cost:** a draft doesn't follow the person to another device, and it isn't encrypted. A session that simply expires leaves drafts there until someone signs in.
 
 ## Known issues
 
