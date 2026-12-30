@@ -1,8 +1,9 @@
 import "server-only";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { cache } from "react";
+import { type Appearance, isBrightness, isColorScheme } from "../../lib/appearance";
 import { getAuth } from "../auth";
 import { answerMessage, type ChatEvent } from "../chat/answer";
 import { connectToClaude } from "../chat/claude";
@@ -43,6 +44,20 @@ export async function requireViewer(): Promise<Viewer> {
 export async function isSignedIn(): Promise<boolean> {
   return (await getViewer()).ok;
 }
+
+const BRIGHTNESS_COOKIE = "brightness";
+
+/** How to draw the page, for its very first bytes. Also works for someone who isn't signed in. */
+export const getAppearance = cache(async (): Promise<Appearance> => {
+  const saved = (await cookies()).get(BRIGHTNESS_COOKIE)?.value;
+  const brightness = isBrightness(saved) ? saved : "device";
+  try {
+    const result = await getViewer();
+    return { brightness, colorScheme: result.ok ? await household.getColorScheme(getDb(), result.viewer) : "warm" };
+  } catch {
+    return { brightness, colorScheme: "warm" }; // The page itself reports what went wrong.
+  }
+});
 
 export const getMembers = cache(async () => {
   const viewer = await requireViewer();
@@ -222,6 +237,27 @@ export const tagApi = {
   update: (id: string, input: unknown) =>
     asViewer((v) => tags.updateTag(getDb(), v, id, input as Partial<tags.NewTag>)),
   remove: (id: string) => asViewer((v) => tags.deleteTag(getDb(), v, id)),
+};
+
+export const appearanceApi = {
+  /** The color scheme is saved to the account. The brightness goes in a cookie, so it stays on this device. */
+  update: ({ colorScheme, brightness }: Record<string, unknown>) =>
+    asViewer(async (v) => {
+      const known =
+        (colorScheme === undefined || isColorScheme(colorScheme)) && (brightness === undefined || isBrightness(brightness));
+      if (!known) return { ok: false as const, reason: "invalid" as const };
+      if (colorScheme !== undefined) await household.setColorScheme(getDb(), v, colorScheme);
+      if (brightness !== undefined) {
+        // Set by the server, because Safari forgets a script's cookies after a week.
+        (await cookies()).set(BRIGHTNESS_COOKIE, brightness, {
+          maxAge: 60 * 60 * 24 * 400, // The longest browsers allow.
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+        });
+      }
+      return { ok: true as const };
+    }),
 };
 
 export const activityApi = {

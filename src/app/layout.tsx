@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { getAppearance } from "@/server/data";
 import "./globals.css";
+import { CANVAS } from "./mark";
 
 export const metadata: Metadata = {
   title: { default: "Household Planner", template: "%s · Household Planner" },
@@ -14,11 +16,30 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { viewportFit: "cover", themeColor: "#f3e9dc" };
+// The browser's own bars can't read theme variables, so these repeat canvas from globals.css.
+const CANVASES = { warm: { light: CANVAS, dark: "#1c1511" }, pink: { light: "#fbe3ea", dark: "#2b131f" } };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export async function generateViewport(): Promise<Viewport> {
+  const { colorScheme, brightness } = await getAppearance();
+  const { light, dark } = CANVASES[colorScheme];
+  return {
+    viewportFit: "cover",
+    // Colors the empty page too, while the styles are still on their way.
+    colorScheme: brightness === "device" ? "light dark" : brightness,
+    themeColor:
+      brightness === "device"
+        ? [
+            { media: "(prefers-color-scheme: light)", color: light },
+            { media: "(prefers-color-scheme: dark)", color: dark },
+          ]
+        : { light, dark }[brightness],
+  };
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { colorScheme, brightness } = await getAppearance();
   return (
-    <html lang="en">
+    <html lang="en" data-scheme={colorScheme} data-brightness={brightness}>
       <body className="min-h-svh antialiased">{children}</body>
     </html>
   );
