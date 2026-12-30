@@ -314,6 +314,66 @@ export const eventTags = pgTable(
   ],
 );
 
+/** What can be linked. A new type adds its name here, two columns to `links`, and widens one check. */
+export const LINKABLE = ["task", "event"] as const;
+
+/**
+ * One row for each pair of items ever linked. Neither end is first: they are kept in a fixed
+ * order, so the same pair can't be saved twice. Unlinking keeps the row, so it can be undone.
+ * A link never changes the items or their versions. Otherwise, linking a shared item to a
+ * private one would show the other person that something happened.
+ */
+export const links = pgTable(
+  "links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id").notNull(),
+    aType: text("a_type", { enum: LINKABLE }).notNull(),
+    aId: uuid("a_id").notNull(),
+    bType: text("b_type", { enum: LINKABLE }).notNull(),
+    bId: uuid("b_id").notNull(),
+    // Worked out by Postgres, so each end can have a real foreign key.
+    aTaskId: uuid("a_task_id").generatedAlwaysAs(sql`case when a_type = 'task' then a_id end`),
+    aEventId: uuid("a_event_id").generatedAlwaysAs(sql`case when a_type = 'event' then a_id end`),
+    bTaskId: uuid("b_task_id").generatedAlwaysAs(sql`case when b_type = 'task' then b_id end`),
+    bEventId: uuid("b_event_id").generatedAlwaysAs(sql`case when b_type = 'event' then b_id end`),
+    /** Goes up by one each time it is linked or unlinked, so a stale undo can be refused. */
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    /** Set while the pair is unlinked. */
+    removedAt: instant("removed_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "links_a_task_in_household",
+      columns: [t.householdId, t.aTaskId],
+      foreignColumns: [tasks.householdId, tasks.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "links_a_event_in_household",
+      columns: [t.householdId, t.aEventId],
+      foreignColumns: [events.householdId, events.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "links_b_task_in_household",
+      columns: [t.householdId, t.bTaskId],
+      foreignColumns: [tasks.householdId, tasks.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "links_b_event_in_household",
+      columns: [t.householdId, t.bEventId],
+      foreignColumns: [events.householdId, events.id],
+    }).onDelete("cascade"),
+    // Without this, an unknown type would leave the generated columns empty and skip the foreign keys.
+    check("links_types_known", sql`${t.aType} in ('task', 'event') and ${t.bType} in ('task', 'event')`),
+    // Also rules out linking an item to itself. IDs are unique across types.
+    check("links_ends_in_order", sql`${t.aId} < ${t.bId}`),
+    unique("links_pair_unique").on(t.aId, t.bId),
+    index("links_b_id_idx").on(t.bId),
+  ],
+);
+
 /** Only the fields a change touched, with times as text. */
 export type Snapshot = Record<string, unknown>;
 
@@ -333,7 +393,8 @@ export const activityLog = pgTable(
     action: text("action", {
       enum: ["create", "update", "complete", "reopen", "delete", "restore", "undo"],
     }).notNull(),
-    itemType: text("item_type", { enum: ["task", "event"] }).notNull(),
+    /** A link counts as an item here: its changes are logged and undone in the same way. */
+    itemType: text("item_type", { enum: ["task", "event", "link"] }).notNull(),
     itemId: uuid("item_id").notNull(),
     itemOwnerId: uuid("item_owner_id").notNull(),
     /** Private if the item was private before or after the change. Never updated later. */
@@ -358,7 +419,7 @@ export const activityLog = pgTable(
     check("activity_log_claude_has_batch", sql`${t.source} = 'user' or ${t.batchId} is not null`),
     check("activity_log_source_known", sql`${t.source} in ('user', 'claude')`),
     check("activity_log_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
-    check("activity_log_item_type_known", sql`${t.itemType} in ('task', 'event')`),
+    check("activity_log_item_type_known", sql`${t.itemType} in ('task', 'event', 'link')`),
     check(
       "activity_log_action_known",
       sql`${t.action} in ('create', 'update', 'complete', 'reopen', 'delete', 'restore', 'undo')`,
