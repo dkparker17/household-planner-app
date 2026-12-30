@@ -2,6 +2,7 @@ import "server-only";
 import { isLive, settingsOf, type LiveBlock, type LiveType } from "../../lib/live-blocks";
 import type { Block } from "../../lib/page";
 import { MAX_DASHBOARDS, MAX_ITEMS, type DashboardPlan } from "../data/plans";
+import { plainTime } from "../data/items";
 import type { Tag } from "../data/tags";
 import { fromMarkdownText, toMarkdownText } from "../page/markdown";
 import { weekdayOf } from "./prompt";
@@ -58,16 +59,22 @@ export function createReader({ timeZone, today, tags, toPerson }: Setting, writt
   const passed = (title: string, dueDate: string | null) =>
     dueDate !== null && dueDate < today ? `“${title}” is due ${dueDate}, which has passed. Today is ${today}.` : null;
 
+  const wrongTime = (title: string, dueTime: string | null | undefined, hasDate: boolean) => {
+    if (!dueTime) return null;
+    if (!plainTime.safeParse(dueTime).success) return `“${title}”: a dueTime is HH:MM, 24-hour, such as 17:00.`;
+    return hasDate ? null : `“${title}” has a dueTime, so it needs a dueDate too.`;
+  };
+
   type Visibility = Input["visibility"];
-  function taskOf({ title, dueDate: due, priority = "normal", assignee, repeats, notes = "", tags }: NonNullable<Input["tasks"]>[number], visibility: Visibility) {
+  function taskOf({ title, dueDate: due, dueTime, priority = "normal", assignee, repeats, notes = "", tags }: NonNullable<Input["tasks"]>[number], visibility: Visibility) {
     const dueDate = due ?? null;
-    const late = passed(title, dueDate);
-    if (late) return late;
+    const wrong = passed(title, dueDate) ?? wrongTime(title, dueTime, dueDate !== null);
+    if (wrong) return wrong;
     if (repeats && !dueDate) return `“${title}” repeats, so it needs a dueDate: the first one.`;
     const assigneeId = assignee ? toPerson(assignee) : null;
     if (assignee && !assigneeId) return NOBODY;
     if (visibility === "private" && assignee && assignee !== "me") return hidden(title);
-    return { title: title.trim(), dueDate, priority, assigneeId, ...(repeats && { repeats }), page: fromMarkdownText(notes), tags: tagsOf(tags) };
+    return { title: title.trim(), dueDate, ...(dueTime && { dueTime }), priority, assigneeId, ...(repeats && { repeats }), page: fromMarkdownText(notes), tags: tagsOf(tags) };
   }
   function eventOf(event: NonNullable<Input["events"]>[number], visibility: Visibility) {
     const { title, start, end, timeZone: elsewhere, person, location = "", repeats = null, notes = "", tags } = event;
@@ -79,7 +86,7 @@ export function createReader({ timeZone, today, tags, toPerson }: Setting, writt
     if (visibility === "private" && person !== "me") return hidden(title);
     return { title: title.trim(), when, person: who, location: location.trim(), repeats, page: fromMarkdownText(notes), tags: tagsOf(tags) };
   }
-  return { tagsOf, pageOf, passed, taskOf, eventOf };
+  return { tagsOf, pageOf, passed, wrongTime, taskOf, eventOf };
 }
 
 /** The whole draft, or what is wrong with it in words Claude can act on. */
@@ -127,10 +134,10 @@ export function toPlan(input: Input, setting: Setting): DashboardPlan | string {
 
 type When = DashboardPlan["events"][number]["when"];
 /** Every date with its weekday, so that Claude can see a slip and say the right day. */
-export const planDays = (items: { title: string; dueDate?: string | null; when?: When }[]): string[] =>
+export const planDays = (items: { title: string; dueDate?: string | null; dueTime?: string; when?: When }[]): string[] =>
   items
-    .flatMap(({ title, dueDate, when }) => {
-      const at = when ? (when.allDay ? when.startDate : when.start) : dueDate;
+    .flatMap(({ title, dueDate, dueTime, when }) => {
+      const at = when ? (when.allDay ? when.startDate : when.start) : dueDate && dueTime ? `${dueDate}T${dueTime}` : dueDate;
       return at ? [[at, title]] : [];
     })
     .sort(([a], [b]) => a.localeCompare(b))
@@ -168,9 +175,10 @@ type Drafted<Part extends "dashboards" | "tasks" | "events"> = Omit<DashboardPla
 /** New items in the form Claude sends them. */
 export const describeNew = (person: Person) => ({
   dashboard: ({ title, icon, goal, page, tags }: Drafted<"dashboards">) => ({ name: title, icon, goal, tags, text: partsOf(page, person) }),
-  task: ({ title, dueDate, priority, assigneeId, repeats, page, tags }: Drafted<"tasks">) => ({
+  task: ({ title, dueDate, dueTime, priority, assigneeId, repeats, page, tags }: Drafted<"tasks">) => ({
     title,
     dueDate: dueDate ?? undefined,
+    dueTime,
     priority,
     assignee: assigneeId ? person(assigneeId) : undefined,
     repeats,

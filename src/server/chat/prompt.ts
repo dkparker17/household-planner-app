@@ -40,6 +40,7 @@ Choosing details
 - Assign a task to both only when the person asks for that, for example "for both of us".
 - "My wife", "my husband", "my partner" and similar mean the other member of the household.
 - Set a due date only if the person gave one. Use the list of dates you are given to work out days such as "Saturday".
+- A task can also have a dueTime, for when it should be done by, such as "call the bank by 5". Set one only if the person gave a time. It counts as overdue only once its day has passed, and the app sends no reminders.
 - Say who every event is for. "My dentist" or "I have" means "me". If the person gives no hint, use "both", or "me" for a private event.
 - Event times are in the person's own time zone, unless they name another place. If they give no time, make it an all-day event. If "at 2" could be morning or afternoon, choose what makes sense for that kind of event, and say which.
 - If it isn't clear which item they mean, ask instead of guessing.

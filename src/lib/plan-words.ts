@@ -1,6 +1,6 @@
 import type { Confirmation, Exchange, Member, Tag } from "@/server/data";
 import { describeHeld, STOPS, type ChangeLine } from "./chat-words";
-import { formatDay } from "./dates";
+import { byDue, formatDay } from "./dates";
 import { isLive, LIVE_NAMES, type LiveBlock } from "./live-blocks";
 import { plainText, type Block, type BlockEdit } from "./page";
 
@@ -46,7 +46,7 @@ function describeLive({ type, props }: LiveBlock, { members }: Known): string {
 const describeText = (page: Block[], known: Known) =>
   page.map((block) => (isLive(block) ? describeLive(block as LiveBlock, known) : plainText([block]))).filter(Boolean);
 
-type NewTaskLine = Pick<Plan["tasks"][number], "title" | "dueDate" | "priority" | "assigneeId" | "repeats" | "page" | "tags">;
+type NewTaskLine = Pick<Plan["tasks"][number], "title" | "dueDate" | "dueTime" | "priority" | "assigneeId" | "repeats" | "page" | "tags">;
 type NewEventLine = Omit<Plan["events"][number], "inside">;
 
 /** The same words as for adding a single one, without who can see it, which is said once for all. */
@@ -55,8 +55,8 @@ function newLine(type: "task" | "event", title: string, input: Record<string, un
   const notes = plainText(page);
   return { title, details: [...details.slice(1), ...(tags.length > 0 ? [`Tags: ${tags.join(", ")}`] : []), ...(notes ? [`Notes: “${notes}”`] : [])] };
 }
-const taskLine = ({ title, dueDate, priority, assigneeId, repeats, page, tags }: NewTaskLine, known: Known) =>
-  newLine("task", title, { ...(dueDate && { dueDate }), ...(priority === "high" && { priority }), ...(assigneeId && { assigneeId }), ...(repeats && { repeats }) }, page, tags, known);
+const taskLine = ({ title, dueDate, dueTime, priority, assigneeId, repeats, page, tags }: NewTaskLine, known: Known) =>
+  newLine("task", title, { ...(dueDate && { dueDate }), ...(dueTime && { dueTime }), ...(priority === "high" && { priority }), ...(assigneeId && { assigneeId }), ...(repeats && { repeats }) }, page, tags, known);
 const eventLine = ({ title, when, person, location, repeats, page, tags }: NewEventLine, known: Known) =>
   newLine("event", title, { when, person, location, ...(repeats && { repeats }) }, page, tags, known);
 
@@ -68,7 +68,6 @@ function newTagsIn(used: string[], { tags }: Known): string[] {
 const tagsOnPage = (page: Block[]) => page.flatMap((block) => (isLive(block) && "tag" in block.props && block.props.tag ? [block.props.tag] : []));
 
 export function describePlan({ visibility, dashboards, tasks, events }: Plan, known: Known) {
-  const due = (task: Plan["tasks"][number]) => task.dueDate ?? "9999";
   const start = ({ when }: Plan["events"][number]) => (when.allDay ? when.startDate : when.start);
   const used = [...[...dashboards, ...tasks, ...events].flatMap((each) => each.tags), ...dashboards.flatMap(({ page }) => tagsOnPage(page))];
 
@@ -86,7 +85,7 @@ export function describePlan({ visibility, dashboards, tasks, events }: Plan, kn
         text: describeText(page, known),
         tasks: tasks
           .filter((task) => task.inside === i)
-          .sort((a, b) => due(a).localeCompare(due(b)))
+          .sort(byDue)
           .map((task) => taskLine(task, known)),
         events: events
           .filter((event) => event.inside === i)

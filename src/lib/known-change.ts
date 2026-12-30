@@ -30,6 +30,7 @@ const TASK: NotYet<NewTask | TaskChanges> = {
   page: true,
   edits: true,
   dueDate: true,
+  dueTime: true,
   priority: true,
   assigneeId: true,
   visibility: true,
@@ -93,7 +94,7 @@ const BUILD: Fields<HeldPlan> = { type: true, action: true, title: true, plan: t
 const PLAN: Fields<Plan> = { visibility: true, dashboards: true, tasks: true, events: true };
 const PLANNED: { [Part in "dashboards" | "tasks" | "events"]: Fields<Plan[Part][number]> } = {
   dashboards: { title: true, icon: true, goal: true, inside: true, page: true, tags: true },
-  tasks: { title: true, inside: true, dueDate: true, priority: true, assigneeId: true, repeats: true, page: true, tags: true },
+  tasks: { title: true, inside: true, dueDate: true, dueTime: true, priority: true, assigneeId: true, repeats: true, page: true, tags: true },
   events: { title: true, inside: true, when: true, person: true, location: true, repeats: true, page: true, tags: true },
 };
 
@@ -131,7 +132,7 @@ const DELETED: Fields<Rework["deleted"][number]> = { type: true, id: true, versi
 /** What can change about an item that exists. */
 const REWORKABLE: Record<Rework["changed"][number]["type"], Record<string, true>> = {
   dashboard: { title: true, icon: true, goal: true, inside: true, tags: true, edits: true },
-  task: { title: true, dueDate: true, priority: true, assigneeId: true, repeats: true, inside: true, tags: true },
+  task: { title: true, dueDate: true, dueTime: true, priority: true, assigneeId: true, repeats: true, inside: true, tags: true },
   event: { title: true, when: true, person: true, location: true, inside: true, tags: true },
 };
 

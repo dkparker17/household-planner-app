@@ -44,6 +44,7 @@ const PROBLEMS: Record<string, string> = {
   must_be_shared: "An item for the other person, or for both, has to be shared.",
   unknown_assignee: "That person isn't in this household.",
   needs_due_date: "A task that repeats needs a due date.",
+  time_needs_date: "A task with a time needs a due date.",
   unknown_person: "That person isn't in this household.",
   page_too_long: "Notes can hold 100,000 characters and 2,000 blocks. That would be too long.",
   unknown_block: "One of those blocks is no longer there. Open the item again and use the blocks it shows.",
@@ -74,6 +75,8 @@ type Seen = Pick<AnyItem, "title" | "version" | "visibility" | "tagIds"> & {
   repeats?: PlannerEvent["repeats"];
   /** An open task that repeats. Deleting it, or moving its due date, does more than that. */
   repeating?: true;
+  /** A task without a due date, so it can't be given only a time. */
+  undated?: true;
 };
 
 /** Only for tools that open or change one type of item. */
@@ -174,6 +177,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
       ...shared,
       assignee: person(item.assigneeId),
       dueDate: item.dueDate,
+      ...(item.dueTime && { dueTime: item.dueTime }),
       priority: item.priority,
       ...(item.repeats && { repeats: item.repeats }),
       done: item.completedAt !== null,
@@ -182,7 +186,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
   }
   function remember(item: AnyItem, page: Block[] | undefined) {
     const { title, version, visibility, tagIds } = item;
-    const own = { type: kindOf(item), ...("when" in item && { when: item.when, repeats: item.repeats }), ...(isRepeating(item) && { repeating: true as const }) };
+    const own = { type: kindOf(item), ...("when" in item && { when: item.when, repeats: item.repeats }), ...(isRepeating(item) && { repeating: true as const }), ...("dueDate" in item && !item.dueDate && { undated: true as const }) };
     types.set(item.id, own.type);
     seen.set(itemKey(item), { title, version, visibility, tagIds, page, ...own });
   }
@@ -343,6 +347,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     }
     if (edit.name === "create_task" || edit.name === "update_task") {
       values.dueDate = edit.input.dueDate;
+      values.dueTime = edit.input.dueTime;
       values.priority = edit.input.priority;
       values.repeats = edit.input.repeats;
     } else if (edit.name === "create_event" || edit.name === "update_event") {

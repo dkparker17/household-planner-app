@@ -1,7 +1,7 @@
 import type { Activity, Confirmation, EventWhen, Exchange, Member, NewEvent, Problem, Tag } from "@/server/data";
 import type { ChatRefusal } from "./chat-client";
 import { dayAndTime, eventDays, repeatText } from "./calendar";
-import { formatDay, localDate } from "./dates";
+import { formatClock, formatDay, formatDue, localDate } from "./dates";
 import { plainText, type Block, type BlockEdit } from "./page";
 import type { TaskRepeats } from "./repeats";
 import { isTimeZone, momentIn, originalTime } from "./time-zone";
@@ -38,6 +38,7 @@ const FIELDS: Record<string, string> = {
   title: "title",
   notes: "notes",
   dueDate: "due date",
+  dueTime: "time",
   priority: "priority",
   assigneeId: "person",
   forBoth: "person",
@@ -199,10 +200,15 @@ export function describeHeld(change: HeldItem, { members, tags, today }: Known):
   const where = change.type === "note" ? "text" : "notes";
   if (change.action === "update" && values.title !== undefined) details.push(`New title: “${values.title}”`);
   if (values.dueDate !== undefined) {
-    details.push(values.dueDate ? `Due ${formatDay(String(values.dueDate), today)}` : "No due date");
+    const due = { dueDate: values.dueDate as string | null, dueTime: values.dueTime as string | null | undefined };
+    details.push(due.dueDate ? `Due ${formatDue(due, today)}` : "No due date");
     // A new rule starts from the new date, and says so itself.
     if (change.action === "update" && change.repeating && values.dueDate && values.repeats === undefined) details.push("The dates after it move with it");
   }
+  if (values.dueTime !== undefined && !values.dueDate) {
+    if (values.dueTime) details.push(`Due at ${formatClock(String(values.dueTime))}`);
+    else if (values.dueDate === undefined) details.push("No time");
+  } else if (values.dueTime === null && change.action === "update") details.push("No time");
   if (values.when) {
     const when = describeWhen(values.when as NewEvent["when"], today);
     const moved = change.action === "update" && change.dates?.scope === "all" && change.about;

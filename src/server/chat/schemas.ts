@@ -23,10 +23,12 @@ const taskRepeats = z.strictObject({
   interval: z.number().describe("1 for every one, 2 for every other one, 3 for every third. At most 99."),
   until: z.string().nullable().describe("The last day it may be due, YYYY-MM-DD, or null if it has no end."),
 });
+const dueTime = "HH:MM, 24-hour, only if the person gave a time to have it done by. It needs a dueDate.";
 const taskId = z.string().describe("The task's ID, from list_tasks.");
 const taskDetails = z
   .object({
-    dueDate: z.string().nullable().describe("YYYY-MM-DD, or null for no date."),
+    dueDate: z.string().nullable().describe("YYYY-MM-DD, or null for no date, which also takes its time away."),
+    dueTime: z.string().nullable().describe(`${dueTime} Null for no time.`),
     priority: z.enum(["normal", "high"]),
     assignee: z
       .enum(["me", "other", "both", "nobody"])
@@ -136,6 +138,7 @@ const newTask = (inside: typeof insideAny) =>
     title: z.string(),
     inside,
     dueDate: z.string().describe("YYYY-MM-DD.").optional(),
+    dueTime: z.string().describe(dueTime).optional(),
     priority: z.enum(["normal", "high"]).optional(),
     assignee: z.enum(["me", "other", "both"]).describe("Only if the person said who does it.").optional(),
     repeats: taskRepeats.describe("Only for something done again and again. It needs a dueDate.").optional(),
@@ -338,7 +341,8 @@ const TOOLS = {
           z.strictObject({
             id: z.string().describe("The task's ID."),
             title: z.string().optional(),
-            dueDate: z.string().nullable().describe("YYYY-MM-DD, or null for no date.").optional(),
+            dueDate: z.string().nullable().describe("YYYY-MM-DD, or null for no date, which also takes its time away.").optional(),
+            dueTime: z.string().nullable().describe(`${dueTime} Null for no time.`).optional(),
             priority: z.enum(["normal", "high"]).optional(),
             assignee: z.enum(["me", "other", "both", "nobody"]).optional(),
             repeats: taskRepeats.nullable().describe("How it repeats, or null to stop it repeating.").optional(),
