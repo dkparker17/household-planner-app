@@ -237,7 +237,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
       const { items, rest } = showList(all, NOTES_LISTED);
       return { content: { notes: items, ...rest } };
     }
-    const result = await searchText(db, viewer, words);
+    const result = await searchText(db, viewer, words, { types: ["note", "task", "event"] });
     if (!result.ok) return problem("Search for one to ten words, at most 200 characters.");
     const found = result.found.map(({ type, id, title, part, updatedAt }) => {
       const note = type === "note" && all.find((one) => one.id === id);

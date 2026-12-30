@@ -19,6 +19,7 @@ import * as household from "./household";
 import type { Days } from "./items";
 import * as links from "./links";
 import * as notes from "./notes";
+import { findItems } from "./search";
 import * as tags from "./tags";
 import * as tasks from "./tasks";
 import { undoBatch } from "./undo";
@@ -211,6 +212,10 @@ export const linkApi = {
     asViewer((v) => links.findToLink(getDb(), v, item, text as string)),
 };
 
+export const searchApi = {
+  find: (text: unknown) => asViewer((v) => findItems(getDb(), v, text)),
+};
+
 export const tagApi = {
   list: () => asViewer(async (v) => ({ ok: true as const, tags: await tags.listTags(getDb(), v) })),
   create: (input: unknown) => asViewer((v) => tags.createTag(getDb(), v, input as tags.NewTag)),
@@ -263,6 +268,7 @@ export type { Member } from "./household";
 export type { Days } from "./items";
 export type { ItemRef, LinkedItem, LinkRefusal } from "./links";
 export type { NewNote, Note, NoteChanges, NoteRefusal, NoteSummary } from "./notes";
+export type { Match } from "./search";
 export type { NewTag, Tag, TagRefusal } from "./tags";
 export type { Assignee, NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
 export type { BatchUndo } from "./undo";

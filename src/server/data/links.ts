@@ -97,8 +97,12 @@ export async function listLinks(
   const parsed = itemRef.safeParse(item);
   if (!parsed.success) return { ok: false, reason: "invalid" };
   if (!(await canSee(db, viewer, parsed.data))) return { ok: false, reason: "not_found" };
-  const ids = await otherEnds(db, viewer, parsed.data);
-  if (ids.length === 0) return { ok: true, links: [] };
+  return { ok: true, links: await showItems(db, viewer, await otherEnds(db, viewer, parsed.data)) };
+}
+
+/** What a list shows of these items, in the same order. Leaves out deleted ones, and ones the viewer can't see. */
+export async function showItems(db: Database, viewer: Viewer, ids: string[]): Promise<LinkedItem[]> {
+  if (ids.length === 0) return [];
   const visible = (table: Table) =>
     and(inArray(table.id, ids), accessibleTo(viewer, table), isNull(table.deletedAt));
   const [foundTasks, foundEvents, foundNotes, foundDashboards] = await Promise.all([
@@ -113,7 +117,7 @@ export async function listLinks(
     ...foundNotes.map(fromNote),
     ...foundDashboards.map(fromDashboard),
   ];
-  return { ok: true, links: found.sort((one, two) => ids.indexOf(one.id) - ids.indexOf(two.id)) };
+  return found.sort((one, two) => ids.indexOf(one.id) - ids.indexOf(two.id));
 }
 
 /** Items that could still be linked to this one: open tasks first, events closest to now, and the latest notes and dashboards. */

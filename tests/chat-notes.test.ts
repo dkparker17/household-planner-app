@@ -127,7 +127,7 @@ describe("searching", () => {
 
   it("stops at a limit and says so", async () => {
     for (let i = 0; i < 4; i += 1) await add({ title: `Plan ${i}` });
-    const result = await searchText(db, alex, "plan", 3);
+    const result = await searchText(db, alex, "plan", { limit: 3 });
     expect(result).toMatchObject({ ok: true, more: true });
     expect(result.ok && result.found).toHaveLength(3);
   });
