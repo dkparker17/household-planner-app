@@ -2,7 +2,7 @@ import type { Confirmation, EventChanges, NewEvent, NewNote, NewTask, NoteChange
 import { DASHBOARD_ICONS } from "./dashboard-icons";
 import { isLive, LIVE } from "./live-blocks";
 import type { Block, BlockEdit } from "./page";
-import { REPEATS, type Repeats } from "./repeats";
+import { REPEATS, type Repeats, type TaskRepeats } from "./repeats";
 
 // A page left open during an update can be sent cards made by newer code. It may only offer to
 // approve what it can fully describe, so a card with anything unfamiliar in it isn't shown.
@@ -19,14 +19,13 @@ type NotYet<T> = Omit<Fields<T>, "dashboardId">;
 
 const CHANGES: { [Action in Held["action"]]: Fields<Extract<Held, { action: Action }>> } = {
   create: { type: true, action: true, title: true, input: true, newTags: true },
-  update: { type: true, action: true, title: true, id: true, version: true, changes: true, newTags: true, resets: true, dates: true, about: true },
+  update: { type: true, action: true, title: true, id: true, version: true, changes: true, newTags: true, resets: true, dates: true, about: true, repeating: true },
   complete: { type: true, action: true, title: true, id: true, completed: true },
-  delete: { type: true, action: true, title: true, id: true, dates: true, about: true },
+  delete: { type: true, action: true, title: true, id: true, dates: true, about: true, repeating: true },
   tag: { type: true, action: true, title: true, id: true, newTags: true, dates: true, about: true },
 };
 
-/** Claude can't set how a task repeats yet. */
-const TASK: Omit<NotYet<NewTask | TaskChanges>, "repeats"> = {
+const TASK: NotYet<NewTask | TaskChanges> = {
   title: true,
   page: true,
   edits: true,
@@ -35,6 +34,7 @@ const TASK: Omit<NotYet<NewTask | TaskChanges>, "repeats"> = {
   assigneeId: true,
   visibility: true,
   tagIds: true,
+  repeats: true,
 };
 const EVENT: NotYet<NewEvent | EventChanges> = {
   title: true,
@@ -49,6 +49,7 @@ const EVENT: NotYet<NewEvent | EventChanges> = {
 };
 const NOTE: Fields<NewNote | NoteChanges> = { title: true, page: true, edits: true, visibility: true, tagIds: true };
 const REPEATING: Fields<Repeats> = { every: true, until: true };
+const TASK_REPEATING: Fields<TaskRepeats> = { ...REPEATING, interval: true };
 const DATES: Fields<Which> = { scope: true, date: true, reset: true };
 const WHEN: Fields<NewEvent["when"]> = {
   allDay: true,
@@ -78,8 +79,8 @@ const onlyHas = (value: unknown, fields: Record<string, true> | undefined) =>
   fields !== undefined &&
   Object.keys(value).every((name) => Object.hasOwn(fields, name));
 
-const isKnownRepeat = (value: unknown) =>
-  value === undefined || value === null || (onlyHas(value, REPEATING) && REPEATS.includes((value as Repeats).every));
+const isKnownRepeat = (value: unknown, type: Held["type"] = "event") =>
+  value === undefined || value === null || (onlyHas(value, type === "task" ? TASK_REPEATING : REPEATING) && REPEATS.includes((value as Repeats).every));
 
 /** Whether this page can say which dates of a repeating event it is for. */
 const hasKnownDates = (change: Held) =>
@@ -92,7 +93,7 @@ const BUILD: Fields<HeldPlan> = { type: true, action: true, title: true, plan: t
 const PLAN: Fields<Plan> = { visibility: true, dashboards: true, tasks: true, events: true };
 const PLANNED: { [Part in "dashboards" | "tasks" | "events"]: Fields<Plan[Part][number]> } = {
   dashboards: { title: true, icon: true, goal: true, inside: true, page: true, tags: true },
-  tasks: { title: true, inside: true, dueDate: true, priority: true, assigneeId: true, page: true, tags: true },
+  tasks: { title: true, inside: true, dueDate: true, priority: true, assigneeId: true, repeats: true, page: true, tags: true },
   events: { title: true, inside: true, when: true, person: true, location: true, repeats: true, page: true, tags: true },
 };
 
@@ -116,7 +117,8 @@ function areKnownParts(plan: Plan | Rework): boolean {
         onlyHas(each, { ...PLANNED[part], ...("changed" in plan && { visibility: true }) }) &&
         each.page.every(isKnownBlock) &&
         (!("icon" in each) || DASHBOARD_ICONS.includes(each.icon)) &&
-        (!("when" in each) || (onlyHas(each.when, WHEN) && isKnownRepeat(each.repeats))),
+        (!("when" in each) || onlyHas(each.when, WHEN)) &&
+        (!("repeats" in each) || isKnownRepeat(each.repeats, part === "tasks" ? "task" : "event")),
     ),
   );
 }
@@ -124,12 +126,12 @@ function areKnownParts(plan: Plan | Rework): boolean {
 type Rework = HeldRework["plan"];
 const REWORK: Fields<HeldRework> = { type: true, action: true, title: true, names: true, plan: true };
 const REWORKED: Fields<Rework> = { id: true, dashboards: true, tasks: true, events: true, changed: true, deleted: true };
-const CHANGED: Fields<Rework["changed"][number]> = { type: true, id: true, version: true, changes: true, repeats: true, removes: true };
-const DELETED: Fields<Rework["deleted"][number]> = { type: true, id: true, version: true, repeats: true };
+const CHANGED: Fields<Rework["changed"][number]> = { type: true, id: true, version: true, changes: true, repeats: true, repeating: true, removes: true };
+const DELETED: Fields<Rework["deleted"][number]> = { type: true, id: true, version: true, repeats: true, repeating: true };
 /** What can change about an item that exists. */
 const REWORKABLE: Record<Rework["changed"][number]["type"], Record<string, true>> = {
   dashboard: { title: true, icon: true, goal: true, inside: true, tags: true, edits: true },
-  task: { title: true, dueDate: true, priority: true, assigneeId: true, inside: true, tags: true },
+  task: { title: true, dueDate: true, priority: true, assigneeId: true, repeats: true, inside: true, tags: true },
   event: { title: true, when: true, person: true, location: true, inside: true, tags: true },
 };
 
@@ -140,12 +142,13 @@ function isKnownRework(change: HeldRework): boolean {
     areKnownParts(plan) &&
     plan.deleted.every((each) => onlyHas(each, DELETED) && (each.type === "task" || each.type === "event")) &&
     plan.changed.every(({ type, changes, ...rest }) => {
-      const { edits = [], when } = changes as { edits?: BlockEdit[]; when?: unknown };
+      const { edits = [], when, repeats } = changes as { edits?: BlockEdit[]; when?: unknown; repeats?: unknown };
       return (
         onlyHas({ type, changes, ...rest }, CHANGED) &&
         Object.hasOwn(REWORKABLE, type) &&
         onlyHas(changes, REWORKABLE[type]) &&
         (when === undefined || onlyHas(when, WHEN)) &&
+        isKnownRepeat(repeats, "task") &&
         edits.every(({ action, blocks }) => ["replace", "insert_after", "remove"].includes(action) && blocks.every(isKnownBlock))
       );
     })
@@ -161,5 +164,5 @@ export function isKnownChange(change: AnyHeld): boolean {
   if (!hasKnownDates(change)) return false;
   if (change.action !== "create" && change.action !== "update") return true;
   const values: Record<string, unknown> = change.action === "create" ? change.input : change.changes;
-  return onlyHas(values, VALUES[change.type]) && isKnownRepeat(values.repeats) && (values.when === undefined || onlyHas(values.when, WHEN));
+  return onlyHas(values, VALUES[change.type]) && isKnownRepeat(values.repeats, change.type) && (values.when === undefined || onlyHas(values.when, WHEN));
 }

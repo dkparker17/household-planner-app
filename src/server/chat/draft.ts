@@ -59,14 +59,15 @@ export function createReader({ timeZone, today, tags, toPerson }: Setting, writt
     dueDate !== null && dueDate < today ? `“${title}” is due ${dueDate}, which has passed. Today is ${today}.` : null;
 
   type Visibility = Input["visibility"];
-  function taskOf({ title, dueDate: due, priority = "normal", assignee, notes = "", tags }: NonNullable<Input["tasks"]>[number], visibility: Visibility) {
+  function taskOf({ title, dueDate: due, priority = "normal", assignee, repeats, notes = "", tags }: NonNullable<Input["tasks"]>[number], visibility: Visibility) {
     const dueDate = due ?? null;
     const late = passed(title, dueDate);
     if (late) return late;
+    if (repeats && !dueDate) return `“${title}” repeats, so it needs a dueDate: the first one.`;
     const assigneeId = assignee ? toPerson(assignee) : null;
     if (assignee && !assigneeId) return NOBODY;
     if (visibility === "private" && assignee && assignee !== "me") return hidden(title);
-    return { title: title.trim(), dueDate, priority, assigneeId, page: fromMarkdownText(notes), tags: tagsOf(tags) };
+    return { title: title.trim(), dueDate, priority, assigneeId, ...(repeats && { repeats }), page: fromMarkdownText(notes), tags: tagsOf(tags) };
   }
   function eventOf(event: NonNullable<Input["events"]>[number], visibility: Visibility) {
     const { title, start, end, timeZone: elsewhere, person, location = "", repeats = null, notes = "", tags } = event;
@@ -167,11 +168,12 @@ type Drafted<Part extends "dashboards" | "tasks" | "events"> = Omit<DashboardPla
 /** New items in the form Claude sends them. */
 export const describeNew = (person: Person) => ({
   dashboard: ({ title, icon, goal, page, tags }: Drafted<"dashboards">) => ({ name: title, icon, goal, tags, text: partsOf(page, person) }),
-  task: ({ title, dueDate, priority, assigneeId, page, tags }: Drafted<"tasks">) => ({
+  task: ({ title, dueDate, priority, assigneeId, repeats, page, tags }: Drafted<"tasks">) => ({
     title,
     dueDate: dueDate ?? undefined,
     priority,
     assignee: assigneeId ? person(assigneeId) : undefined,
+    repeats,
     notes: textOf(page),
     tags,
   }),

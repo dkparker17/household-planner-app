@@ -3,7 +3,7 @@ import type { ChatRefusal } from "./chat-client";
 import { dayAndTime, eventDays, repeatText } from "./calendar";
 import { formatDay, localDate } from "./dates";
 import { plainText, type Block, type BlockEdit } from "./page";
-import type { Repeats } from "./repeats";
+import type { TaskRepeats } from "./repeats";
 import { isTimeZone, momentIn, originalTime } from "./time-zone";
 
 // Everything the chat says about changes is worded here, from saved data and never from Claude's reply.
@@ -172,6 +172,8 @@ function describeEdits(edits: BlockEdit[], where: string): string[] {
     ...(count("remove") ? [`Remove ${parts(count("remove"))} of the ${where}`] : []),
   ];
 }
+/** What else deleting a task that repeats does. */
+export const STOPS = "It also stops repeating";
 type Known = { members: Member[]; tags: Tag[]; today: string };
 
 /** Spells out what the button will do, with the new values, so nobody approves something they can't see. */
@@ -180,7 +182,7 @@ export function describeHeld(change: HeldItem, { members, tags, today }: Known):
   const other = members.find((member) => !member.isViewer);
   const others = other ? other.name.trim().split(/\s+/)[0] : "the other person";
   const dates = describeDates(change, today);
-  if (change.action === "delete") return { what: `Delete ${name}`, details: dates };
+  if (change.action === "delete") return { what: `Delete ${name}`, details: [...dates, ...(change.repeating ? [STOPS] : [])] };
   if (change.action === "complete") {
     return { what: change.completed ? `Complete ${name}` : `Mark ${name} as not done`, details: [] };
   }
@@ -198,6 +200,8 @@ export function describeHeld(change: HeldItem, { members, tags, today }: Known):
   if (change.action === "update" && values.title !== undefined) details.push(`New title: “${values.title}”`);
   if (values.dueDate !== undefined) {
     details.push(values.dueDate ? `Due ${formatDay(String(values.dueDate), today)}` : "No due date");
+    // A new rule starts from the new date, and says so itself.
+    if (change.action === "update" && change.repeating && values.dueDate && values.repeats === undefined) details.push("The dates after it move with it");
   }
   if (values.when) {
     const when = describeWhen(values.when as NewEvent["when"], today);
@@ -206,7 +210,7 @@ export function describeHeld(change: HeldItem, { members, tags, today }: Known):
     details.push(moved ? `${formatDay(eventDays(moved).first, today)} becomes ${when}, and the others move by as much` : when);
   }
   if (values.repeats !== undefined) {
-    details.push(values.repeats ? repeatText(values.repeats as Repeats, today) : "Stops repeating");
+    details.push(values.repeats ? repeatText(values.repeats as TaskRepeats, today) : "Stops repeating");
   }
   const who = change.type === "event" ? values.person : values.assigneeId;
   if (who !== undefined) {

@@ -12,7 +12,7 @@ import type { PlannerEvent } from "../data/events";
 
 type Input = Omit<Extract<Call, { name: "rework_dashboard" }>["input"], "replaces">;
 /** What Claude has seen of an item. */
-type Item = { type: string; title: string; version: number; when?: PlannerEvent["when"]; repeats?: PlannerEvent["repeats"] };
+type Item = { type: string; title: string; version: number; when?: PlannerEvent["when"]; repeats?: PlannerEvent["repeats"]; repeating?: true };
 type SeenDashboard = { title: string; version: number; visibility: "shared" | "private"; page?: Block[] };
 type Known = Setting & {
   dashboards: Map<string, SeenDashboard>;
@@ -127,14 +127,15 @@ export function toRework(input: Input, known: Known): DashboardRework | string {
     if (wrong) return wrong;
   }
   const unseen = (type: string, id: string) => `There is no ${type} ${id} among the ones you have looked at.`;
-  for (const { id, title, dueDate, priority, assignee, inside, tags } of tasks) {
+  for (const { id, title, dueDate, priority, assignee, repeats, inside, tags } of tasks) {
     const saved = item(id);
     if (saved?.type !== "task") return unseen("task", id);
     const late = dueDate ? read.passed(saved.title, dueDate) : null;
     if (late) return late;
     const assigneeId = assignee === undefined ? undefined : assignee === "nobody" ? null : toPerson(assignee);
     if (assigneeId === null && assignee !== "nobody") return NOBODY;
-    const wrong = add({ type: "task", id, version: saved.version }, saved.title, { title: title?.trim(), dueDate, priority, assigneeId }, inside, tags);
+    const about = { type: "task" as const, id, version: saved.version, ...(saved.repeating && { repeating: saved.repeating }) };
+    const wrong = add(about, saved.title, { title: title?.trim(), dueDate, priority, assigneeId, repeats }, inside, tags);
     if (wrong) return wrong;
   }
   for (const { id, title, start, end, timeZone: elsewhere, person, location, inside, tags } of events) {
@@ -154,7 +155,7 @@ export function toRework(input: Input, known: Known): DashboardRework | string {
     for (const id of list) {
       const saved = item(id);
       if (saved?.type !== type) return unseen(type, id);
-      plan.deleted.push({ type, id, version: saved.version, ...(saved.repeats && { repeats: true as const }) });
+      plan.deleted.push({ type, id, version: saved.version, ...(saved.repeats && { repeats: true as const }), ...(saved.repeating && { repeating: saved.repeating }) });
     }
   }
   return plan;

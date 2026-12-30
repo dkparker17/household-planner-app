@@ -72,11 +72,14 @@ type Seen = Pick<AnyItem, "title" | "version" | "visibility" | "tagIds"> & {
   /** Only events have these. */
   when?: PlannerEvent["when"];
   repeats?: PlannerEvent["repeats"];
+  /** An open task that repeats. Deleting it, or moving its due date, does more than that. */
+  repeating?: true;
 };
 
 /** Only for tools that open or change one type of item. */
 const typeOf = (name: Call["name"]): ItemType => (name.endsWith("_event") ? "event" : name.endsWith("_note") ? "note" : "task");
 const kindOf = (item: AnyItem): ItemType => ("when" in item ? "event" : "dueDate" in item ? "task" : "note");
+const isRepeating = (item: AnyItem) => "dueDate" in item && item.repeats !== null && item.completedAt === null;
 const LOOK_UP: Record<ItemType, string> = {
   task: "Look the task up first, with list_tasks or get_task.",
   event: "Look the event up first, with list_events or get_event. For a repeating event, send its date too.",
@@ -172,13 +175,14 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
       assignee: person(item.assigneeId),
       dueDate: item.dueDate,
       priority: item.priority,
+      ...(item.repeats && { repeats: item.repeats }),
       done: item.completedAt !== null,
       ...("page" in item ? { notes: notesOf(item) } : { hasNotes: item.hasPage }),
     };
   }
   function remember(item: AnyItem, page: Block[] | undefined) {
     const { title, version, visibility, tagIds } = item;
-    const own = { type: kindOf(item), ...("when" in item && { when: item.when, repeats: item.repeats }) };
+    const own = { type: kindOf(item), ...("when" in item && { when: item.when, repeats: item.repeats }), ...(isRepeating(item) && { repeating: true as const }) };
     types.set(item.id, own.type);
     seen.set(itemKey(item), { title, version, visibility, tagIds, page, ...own });
   }
@@ -315,7 +319,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
       if (typeof dates === "string") return dates;
       const { id } = call.input;
       if (call.name === "delete_task" || call.name === "delete_event" || call.name === "delete_note") {
-        return { type, action: "delete", id, ...aboutDates(dates, item) };
+        return { type, action: "delete", id, ...aboutDates(dates, item), ...(item.repeating && { repeating: true }) };
       }
       if (call.name === "complete_task") return { type, action: "complete", id, completed: call.input.completed };
       if (call.name === "edit_notes") {
@@ -340,6 +344,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     if (edit.name === "create_task" || edit.name === "update_task") {
       values.dueDate = edit.input.dueDate;
       values.priority = edit.input.priority;
+      values.repeats = edit.input.repeats;
     } else if (edit.name === "create_event" || edit.name === "update_event") {
       const { start, end, timeZone: elsewhere, location, repeats } = edit.input;
       values.location = location;
@@ -358,7 +363,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     const { id } = edit.input;
     const on = aboutDates(dates as Which, item);
     if (Object.keys(changes).length > 0) {
-      return { type, action: "update", id, version: item!.version, changes, ...(newTags && { newTags }), ...on };
+      return { type, action: "update", id, version: item!.version, changes, ...(newTags && { newTags }), ...on, ...(item!.repeating && { repeating: true }) };
     }
     return newTags ? { type, action: "tag", id, newTags, ...on } : "Say what to change.";
   }
@@ -429,11 +434,12 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
       return { content: { waiting: "Nothing has changed yet. The person has to press a button to approve this." } };
     }
     if (planned.action === "tag") return { content: { waiting: await offer(planned.type, planned.id, planned.newTags, aboutDates(planned.dates, planned.about)) } };
-    const { item, before } = result!;
+    const { item, before, next } = result!;
     keepUp(planned, item.version);
     return {
       content: {
         [before === item.version ? "alreadyThatWay" : "saved"]: show(item),
+        ...(next && { nextOneIsDue: next }),
         ...(newTags && { waiting: await offer(planned.type, item.id, newTags, savedDates(item)) }),
       },
     };

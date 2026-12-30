@@ -1,5 +1,5 @@
 import type { Confirmation, Exchange, Member, Tag } from "@/server/data";
-import { describeHeld, type ChangeLine } from "./chat-words";
+import { describeHeld, STOPS, type ChangeLine } from "./chat-words";
 import { formatDay } from "./dates";
 import { isLive, LIVE_NAMES, type LiveBlock } from "./live-blocks";
 import { plainText, type Block, type BlockEdit } from "./page";
@@ -46,7 +46,7 @@ function describeLive({ type, props }: LiveBlock, { members }: Known): string {
 const describeText = (page: Block[], known: Known) =>
   page.map((block) => (isLive(block) ? describeLive(block as LiveBlock, known) : plainText([block]))).filter(Boolean);
 
-type NewTaskLine = Pick<Plan["tasks"][number], "title" | "dueDate" | "priority" | "assigneeId" | "page" | "tags">;
+type NewTaskLine = Pick<Plan["tasks"][number], "title" | "dueDate" | "priority" | "assigneeId" | "repeats" | "page" | "tags">;
 type NewEventLine = Omit<Plan["events"][number], "inside">;
 
 /** The same words as for adding a single one, without who can see it, which is said once for all. */
@@ -55,8 +55,8 @@ function newLine(type: "task" | "event", title: string, input: Record<string, un
   const notes = plainText(page);
   return { title, details: [...details.slice(1), ...(tags.length > 0 ? [`Tags: ${tags.join(", ")}`] : []), ...(notes ? [`Notes: “${notes}”`] : [])] };
 }
-const taskLine = ({ title, dueDate, priority, assigneeId, page, tags }: NewTaskLine, known: Known) =>
-  newLine("task", title, { ...(dueDate && { dueDate }), ...(priority === "high" && { priority }), ...(assigneeId && { assigneeId }) }, page, tags, known);
+const taskLine = ({ title, dueDate, priority, assigneeId, repeats, page, tags }: NewTaskLine, known: Known) =>
+  newLine("task", title, { ...(dueDate && { dueDate }), ...(priority === "high" && { priority }), ...(assigneeId && { assigneeId }), ...(repeats && { repeats }) }, page, tags, known);
 const eventLine = ({ title, when, person, location, repeats, page, tags }: NewEventLine, known: Known) =>
   newLine("event", title, { when, person, location, ...(repeats && { repeats }) }, page, tags, known);
 
@@ -113,7 +113,7 @@ export function describeRework({ plan, title, names }: HeldRework, known: Known)
     visibility === "private" ? `Private, so ${other} can’t see it` : "Shared",
   ];
 
-  function changeLine({ type, id, version, changes, repeats, removes }: Rework["changed"][number]): PlanLine {
+  function changeLine({ type, id, version, changes, repeats, repeating, removes }: Rework["changed"][number]): PlanLine {
     const { tags, inside, edits, goal, icon, ...rest } = changes as {
       tags?: string[];
       inside?: string | number | null;
@@ -127,7 +127,7 @@ export function describeRework({ plan, title, names }: HeldRework, known: Known)
       ...(repeats ? [allDates] : []),
       ...(type === "dashboard"
         ? rest.title === undefined ? [] : [`New name: “${rest.title}”`]
-        : describeHeld({ type, action: "update", id, version, title: called(id, type), changes: rest }, known).details),
+        : describeHeld({ type, action: "update", id, version, title: called(id, type), changes: rest, repeating }, known).details),
       ...(icon ? [`New icon: ${icon}`] : []),
       ...(goal === undefined ? [] : [goal ? `Goal: “${goal}”` : "No goal"]),
       ...(inside === undefined ? [] : [inside === null ? (type === "dashboard" ? "Taken out, so it stands on its own" : "Taken out of its dashboard, and kept") : `Moved to ${placed(inside)}`]),
@@ -149,7 +149,7 @@ export function describeRework({ plan, title, names }: HeldRework, known: Known)
     {
       heading: `Deletes ${both.filter(Boolean).join(" and ")}`,
       deletes: true,
-      lines: deleted.map(({ type, id, repeats }) => ({ title: called(id, type), details: repeats ? [allDates] : [] })),
+      lines: deleted.map(({ type, id, repeats, repeating }) => ({ title: called(id, type), details: [...(repeats ? [allDates] : []), ...(repeating ? [STOPS] : [])] })),
     },
     { heading: "Changes to its page", lines: changedOf("dashboard").map(changeLine) },
     { heading: `Changes ${count(changedOf("task"), "task")}`, lines: changedOf("task").map(changeLine) },

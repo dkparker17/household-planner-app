@@ -53,9 +53,12 @@ export type { HeldChange } from "../db/schema";
 export type ItemType = HeldChange["type"];
 export type Item = Task | PlannerEvent | Note;
 
-/** `before` is the version it had, or null for a new item. It equals the new version if nothing changed. */
+/**
+ * `before` is the version it had, or null for a new item. It equals the new version if nothing
+ * changed. `next` is when a finished task that repeats is due again.
+ */
 type Applied =
-  | { ok: true; item: Item; before: number | null }
+  | { ok: true; item: Item; before: number | null; next?: string }
   | { ok: false; reason: string; latest?: Item; count?: number };
 
 /** Changes saved before pages had blocks hold the whole page as text. */
@@ -83,7 +86,7 @@ function toApplied(result: Result | ToggleResult | EventResult | NoteResult): Ap
   if (!result.ok) return result;
   const item = "task" in result ? result.task : "event" in result ? result.event : result.note;
   if ("changed" in result && !result.changed) return { ok: true, item, before: item.version };
-  return { ok: true, item, before: item.version - 1 };
+  return { ok: true, item, before: item.version - 1, ...("next" in result && { next: result.next }) };
 }
 
 type Values = Record<string, unknown>;

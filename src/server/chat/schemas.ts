@@ -18,6 +18,11 @@ const newTags = z
 const notes = z.string().describe("Notes for the new item, in Markdown.");
 const noteId = z.string().describe("The note's ID, from search_notes.");
 
+const taskRepeats = z.strictObject({
+  every: z.enum(REPEATS),
+  interval: z.number().describe("1 for every one, 2 for every other one, 3 for every third. At most 99."),
+  until: z.string().nullable().describe("The last day it may be due, YYYY-MM-DD, or null if it has no end."),
+});
 const taskId = z.string().describe("The task's ID, from list_tasks.");
 const taskDetails = z
   .object({
@@ -133,6 +138,7 @@ const newTask = (inside: typeof insideAny) =>
     dueDate: z.string().describe("YYYY-MM-DD.").optional(),
     priority: z.enum(["normal", "high"]).optional(),
     assignee: z.enum(["me", "other", "both"]).describe("Only if the person said who does it.").optional(),
+    repeats: taskRepeats.describe("Only for something done again and again. It needs a dueDate.").optional(),
     notes: plannedNotes,
     tags: planTags,
   });
@@ -162,7 +168,7 @@ const TOOLS = {
   },
   create_task: {
     description: "Adds a task owned by the signed-in person.",
-    input: z.strictObject({ title: z.string(), visibility, notes: notes.optional(), ...taskDetails }),
+    input: z.strictObject({ title: z.string(), visibility, repeats: taskRepeats.describe("How it repeats. It needs a dueDate.").optional(), notes: notes.optional(), ...taskDetails }),
   },
   update_task: {
     description: "Changes a task, except its notes. Leave out anything that should stay as it is.",
@@ -170,11 +176,12 @@ const TOOLS = {
       id: taskId,
       title: z.string().optional(),
       visibility: visibility.optional(),
+      repeats: taskRepeats.nullable().optional().describe("How it repeats, or null to stop it repeating."),
       ...taskDetails,
     }),
   },
   complete_task: {
-    description: "Marks a task as done, or not done.",
+    description: "Marks a task as done, or not done. Finishing one that repeats adds the next one.",
     input: z.strictObject({ id: taskId, completed: z.boolean() }),
   },
   delete_task: {
@@ -334,6 +341,7 @@ const TOOLS = {
             dueDate: z.string().nullable().describe("YYYY-MM-DD, or null for no date.").optional(),
             priority: z.enum(["normal", "high"]).optional(),
             assignee: z.enum(["me", "other", "both", "nobody"]).optional(),
+            repeats: taskRepeats.nullable().describe("How it repeats, or null to stop it repeating.").optional(),
             inside: moveTo,
             tags: allTags,
           }),
@@ -376,7 +384,7 @@ export type Call = { [N in ToolName]: { name: N; input: z.infer<(typeof TOOLS)[N
  * formats are too complex together. These have the most optional fields or came last, so they go without.
  * Nothing depends on strict mode: `parse` checks every call.
  */
-const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event", "edit_notes", "search_notes", "get_note", "create_note", "update_note", "delete_note", "draft_dashboard", "get_dashboard_drafts", "list_dashboards", "get_dashboard", "rework_dashboard"] satisfies ToolName[];
+const LOOSE: string[] = ["create_task", "update_task", "get_event", "create_event", "update_event", "delete_event", "edit_notes", "search_notes", "get_note", "create_note", "update_note", "delete_note", "draft_dashboard", "get_dashboard_drafts", "list_dashboards", "get_dashboard", "rework_dashboard"] satisfies ToolName[];
 
 /** Generated from the schemas above, so what Claude is told and what we check can't differ. */
 export const toolDefinitions: Anthropic.Tool[] = Object.entries(TOOLS).map(([name, tool]) => {

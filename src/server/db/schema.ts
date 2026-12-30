@@ -18,7 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { DashboardIcon } from "../../lib/dashboard-icons";
 import type { Block, SavedPage } from "../../lib/page";
-import { REPEATS, type Repeats } from "../../lib/repeats";
+import { REPEATS, type Repeats, type TaskRepeats } from "../../lib/repeats";
 import { TAG_COLORS } from "../../lib/tag-colors";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -807,6 +807,8 @@ export const chatMessages = pgTable(
 
 /** Which dates of a repeating event a change is for. */
 type HeldDates = { scope: "one"; date: string } | { scope: "all"; date?: string; reset?: boolean };
+/** Set for a task that repeats, so the card can say what else deleting or moving it does. */
+type Repeating = { repeating?: true };
 type OnDates = {
   dates?: HeldDates;
   /** The event, or its one date, when this was asked for. The card says from this exactly what is affected. */
@@ -817,9 +819,9 @@ type OnDates = {
 export type HeldChange = { type: "task" | "event" | "note" } & (
   | { action: "create"; input: Record<string, unknown>; newTags?: string[] }
   /** `resets` is how many dates changed on their own go back to normal. */
-  | ({ action: "update"; id: string; version: number; changes: Record<string, unknown>; newTags?: string[]; resets?: number } & OnDates)
+  | ({ action: "update"; id: string; version: number; changes: Record<string, unknown>; newTags?: string[]; resets?: number } & OnDates & Repeating)
   | { action: "complete"; id: string; completed: boolean }
-  | ({ action: "delete"; id: string } & OnDates)
+  | ({ action: "delete"; id: string } & OnDates & Repeating)
   /** Creates these tags if they still don't exist, and adds them to the item. */
   | ({ action: "tag"; id: string; newTags: string[] } & OnDates)
 );
@@ -837,6 +839,8 @@ export type DashboardPlan = {
     dueDate: string | null;
     priority: "normal" | "high";
     assigneeId: string | null;
+    /** Left out if it happens once, as in drafts saved before tasks could repeat. */
+    repeats?: TaskRepeats;
     page: Block[];
     tags: string[];
   }[];
@@ -869,7 +873,7 @@ export type DashboardRework = {
   tasks: Placed<"tasks">[];
   events: Placed<"events">[];
   /** Existing items. `changes` also has `tags`, as names, and `inside`, which is null for none. */
-  changed: {
+  changed: ({
     type: "dashboard" | "task" | "event";
     id: string;
     version: number;
@@ -878,8 +882,8 @@ export type DashboardRework = {
     repeats?: true;
     /** The text it takes away, for the card. */
     removes?: string[];
-  }[];
-  deleted: { type: "task" | "event"; id: string; version: number; repeats?: true }[];
+  } & Repeating)[];
+  deleted: ({ type: "task" | "event"; id: string; version: number; repeats?: true } & Repeating)[];
 };
 export type HeldRework = { type: "dashboard"; action: "rework"; plan: DashboardRework };
 
