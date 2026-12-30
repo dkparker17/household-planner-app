@@ -304,8 +304,8 @@ describe("checking a draft", () => {
 
 describe("the preview", () => {
   const members = () => [
-    { id: alex.userId, name: "Alex Example", color: "teal" as const, isViewer: true },
-    { id: sam.userId, name: "Sam Example", color: "coral" as const, isViewer: false },
+    { id: alex.userId, name: "Alex Example", color: "blue" as const, isViewer: true },
+    { id: sam.userId, name: "Sam Example", color: "gold" as const, isViewer: false },
   ];
 
   it("words everything that approving saves", async () => {

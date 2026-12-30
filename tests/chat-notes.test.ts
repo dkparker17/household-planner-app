@@ -135,7 +135,7 @@ describe("searching", () => {
 
 describe("notes from chat", () => {
   it("answers from a note it searched for and opened", async () => {
-    const tag = await createTag(db, alex, { name: "Home", color: "teal" });
+    const tag = await createTag(db, alex, { name: "Home", color: "green" });
     const note = await add({ page: page("# Wifi\n\nexample-one"), tagIds: tag.ok ? [tag.tag.id] : [] });
     const task = await addTask({ page: page("wifi box") });
     const { asked } = await say([find("wifi"), call(["get_note", { id: note.id }]), done]);

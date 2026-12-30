@@ -279,7 +279,7 @@ describe("undoing a chat message", () => {
 
   it("restores the rest of a task when one of its tags has been deleted", async () => {
     const made = await Promise.all(
-      ["Home", "Work"].map((name) => createTag(db, owner, { name, color: "teal" })),
+      ["Home", "Work"].map((name) => createTag(db, owner, { name, color: "green" })),
     );
     const [home, work] = made.map((r) => (r.ok ? r.tag.id : ""));
     const task = await add({ tagIds: [home, work] });

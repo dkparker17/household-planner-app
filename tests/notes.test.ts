@@ -46,7 +46,7 @@ async function add(input: Partial<NewNote> = {}, viewer = alex): Promise<Note> {
   return made.note;
 }
 async function addTag(name: string, viewer = alex) {
-  const made = await createTag(db, viewer, { name, color: "teal" });
+  const made = await createTag(db, viewer, { name, color: "green" });
   if (!made.ok) throw new Error(made.reason);
   return made.tag.id;
 }

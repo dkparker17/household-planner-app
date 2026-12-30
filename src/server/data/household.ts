@@ -58,13 +58,13 @@ export async function ensureMembership(db: Database, userId: string): Promise<st
     await tx.insert(householdMembers).values({ householdId: household.id, userId });
     await tx
       .update(users)
-      .set({ color: members === 0 ? "teal" : "coral" })
+      .set({ color: members === 0 ? "blue" : "gold" })
       .where(eq(users.id, userId));
     return household.id;
   });
 }
 
-export type Member = { id: string; name: string; color: "teal" | "coral"; isViewer: boolean };
+export type Member = { id: string; name: string; color: "blue" | "gold"; isViewer: boolean };
 
 /** The people in the viewer's own household, with no emails or other account details. */
 export async function listMembers(db: Database, viewer: Viewer): Promise<Member[]> {

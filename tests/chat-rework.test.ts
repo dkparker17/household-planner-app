@@ -100,8 +100,8 @@ const all = async () => {
 /** What the card says, as one text for each group. */
 const words = async (held: HeldRework, viewer = alex) => {
   const members = [
-    { id: alex.userId, name: "Alex Example", color: "teal" as const, isViewer: viewer === alex },
-    { id: sam.userId, name: "Sam Example", color: "coral" as const, isViewer: viewer === sam },
+    { id: alex.userId, name: "Alex Example", color: "blue" as const, isViewer: viewer === alex },
+    { id: sam.userId, name: "Sam Example", color: "gold" as const, isViewer: viewer === sam },
   ];
   const { newTags, groups } = describeRework(held, { members, tags: await listTags(db, viewer), today: TODAY });
   return { newTags, groups: Object.fromEntries(groups.map(({ heading, lines }) => [heading, lines.map(({ title, details }) => [title, ...details].join(" | "))])) };
@@ -134,7 +134,7 @@ const everything = () =>
 
 describe("looking at saved dashboards", () => {
   it("lists them, and opens one with its blocks and everything inside it", async () => {
-    const tag = await createTag(db, alex, { name: "Revision", color: "teal" });
+    const tag = await createTag(db, alex, { name: "Revision", color: "green" });
     if (!tag.ok) throw new Error();
     await updateTask(db, alex, read, 1, { tagIds: [tag.tag.id] });
     const { asked } = await say([{ tools: [["list_dashboards", {}]] }, open(), done]);

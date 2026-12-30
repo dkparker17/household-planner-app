@@ -52,8 +52,8 @@ const add = async (input: Partial<NewTask> = {}) => {
 const open = async () => (await listTasks(db, alex)).filter((task) => !task.completedAt);
 const known = () => ({
   members: [
-    { id: alex.userId, name: "Alex Example", color: "teal" as const, isViewer: true },
-    { id: sam.userId, name: "Sam Example", color: "coral" as const, isViewer: false },
+    { id: alex.userId, name: "Alex Example", color: "blue" as const, isViewer: true },
+    { id: sam.userId, name: "Sam Example", color: "gold" as const, isViewer: false },
   ],
   tags: [],
   today: TODAY,

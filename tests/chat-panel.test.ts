@@ -16,10 +16,10 @@ import { page } from "./helpers/page";
 type Held = Exclude<Confirmation["changes"][number], { type: "dashboard" }>;
 
 const members: Member[] = [
-  { id: "a", name: "Alex Example", color: "teal", isViewer: true },
-  { id: "s", name: "Sam Example", color: "coral", isViewer: false },
+  { id: "a", name: "Alex Example", color: "blue", isViewer: true },
+  { id: "s", name: "Sam Example", color: "gold", isViewer: false },
 ];
-const tags: Tag[] = [{ id: "t1", name: "Errands", color: "teal" }];
+const tags: Tag[] = [{ id: "t1", name: "Errands", color: "green" }];
 const known = { members, tags, today: "2026-12-29" };
 
 let next = 0;

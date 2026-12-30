@@ -67,7 +67,7 @@ it.each(rounds)("opening it again never removes an edit made at that moment (rou
 });
 
 it.each(rounds)("finishing it never fails because its tag is deleted (round %i)", async () => {
-  const tag = await createTag(a, owner, { name: crypto.randomUUID().slice(0, 30), color: "teal" });
+  const tag = await createTag(a, owner, { name: crypto.randomUUID().slice(0, 30), color: "green" });
   if (!tag.ok) throw new Error(tag.reason);
   const task = await add({ tagIds: [tag.tag.id] });
   const [done, deleted] = await Promise.all([finish(a, owner, task), deleteTag(b, other, tag.tag.id)]);

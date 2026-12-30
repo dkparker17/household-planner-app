@@ -70,10 +70,10 @@ describe("the household's tags", () => {
     const taken = { ok: false, reason: "name_taken" };
     await addTag("Health");
     const errands = await addTag("Errands");
-    expect(await createTag(db, other, { name: " HEALTH ", color: "teal" })).toEqual(taken);
+    expect(await createTag(db, other, { name: " HEALTH ", color: "green" })).toEqual(taken);
     expect(await updateTag(db, owner, errands.id, { name: "health" })).toEqual(taken);
     expect(await updateTag(db, owner, errands.id, { name: "ERRANDS" })).toMatchObject({ ok: true });
-    expect(await createTag(db, outsider, { name: "Health", color: "teal" })).toMatchObject({ ok: true });
+    expect(await createTag(db, outsider, { name: "Health", color: "green" })).toMatchObject({ ok: true });
   });
 
   it.each([

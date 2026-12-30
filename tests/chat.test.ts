@@ -304,7 +304,7 @@ describe("changing tasks", () => {
   });
 
   it("puts existing tags on by name and refuses unknown ones", async () => {
-    const tag = await createTag(db, alex, { name: "Errands", color: "teal" } as Parameters<typeof createTag>[2]);
+    const tag = await createTag(db, alex, { name: "Errands", color: "green" } as Parameters<typeof createTag>[2]);
     if (!tag.ok) throw new Error(tag.reason);
     const task = await add();
     const { asked } = await say([

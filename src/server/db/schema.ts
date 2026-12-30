@@ -37,13 +37,13 @@ export const users = pgTable(
     email: text("email").notNull().unique(),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
-    color: text("color", { enum: ["teal", "coral"] }).notNull().default("teal"),
+    color: text("color", { enum: ["blue", "gold"] }).notNull().default("blue"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("users_email_normalized", sql`${t.email} = lower(btrim(${t.email}))`),
-    check("users_color_known", sql`${t.color} in ('teal', 'coral')`),
+    check("users_color_known", sql`${t.color} in ('blue', 'gold')`),
   ],
 );
 
@@ -330,7 +330,7 @@ export const tags = pgTable(
     check("tags_name_length", sql`btrim(${t.name}) <> '' and char_length(${t.name}) <= 40`),
     check(
       "tags_color_known",
-      sql`${t.color} in ('teal', 'green', 'amber', 'coral', 'pink', 'violet', 'blue', 'gray')`,
+      sql`${t.color} in ('green', 'amber', 'coral', 'pink', 'violet', 'blue', 'brown', 'gray')`,
     ),
   ],
 );

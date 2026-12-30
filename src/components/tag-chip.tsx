@@ -3,13 +3,13 @@ import type { TagColor } from "@/lib/tag-colors";
 
 // Written out in full, because Tailwind only includes class names it can find in the code.
 export const TAG_BACKGROUNDS: Record<TagColor, string> = {
-  teal: "bg-tag-teal",
   green: "bg-tag-green",
   amber: "bg-tag-amber",
   coral: "bg-tag-coral",
   pink: "bg-tag-pink",
   violet: "bg-tag-violet",
   blue: "bg-tag-blue",
+  brown: "bg-tag-brown",
   gray: "bg-tag-gray",
 };
 

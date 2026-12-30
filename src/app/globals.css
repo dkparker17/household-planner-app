@@ -44,15 +44,15 @@
   --color-on-accent: #ffffff;
   --color-danger: #9b2c1f;
   --color-danger-soft: #fbe9e7;
-  --color-member-teal: #1b7a67;
-  --color-member-coral: #b84a32;
-  --color-tag-teal: #1b7a67;
+  --color-member-blue: #3462b4;
+  --color-member-gold: #8a5f00;
   --color-tag-green: #4d7c2a;
   --color-tag-amber: #b7791f;
-  --color-tag-coral: #b84a32;
+  --color-tag-coral: #c8502f;
   --color-tag-pink: #b83b74;
   --color-tag-violet: #7450b0;
   --color-tag-blue: #2f6db3;
+  --color-tag-brown: #6f4a35;
   --color-tag-gray: #6b7674;
   --color-backdrop: rgb(23 34 32 / 0.4);
 

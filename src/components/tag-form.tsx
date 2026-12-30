@@ -15,7 +15,7 @@ export function TagForm({ tag, onDone, onCancel }: Props) {
   const id = useId();
   const change = useChangeTag();
   const [name, setName] = useState(tag?.name ?? "");
-  const [color, setColor] = useState<TagColor>(tag?.color ?? "teal");
+  const [color, setColor] = useState<TagColor>(tag?.color ?? "green");
   const [problem, setProblem] = useState("");
 
   async function save() {

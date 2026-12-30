@@ -1,6 +1,6 @@
 import type { Assignee, Member } from "@/server/data";
 
-const COLORS = { teal: "bg-member-teal", coral: "bg-member-coral" };
+const COLORS = { blue: "bg-member-blue", gold: "bg-member-gold" };
 
 export const firstName = (member: Member) => member.name.trim().split(/\s+/)[0];
 

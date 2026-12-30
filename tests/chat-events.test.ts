@@ -266,7 +266,7 @@ describe("a tag that doesn't exist", () => {
 
   it("keeps the tags an item already has, including ones added while it waited", async () => {
     const make = async (name: string) => {
-      const made = await createTag(db, alex, { name, color: "teal" });
+      const made = await createTag(db, alex, { name, color: "green" });
       if (!made.ok) throw new Error(made.reason);
       return made.tag.id;
     };

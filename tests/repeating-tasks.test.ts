@@ -176,7 +176,7 @@ describe("finishing one", () => {
 
   it("carries everything over, with checkboxes empty", async () => {
     const place = (await ok(createDashboard(db, alex, { title: "Home", visibility: "shared", icon: "home" }))).dashboard;
-    const tag = (await ok(createTag(db, alex, { name: "chores", color: "teal" }))).tag;
+    const tag = (await ok(createTag(db, alex, { name: "chores", color: "green" }))).tag;
     const notes = page("- [x] Paper\n  - [x] Boxes\n- [ ] Glass\n\nOut by **7**");
     const task = await add({ page: notes, tagIds: [tag.id], dashboardId: place.id, priority: "high", assigneeId: "both" });
     await finish(task, sam);
@@ -203,7 +203,7 @@ describe("finishing one", () => {
   });
 
   it("copes with a tag that is gone", async () => {
-    const tag = (await ok(createTag(db, alex, { name: "chores", color: "teal" }))).tag;
+    const tag = (await ok(createTag(db, alex, { name: "chores", color: "green" }))).tag;
     const task = await add({ tagIds: [tag.id] });
     await ok(deleteTag(db, alex, tag.id));
     await finish(task);

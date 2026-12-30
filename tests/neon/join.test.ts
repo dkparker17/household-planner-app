@@ -39,7 +39,7 @@ it.each(Array.from({ length: 10 }, (_, i) => i + 1))(
       .select({ color: users.color })
       .from(householdMembers)
       .innerJoin(users, sql`${users.id} = ${householdMembers.userId}`);
-    expect(colors.map((c) => c.color).sort()).toEqual(["coral", "teal"]);
+    expect(colors.map((c) => c.color).sort()).toEqual(["blue", "gold"]);
   },
 );
 
