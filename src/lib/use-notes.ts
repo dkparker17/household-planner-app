@@ -5,7 +5,7 @@ import { useToast } from "@/components/toasts";
 import type { NewNote, Note, NoteChanges, NoteSummary } from "@/server/data";
 import { useInUse } from "./browser-state";
 import { explainNote, noteClient, toNoteSummary } from "./note-client";
-import { NOTES, saveOptions, SAVING } from "./refresh";
+import { NOTES, OPEN_NOTE, saveOptions, SAVING } from "./refresh";
 import { NO_CONNECTION, SignedOutError } from "./task-client";
 import { TAGS } from "./use-tags";
 
@@ -34,10 +34,10 @@ export function useNoteList(initialData: NoteSummary[]) {
   });
 }
 
-/** One note with its text. Never refreshed while open, so it can't disturb typing. */
+/** One note with its text. Loaded again only after the chat changes something, and the page never lets that replace typing. */
 export function useNote(id: string) {
   return useQuery({
-    queryKey: ["note", id],
+    queryKey: [...OPEN_NOTE, id],
     queryFn: () => noteClient.get(id),
     staleTime: Infinity,
     gcTime: 0, // Always load the latest when a note is opened again.

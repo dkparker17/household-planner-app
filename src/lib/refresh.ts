@@ -4,6 +4,8 @@ export const TASKS = ["tasks"];
 /** One entry for each range of days. */
 export const CALENDAR = ["calendar"];
 export const NOTES = ["notes"];
+/** One entry for the note that is open, if any. */
+export const OPEN_NOTE = ["note"];
 /** One entry for each item whose links are on screen. */
 export const LINKS = ["links"];
 /** Every save carries this, so regular checks pause until it is done. */

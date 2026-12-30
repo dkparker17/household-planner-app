@@ -196,6 +196,14 @@ export function EditorForm<T extends Item, D extends Fields>({
   const hasKept = Object.keys(kept).length > 0;
   const busy = kind.saving || kind.removing;
 
+  // The chat can change an open note. With nothing typed there is nothing to lose, so show it.
+  // Otherwise saving finds the newer version and asks.
+  if (page && item.version > saved.version && !hasChanges && !hasKept && !busy) {
+    setSaved(item);
+    setDraft((current) => afterSaving(current, current, toDraft(item)));
+    setJustSaved(false);
+  }
+
   const finished = useRef(false);
   const keep = useEffectEvent(() => {
     if (finished.current) return;
