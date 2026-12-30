@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./button";
+import { Icon } from "./icon";
 
 const HOLD_FOR = 900; // The same as --motion-hold, which fills the button.
 
@@ -57,6 +58,10 @@ export function HoldButton({ onConfirm, busy }: Props) {
       onPointerLeave={drain}
       onPointerCancel={drain}
       onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        // Enter held down since the press that brought this button here isn't an answer to it.
+        if (event.repeat) event.preventDefault();
+      }}
       onClick={(event) => {
         if (event.detail === 0) void confirm(); // Not a pointer.
       }}
@@ -75,5 +80,46 @@ export function HoldButton({ onConfirm, busy }: Props) {
         ))}
       </span>
     </Button>
+  );
+}
+
+/**
+ * A small trash button that turns into the hold-to-delete one, so a stray press on a page can't start
+ * deleting it. Pressing anywhere else, moving on with the keyboard, or Escape turns it back.
+ */
+export function TrashButton(props: Props) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    // The button that was pressed is gone, and the focus with it.
+    box.current?.querySelector("button")?.focus({ preventScroll: true });
+    const away = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+
+  if (!open) {
+    return (
+      <Button look="icon" aria-label="Delete" title="Delete" className="text-danger" onClick={() => setOpen(true)}>
+        <Icon name="trash" className="size-5" />
+      </Button>
+    );
+  }
+  return (
+    <span
+      ref={box}
+      className="arrive block"
+      onBlur={({ relatedTarget, currentTarget }) => {
+        if (relatedTarget && !currentTarget.contains(relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setOpen(false);
+      }}
+    >
+      <HoldButton {...props} />
+    </span>
   );
 }

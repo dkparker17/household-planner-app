@@ -9,7 +9,7 @@ import { keepDraft, readDraft } from "@/lib/text-draft";
 import { useTags } from "@/lib/use-tags";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
-import { HoldButton } from "./hold-button";
+import { TrashButton } from "./hold-button";
 import { Icon } from "./icon";
 import { LinksField } from "./links-field";
 import { useMembers } from "./planner-provider";
@@ -40,7 +40,7 @@ export type Kind<T extends Item, D extends Fields> = {
   warn?: (count: number) => { text: string; yes: string };
   /** What to say first when deleting also does something else. */
   beforeDelete?: (item: T) => { text: string; yes: string } | null;
-  /** Deleting takes a longer press, for something that holds a lot. */
+  /** Deleting starts with a trash button, which turns into one to hold. For pages, which hold a lot. */
   holdToDelete?: boolean;
   explain: (refusal: Refused) => string;
   /** Anything else worth saying when it changed while open. */
@@ -485,7 +485,7 @@ export function EditorForm<T extends Item, D extends Fields>({
         <div className={`flex flex-wrap items-center justify-end gap-3 ${page ? PAGE_BAR : ""}`}>
           {kind.holdToDelete ? (
             <span className="mr-auto">
-              <HoldButton busy={kind.removing} onConfirm={() => !busy && pressDelete()} />
+              <TrashButton busy={kind.removing} onConfirm={() => !busy && pressDelete()} />
             </span>
           ) : (
             <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={() => void pressDelete()}>

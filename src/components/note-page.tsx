@@ -57,6 +57,7 @@ export function NotePage({ id }: { id: string }) {
       return answer.ok ? undefined : answer;
     },
     removing: remove.isPending,
+    holdToDelete: true,
     explain: (refusal) => explainNote(refusal as Parameters<typeof explainNote>[0]),
     fields: (draft, set, note) => (
       <>
