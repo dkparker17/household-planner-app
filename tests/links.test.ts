@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { answerMessage } from "@/server/chat/answer";
 import { listActivity, type Origin } from "@/server/data/activity";
@@ -41,9 +41,10 @@ const mine = () => ({ visibility: "private" as const, person: alex.userId });
 const ref = ({ type, id }: Ref): ItemRef => ({ type, id });
 const set = (one: Ref, other: Ref, linked = true, viewer = alex, origin?: Origin) =>
   setLinked(db, viewer, ref(one), ref(other), linked, origin);
+/** Sorted by title. This database's clock is coarse, so links made in a row can share a time. */
 const linked = async (item: Ref, viewer = alex) => {
   const found = await listLinks(db, viewer, ref(item));
-  return found.ok ? found.links.map((link) => link.title) : found.reason;
+  return found.ok ? found.links.map((link) => link.title).sort() : found.reason;
 };
 const find = async (item: Ref, text = "", viewer = alex) => {
   const found = await findToLink(db, viewer, ref(item), text);
@@ -57,9 +58,21 @@ describe("linking", () => {
     for (const [one, other] of [[t1, e1], [t1, t2], [e2, e1], [e2, t1]]) {
       expect(await set(one, other)).toEqual({ ok: true, changed: true });
     }
-    expect(await linked(t1)).toEqual(["E1", "T2", "E2"]);
-    expect(await linked(e1, sam)).toEqual(["T1", "E2"]);
+    expect(await linked(t1)).toEqual(["E1", "E2", "T2"]);
+    expect(await linked(e1, sam)).toEqual(["E2", "T1"]);
     expect(await linked(t2)).toEqual(["T1"]);
+  });
+
+  it("lists the oldest link first", async () => {
+    const t = await task("T");
+    for (const [i, title] of ["Third", "First", "Second"].entries()) {
+      const e = await event(title);
+      await set(t, e);
+      const createdAt = new Date(Date.UTC(2027, 0, [3, 1, 2][i]));
+      await db.update(links).set({ createdAt }).where(or(eq(links.aId, e.id), eq(links.bId, e.id)));
+    }
+    const found = await listLinks(db, alex, ref(t));
+    expect(found.ok && found.links.map((link) => link.title)).toEqual(["First", "Second", "Third"]);
   });
 
   it("links a pair once, from either side, and never to itself", async () => {
@@ -126,7 +139,8 @@ describe("what a link gives away", () => {
     await set(open, secret, false);
     expect(await look()).toBe(before);
     // Alex's own list does say so.
-    expect((await listActivity(db, alex))[0]).toMatchObject({ itemType: "link", action: "delete" });
+    const own = (await listActivity(db, alex)).filter((entry) => entry.itemType === "link");
+    expect(own.map((entry) => entry.action).sort()).toEqual(["create", "delete"]);
   });
 
   it("hides the link and its history once either end is made private", async () => {
@@ -167,7 +181,7 @@ describe("history and undo", () => {
     await set(t, e, true);
     await set(t, e, false, sam);
     const entries = (await listActivity(db, sam)).filter((entry) => entry.itemType === "link");
-    expect(entries.map((entry) => [entry.action, entry.actorId])).toEqual([["delete", sam.userId], ["create", alex.userId]]);
+    expect(entries.map((entry) => [entry.action, entry.actorId]).sort()).toEqual([["create", alex.userId], ["delete", sam.userId]]);
     expect(["T and E", "E and T"]).toContain(entries[0].title);
   });
 
