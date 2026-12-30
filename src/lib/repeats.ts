@@ -8,14 +8,17 @@ export const REPEATS = ["day", "week", "month", "year"] as const;
 /** `until` is the last day it may fall on, or null if it never ends. */
 export type Repeats = { every: (typeof REPEATS)[number]; until: string | null };
 
+/** The last date anything can have. */
+export const LAST_DATE = "2100-12-31";
+
 const DAY = 86_400_000;
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 
-/** The same day some months later, or the month's last day if it is too short. */
-function addMonths(day: string, months: number): string {
-  const [year, month, date] = day.split("-").map(Number);
+/** The same day some months later, or the month's last day if it is too short. `wanted` is for a day that is itself shortened. */
+function addMonths(day: string, months: number, wanted = Number(day.slice(8))): string {
+  const [year, month] = day.split("-").map(Number);
   const lastDate = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month - 1 + months, Math.min(date, lastDate))).toISOString().slice(0, 10);
+  return new Date(Date.UTC(year, month - 1 + months, Math.min(wanted, lastDate))).toISOString().slice(0, 10);
 }
 
 /** Always counted from the first date, so January 31 gives February 28 and then March 31. */
@@ -46,6 +49,33 @@ export function repeatDates({ every, until }: Repeats, first: string, { from, to
 
 export const isRepeatDate = (repeats: Repeats, first: string, date: string) =>
   repeatDates(repeats, first, { from: date, to: date }).length > 0;
+
+/** A task can also repeat every few days, weeks, months or years. */
+export type TaskRepeats = Repeats & { interval: number };
+export const MAX_INTERVAL = 99;
+
+/** The day of the month to come back to. Only monthly and yearly rules have one. */
+export const repeatDayOf = (every: Repeats["every"], dueDate: string) =>
+  every === "month" || every === "year" ? Number(dueDate.slice(8)) : null;
+
+/**
+ * When a finished task is due again: the first date after both its due date and today. Null if that
+ * is past its last date. `day` is the day of the month it was planned for, so January 31 gives
+ * February 28 and then March 31.
+ */
+export function nextDueDate({ every, interval, until }: TaskRepeats, day: number | null, dueDate: string, today: string): string | null {
+  const after = today > dueDate ? today : dueDate;
+  const step = (n: number) => {
+    const count = n * interval;
+    if (every === "day") return addDays(dueDate, count);
+    if (every === "week") return addDays(dueDate, count * 7);
+    return addMonths(dueDate, every === "month" ? count : count * 12, day ?? undefined);
+  };
+  let n = Math.max(1, Math.floor(repeatsBefore(every, dueDate, after) / interval));
+  while (step(n) <= after) n += 1;
+  const next = step(n);
+  return next > (until ?? LAST_DATE) ? null : next;
+}
 
 /** The day it starts, on the calendar of the place it was planned in. */
 export const startDay = (when: EventWhen) =>

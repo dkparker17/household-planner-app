@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitsBetween, isRepeatDate, lengthInDays, moveTo, repeatDates, type Repeats } from "@/lib/repeats";
+import { fitsBetween, isRepeatDate, lengthInDays, moveTo, nextDueDate, repeatDates, repeatDayOf, type Repeats } from "@/lib/repeats";
 import { momentIn } from "@/lib/time-zone";
 import type { EventWhen } from "@/server/data";
 
@@ -104,5 +104,60 @@ describe("the event on another date", () => {
     expect(fitsBetween({ allDay: true, startDate: "2027-01-01", endDate: "2027-01-08" }, "week")).toBe(false);
     // Midnight to midnight is one day, even when that day has 25 hours.
     expect(lengthInDays(timed("2027-11-07T00:00", "2027-11-08T00:00"))).toBe(1);
+  });
+});
+
+describe("when a finished task is due again", () => {
+  const next = (every: Repeats["every"], due: string, today = due, { interval = 1, until = null as string | null, day = repeatDayOf(every, due) } = {}) =>
+    nextDueDate({ every, interval, until }, day, due, today);
+
+  it("steps on from the due date when done on the day or early", () => {
+    expect(next("day", "2027-01-31")).toBe("2027-02-01");
+    expect(next("week", "2027-01-04", "2027-01-01")).toBe("2027-01-11");
+    expect(next("month", "2027-01-05", "2026-12-01")).toBe("2027-02-05");
+    expect(next("year", "2027-12-25", "2027-12-20")).toBe("2028-12-25");
+  });
+
+  it("skips every date up to and including today when done late", () => {
+    expect(next("week", "2027-01-04", "2027-01-06")).toBe("2027-01-11");
+    expect(next("week", "2027-01-04", "2027-01-11")).toBe("2027-01-18");
+    expect(next("day", "2027-01-04", "2027-03-01")).toBe("2027-03-02");
+    expect(next("month", "2027-01-05", "2027-04-05")).toBe("2027-05-05");
+    expect(next("month", "2027-01-05", "2027-04-04")).toBe("2027-04-05");
+  });
+
+  it("keeps to its own weeks and months with an interval", () => {
+    expect(next("week", "2027-01-04", "2027-01-12", { interval: 2 })).toBe("2027-01-18");
+    expect(next("week", "2027-01-04", "2027-01-18", { interval: 2 })).toBe("2027-02-01");
+    expect(next("month", "2027-01-31", "2027-02-01", { interval: 3 })).toBe("2027-04-30");
+    expect(next("year", "2027-06-01", "2031-01-01", { interval: 5 })).toBe("2032-06-01");
+  });
+
+  it("comes back to the original day after a short month", () => {
+    const dates = ["2027-01-31"];
+    for (let i = 0; i < 4; i += 1) dates.push(next("month", dates.at(-1)!, dates.at(-1), { day: 31 })!);
+    expect(dates).toEqual(["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]);
+    expect(next("month", "2027-02-28", "2027-03-29", { day: 31 })).toBe("2027-03-31");
+    expect(next("year", "2031-02-28", undefined, { day: 29 })).toBe("2032-02-29");
+  });
+
+  it("ends after its last date", () => {
+    expect(next("week", "2027-01-04", undefined, { until: "2027-01-11" })).toBe("2027-01-11");
+    expect(next("week", "2027-01-04", undefined, { until: "2027-01-10" })).toBeNull();
+    expect(next("year", "2100-06-01")).toBeNull();
+  });
+
+  it("is always the first date after both, for any day it is finished", () => {
+    for (const every of ["day", "week", "month", "year"] as const) {
+      for (const interval of [1, 2, 5]) {
+        let due = "2028-01-31";
+        const all = [due];
+        while (due < "2040-01-01") all.push((due = next(every, due, due, { interval, day: every === "month" || every === "year" ? 31 : null })!));
+        for (const today of ["2027-06-01", "2028-01-31", "2028-02-29", "2029-03-01", "2031-07-31", "2033-12-31"]) {
+          const day = repeatDayOf(every, "2028-01-31");
+          expect(next(every, "2028-01-31", today, { interval, day })).toBe(all.find((d) => d > "2028-01-31" && d > today));
+        }
+      }
+    }
   });
 });
