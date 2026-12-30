@@ -1313,6 +1313,29 @@ It found the unstyled "404" page, a button label that wrapped on a very small ph
 
 **Cost:** for about half a second the lists hold something that is already deleted. It can't be pressed in that time. Deletions by the other person or by Claude still disappear without the animation.
 
+## 139. The limited role is switched on in dev first, by a command
+
+**Chosen:** `npm run db:limited-role` makes a random password, sets it for `planner_app`, tries it through the pooler and saves it in `.env.local`. It shows no secret and refuses the production database. Migrations and tests keep signing in as the owner, because they create tables and databases.
+
+**Rejected:**
+- Typing the password by hand, which is easy to get wrong and leaves it in a clipboard or an editor.
+- Making the role in Neon's console. Roles made there may skip row-level security, so the rules would do nothing.
+
+**Speed,** measured from Vercel's build machine in the same region as the dev database. It used made-up data: 3,000 tasks and 1,000 events in each of two households. Each figure is the middle one of 60 runs, in milliseconds.
+
+| | Owner | Limited role |
+|---|---|---|
+| Tasks and tags | 20.1 | 21.0 |
+| Dashboards | 20.2 | 19.4 |
+| Six weeks of events | 12.2 | 11.9 |
+| Notes | 13.6 | 13.1 |
+| Search | 35.1 | 33.4 |
+| Add a task | 7.2 | 6.7 |
+
+The rules themselves cost nothing that can be told apart from chance. What costs time is telling Postgres who is asking (decision 133): tasks and tags took 10 ms without it. The app has done that since the rules were added, so switching the role adds nothing noticeable.
+
+**Cost:** two connection strings with different roles, and running the command again replaces the password, so any other place that uses it must be updated too.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.

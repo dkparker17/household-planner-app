@@ -14,7 +14,8 @@ You need Node 24, a Neon project and a Google OAuth client.
    - `DATABASE_URL_UNPOOLED`: the dev branch's **direct** connection string
    - `BETTER_AUTH_URL`: `http://localhost:3000`
    - `PRODUCTION_DATABASE_HOST`: the host of the **production** branch, with no password or path
-5. Run `npm run db:migrate`, then `npm run dev`.
+5. Run `npm run db:migrate`, then `npm run db:limited-role`. The second makes the app sign in as `planner_app`, which has to obey the database's own permission rules. It replaces `DATABASE_URL` in `.env.local` without showing the new password. `DATABASE_URL_UNPOOLED` stays the owner, for migrations and tests.
+6. Run `npm run dev`.
 
 `.env.local` is ignored by Git. Never commit it.
 
@@ -27,6 +28,7 @@ You need Node 24, a Neon project and a Google OAuth client.
 | `npm run typecheck`, `npm run lint` | Static checks |
 | `npm run db:generate` | Creates a migration after a schema change |
 | `npm run db:migrate` | Applies migrations |
+| `npm run db:limited-role` | Signs the app in to the dev database as the limited role, with a new password |
 
 GitHub runs the tests, type checks, lint and build on every pull request. It can't block a merge on the free plan, so check for the green tick first.
 
