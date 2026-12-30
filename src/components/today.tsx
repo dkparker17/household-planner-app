@@ -14,6 +14,7 @@ import { useFresh } from "@/lib/use-fresh";
 import { useLeaving } from "@/lib/use-leaving";
 import { useTags } from "@/lib/use-tags";
 import { useTaskList } from "@/lib/use-tasks";
+import { AddFirst } from "./add-first";
 import { firstName } from "./avatar";
 import { Card } from "./card";
 import { PinnedRow } from "./dashboard-card";
@@ -213,13 +214,7 @@ export function Today({ initialTasks, initialEvents, initialDashboards }: Props)
 }
 
 function Empty({ filtered, othersOnly }: { filtered: boolean; othersOnly: boolean }) {
-  return (
-    <EmptyState>
-      {filtered
-        ? "No tasks here with those tags."
-        : othersOnly
-          ? "Nothing for you right now. Everyone’s tasks are one tap away."
-          : "No tasks to do. Add one to get started."}
-    </EmptyState>
-  );
+  if (filtered) return <EmptyState>No tasks here with those tags.</EmptyState>;
+  if (othersOnly) return <EmptyState>Nothing for you right now. Everyone’s tasks are one tap away.</EmptyState>;
+  return <AddFirst kind="task">No tasks to do.</AddFirst>;
 }

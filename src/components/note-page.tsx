@@ -10,9 +10,10 @@ import { NO_CONNECTION } from "@/lib/task-client";
 import { useDeleteNote, useNote, useUpdateNote } from "@/lib/use-notes";
 import { useTagNames } from "@/lib/use-tags";
 import { Icon, IconTile } from "./icon";
-import { EditorForm, Message, type Closer, type Kind } from "./item-editor";
+import { EditorForm, type Closer, type Kind } from "./item-editor";
 import { OpenedItem, type OpenItem } from "./opened-item";
 import { PageField } from "./page-field";
+import { PageProblem } from "./screen";
 import { SkeletonForm } from "./skeleton";
 import { TagPicker } from "./tag-picker";
 import { Field, OwnerVisibility } from "./task-fields";
@@ -28,7 +29,7 @@ const LABELS: Record<keyof NoteDraft, string> = {
 export function NotePage({ id }: { id: string }) {
   const router = useRouter();
   const today = useToday();
-  const { data: answer, isError } = useNote(id);
+  const { data: answer, isError, isFetching, refetch } = useNote(id);
   const update = useUpdateNote();
   const remove = useDeleteNote();
   const tagNames = useTagNames();
@@ -120,9 +121,9 @@ export function NotePage({ id }: { id: string }) {
       {answer?.ok ? (
         <EditorForm ref={form} page item={answer.note} kind={kind} onClose={toList} today={today ?? ""} onOpen={open} />
       ) : unopened ? (
-        <div className="panel p-panel">
-          <Message onClose={toList}>{unopened}</Message>
-        </div>
+        <PageProblem onRetry={isError ? () => void refetch() : undefined} retrying={isFetching}>
+          {unopened}
+        </PageProblem>
       ) : (
         <div className="panel p-panel">
           <SkeletonForm label="Opening…" />

@@ -14,11 +14,12 @@ import { DashboardContents } from "./dashboard-contents";
 import { DashboardField, useHome } from "./dashboard-field";
 import { Icon } from "./icon";
 import { IconPicker } from "./icon-picker";
-import { EditorForm, Message, type Closer, type Kind } from "./item-editor";
+import { EditorForm, type Closer, type Kind } from "./item-editor";
 import { LivePageProvider, type LivePage } from "./live-page";
 import { OpenedItem, type OpenItem } from "./opened-item";
 import { PageField } from "./page-field";
 import { AddDialog, type Kind as Addable } from "./quick-add";
+import { PageProblem } from "./screen";
 import { SkeletonForm } from "./skeleton";
 import { TagPicker } from "./tag-picker";
 import { Field, GoalField, OwnerVisibility } from "./task-fields";
@@ -37,7 +38,7 @@ const LABELS: Record<keyof DashboardDraft, string> = {
 export function DashboardPage({ id }: { id: string }) {
   const router = useRouter();
   const today = useToday();
-  const { data: answer, isError } = useDashboard(id);
+  const { data: answer, isError, isFetching, refetch } = useDashboard(id);
   const { data: list } = useDashboards();
   const update = useUpdateDashboard();
   const remove = useDeleteDashboard();
@@ -161,9 +162,9 @@ export function DashboardPage({ id }: { id: string }) {
           <EditorForm ref={form} page item={answer.dashboard} kind={kind} onClose={goUp} today={today ?? ""} onOpen={open} />
         </LivePageProvider>
       ) : unopened ? (
-        <div className="panel p-panel">
-          <Message onClose={goUp}>{unopened}</Message>
-        </div>
+        <PageProblem onRetry={isError ? () => void refetch() : undefined} retrying={isFetching}>
+          {unopened}
+        </PageProblem>
       ) : (
         <div className="panel p-panel">
           <SkeletonForm label="Opening…" />

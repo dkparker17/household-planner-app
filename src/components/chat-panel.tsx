@@ -1,12 +1,11 @@
 "use client";
 
 import { createContext, use, useState } from "react";
-import { SignedOutError } from "@/lib/task-client";
 import { useChat } from "@/lib/use-chat";
 import { ActivityList } from "./activity-list";
 import { ChatExchange } from "./chat-exchange";
 import { Icon } from "./icon";
-import { EmptyState } from "./screen";
+import { EmptyState, LoadProblem } from "./screen";
 import { SkeletonList } from "./skeleton";
 import { Slide } from "./slide";
 import { StickToEnd } from "./stick-to-end";
@@ -59,17 +58,7 @@ function Conversation({ chat }: { chat: ReturnType<typeof useChat> }) {
         jumpTo={sending ? exchanges.at(-1)?.id : undefined}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter py-3"
       >
-        {history.error && (
-          <p role="alert" className="mb-4 rounded-panel bg-danger-soft p-panel text-sm text-danger">
-            {history.error instanceof SignedOutError ? (
-              <>
-                You’ve been signed out. <a href="/sign-in" className="font-semibold underline">Sign in</a>
-              </>
-            ) : (
-              "Can’t reach the planner. This chat may be out of date."
-            )}
-          </p>
-        )}
+        {history.error && <LoadProblem error={history.error} what="chat" nothing={!history.data} />}
         {history.isPending && <SkeletonList label="Loading your chat…" />}
         {history.data && !history.data.available && (
           <EmptyState>Chat isn’t turned on yet. It needs a Claude API key. Everything else works without it.</EmptyState>

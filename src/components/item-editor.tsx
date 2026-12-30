@@ -99,7 +99,9 @@ export function Message({ children, onClose }: { children: React.ReactNode; onCl
   return (
     <div className="grid gap-4">
       <p role="status">{children}</p>
-      <Button onClick={onClose}>Close</Button>
+      <Button className="justify-self-start" onClick={onClose}>
+        Close
+      </Button>
     </div>
   );
 }

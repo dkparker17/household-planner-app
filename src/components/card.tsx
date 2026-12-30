@@ -15,7 +15,7 @@ type Props = {
 export function Card({ title, count, icon, action, children }: Props) {
   return (
     <section aria-label={title} className="panel card min-w-0">
-      <div className="flex min-h-9 items-center justify-between gap-3">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3">
         <h2 className={`flex items-center gap-2 font-semibold ${icon ? "text-danger" : ""}`}>
           {icon && <Icon name={icon} className="size-5" />}
           {title}

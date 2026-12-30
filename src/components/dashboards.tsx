@@ -6,6 +6,7 @@ import { hasAnyTag } from "@/lib/today";
 import { useDashboardList } from "@/lib/use-dashboards";
 import { useFresh } from "@/lib/use-fresh";
 import { useUnsaved } from "@/lib/use-unsaved";
+import { AddFirst } from "./add-first";
 import { DashboardCard } from "./dashboard-card";
 import { EmptyState, LoadProblem } from "./screen";
 import { TagBar, useChosenTags } from "./tag-bar";
@@ -52,12 +53,10 @@ export function Dashboards({ initialDashboards }: { initialDashboards: Dashboard
         {pinned.length > 0 && <h2 className="mb-2 font-semibold lg:hidden">All dashboards</h2>}
         {shown.length > 0 ? (
           cards(shown)
+        ) : filtered ? (
+          <EmptyState>No dashboards with those tags.</EmptyState>
         ) : (
-          <EmptyState>
-            {filtered
-              ? "No dashboards with those tags."
-              : "No dashboards yet. Add one to keep a goal’s tasks, events and notes in one place."}
-          </EmptyState>
+          <AddFirst kind="dashboard">No dashboards yet. One keeps a goal’s tasks, events and notes in one place.</AddFirst>
         )}
       </section>
     </div>

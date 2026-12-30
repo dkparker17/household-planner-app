@@ -34,7 +34,7 @@ export function DashboardContents({ dashboard: { id }, today, shown, onOpen, onA
   const { data, error } = useContents(id, scope === "all");
   const [freshEvents, eventSeen] = useFresh(data?.events ?? NOTHING, data ? scope : "");
 
-  if (!data) return error ? <LoadProblem error={error} /> : <SkeletonList label="Loading what is in it…" />;
+  if (!data) return error ? <LoadProblem error={error} nothing /> : <SkeletonList label="Loading what is in it…" />;
 
   const progress = list?.find((each) => each.id === id)?.progress;
   const hasInside = data.dashboards.length > 0;
@@ -106,7 +106,7 @@ function Section({ hidden, title, add, onAdd, children }: SectionProps) {
         <button
           type="button"
           onClick={(event) => onAdd(event.currentTarget)}
-          className="min-h-target cursor-pointer text-sm font-medium underline-offset-4 hover:underline"
+          className="min-h-target cursor-pointer text-sm font-medium whitespace-nowrap underline-offset-4 hover:underline"
         >
           {add}
         </button>

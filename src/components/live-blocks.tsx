@@ -250,7 +250,7 @@ function AllTasks({ settings, page }: TasksProps) {
 }
 
 function Tasks({ tasks, error, settings, page }: TasksProps & { tasks?: TaskSummary[]; error: Error | null }) {
-  if (!tasks) return error ? <LoadProblem error={error} /> : <SkeletonList label="Loading tasks…" />;
+  if (!tasks) return error ? <LoadProblem error={error} nothing /> : <SkeletonList label="Loading tasks…" />;
   const filtered = settings.tag || settings.person || settings.dates !== "any";
   return (
     <div className="grid gap-2">
@@ -365,7 +365,7 @@ function Linked({ settings: { kind }, page }: { settings: Settings<"linkedItems"
 
 function Inside({ page }: { page: LivePage }) {
   const { data: list, error } = useDashboardList();
-  if (!list) return error ? <LoadProblem error={error} /> : <SkeletonList label="Loading dashboards…" />;
+  if (!list) return error ? <LoadProblem error={error} nothing /> : <SkeletonList label="Loading dashboards…" />;
   const inside = list.filter((each) => each.parentId === page.id);
   if (inside.length === 0) return <p className="text-sm text-muted">No sub-dashboards yet.</p>;
   return <DashboardCards dashboards={inside} list={list} onVisit={page.onVisit} />;

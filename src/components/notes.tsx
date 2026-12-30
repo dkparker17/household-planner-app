@@ -8,6 +8,7 @@ import { hasAnyTag } from "@/lib/today";
 import { useFresh } from "@/lib/use-fresh";
 import { useNoteList } from "@/lib/use-notes";
 import { useUnsaved } from "@/lib/use-unsaved";
+import { AddFirst } from "./add-first";
 import { IconTile } from "./icon";
 import { ItemDetails, Pulse } from "./item-details";
 import { EmptyState, LoadProblem } from "./screen";
@@ -30,8 +31,10 @@ export function Notes({ initialNotes }: { initialNotes: NoteSummary[] }) {
     <div className="arrive">
       <TagBar chosen={filter} onChange={setFilter} />
       {error && <LoadProblem error={error} />}
-      {shown.length === 0 ? (
-        <EmptyState>{filter.length > 0 ? "No notes with those tags." : "No notes yet. Add one to get started."}</EmptyState>
+      {shown.length === 0 && filter.length > 0 ? (
+        <EmptyState>No notes with those tags.</EmptyState>
+      ) : shown.length === 0 ? (
+        <AddFirst kind="note">No notes yet. Keep lists, plans and anything worth finding again here.</AddFirst>
       ) : (
         <ul className="panel overflow-hidden">
           {shown.map((note) => (
