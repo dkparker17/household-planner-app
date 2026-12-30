@@ -1152,6 +1152,14 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 
 **Cost:** nothing on screen says a picture can be pressed, apart from its tooltip on a computer.
 
+## 124. The save button itself says "Saved"
+
+**Chosen:** on a note's or dashboard's page, the button reads "Saved" with a tick while there is nothing to save. Right after saving, a ring spreads from it and the tick draws itself, then it fades to rest. With reduced motion, the tick doesn't draw. Screen readers still hear "Saved".
+
+**Rejected:** a message at the edge of the screen, because it is far from where you pressed and appears often. Also animating the whole page, which would distract from the text.
+
+**Cost:** the button can't be pressed while it says so, the same as before.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
