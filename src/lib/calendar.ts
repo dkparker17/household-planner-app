@@ -264,6 +264,10 @@ export const EVERY: Record<Repeats["every"], string> = {
   year: "Every year",
 };
 
-/** "Every week" or "Every week until Mar 3". */
-export const repeatText = ({ every, until }: Repeats, today: string) =>
-  `${EVERY[every]}${until ? ` until ${formatDay(until, today)}` : ""}`;
+/** Only tasks have an interval, such as every 2 weeks. */
+type AnyRepeats = Repeats & { interval?: number };
+export const everyText = ({ every, interval = 1 }: AnyRepeats) => (interval === 1 ? EVERY[every] : `Every ${interval} ${every}s`);
+
+/** "Every week" or "Every 2 weeks until Mar 3". */
+export const repeatText = ({ until, ...rule }: AnyRepeats, today: string) =>
+  `${everyText(rule as AnyRepeats)}${until ? ` until ${formatDay(until, today)}` : ""}`;

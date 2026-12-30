@@ -19,13 +19,16 @@ export function Field({ label, children }: { label: string; children: (id: strin
   );
 }
 
-export function DueDateField({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+type DueProps = { value: string | null; onChange: (v: string | null) => void; /** A task that repeats counts from it. */ required?: boolean };
+
+export function DueDateField({ value, onChange, required }: DueProps) {
   return (
     <Field label="Due">
       {(id) => (
         <input
           id={id}
           type="date"
+          required={required}
           min="2000-01-01"
           max="2100-12-31"
           className="field"

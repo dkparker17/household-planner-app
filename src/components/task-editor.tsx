@@ -1,6 +1,7 @@
 "use client";
 
 import type { ItemRef, Task } from "@/server/data";
+import { repeatText } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
 import { toDraft, type Draft } from "@/lib/draft";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
@@ -13,6 +14,7 @@ import { DashboardField, useHome } from "./dashboard-field";
 import { ItemEditor } from "./item-editor";
 import { PageField } from "./page-field";
 import { useMembers } from "./planner-provider";
+import { TaskRepeatFields } from "./repeat-fields";
 import { TagPicker } from "./tag-picker";
 import { AssigneeField, DueDateField, Field, OwnerVisibility } from "./task-fields";
 
@@ -54,6 +56,7 @@ export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
         visibility: (v) => (v.visibility === "shared" ? "Shared" : "Private"),
         tagIds: (v) => tagNames(v.tagIds),
         dashboardId: (v) => dashboardName(v.dashboardId),
+        repeats: (v) => (v.repeats ? repeatText(v.repeats, today) : "Doesn’t repeat"),
       }}
       save={async ({ id, version }, changes) => {
         const answer = await update.mutateAsync({ id, version, changes });
@@ -65,16 +68,17 @@ export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
         return answer.ok ? undefined : answer;
       }}
       removing={remove.isPending}
+      beforeDelete={({ repeats, completedAt }) => (repeats && !completedAt ? STOPS : null)}
       explain={(refusal) => explain(refusal as Parameters<typeof explain>[0])}
       news={(before, latest) => (latest.completedAt && !before.completedAt ? " It’s also been marked done." : "")}
-      fields={(draft, set, task) => <TaskFields draft={draft} set={set} task={task} />}
+      fields={(draft, set, task) => <TaskFields draft={draft} set={set} task={task} today={today} />}
     />
   );
 }
 
-type FieldsProps = { draft: Draft; set: (values: Partial<Draft>) => void; task: Task };
+type FieldsProps = { draft: Draft; set: (values: Partial<Draft>) => void; task: Task; today: string };
 
-function TaskFields({ draft, set, task }: FieldsProps) {
+function TaskFields({ draft, set, task, today }: FieldsProps) {
   const { assigned } = useMembers();
   const home = useHome("dashboardId", draft, set);
   const mustShare = assigned(draft.assigneeId).some((person) => !person.isViewer);
@@ -96,7 +100,7 @@ function TaskFields({ draft, set, task }: FieldsProps) {
       <PageField value={draft.page} onChange={(page) => set({ page })} item={task} />
       <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <DueDateField value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />
+        <DueDateField value={draft.dueDate} required={draft.repeats !== null} onChange={(dueDate) => set({ dueDate })} />
         <Field label="Priority">
           {(id) => (
             <select
@@ -111,6 +115,13 @@ function TaskFields({ draft, set, task }: FieldsProps) {
           )}
         </Field>
       </div>
+      <TaskRepeatFields
+        value={draft.repeats}
+        dueDate={draft.dueDate}
+        today={today}
+        savedDue={task.repeats && task.dueDate}
+        onChange={set}
+      />
       <div>
         <AssigneeField
           value={draft.assigneeId}
@@ -146,4 +157,7 @@ const LABELS: Record<keyof Draft, string> = {
   visibility: "Who can see it",
   tagIds: "Tags",
   dashboardId: "Dashboard",
+  repeats: "Repeats",
 };
+
+const STOPS = { text: "This task repeats. Deleting it also stops it repeating.", yes: "Delete and stop" };

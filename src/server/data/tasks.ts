@@ -61,8 +61,11 @@ export type Refusal =
   | { ok: false; reason: "needs_due_date" | "ends_before_start" };
 
 export type Result = { ok: true; task: Task } | Refusal;
-/** `changed` is false when there was nothing to do, and so nothing to undo. */
-export type ToggleResult = { ok: true; task: Task; changed: boolean } | Refusal;
+/**
+ * `changed` is false when there was nothing to do, and so nothing to undo. `next` is when a task
+ * that repeats is due again, if finishing it added that one.
+ */
+export type ToggleResult = { ok: true; task: Task; changed: boolean; next?: string } | Refusal;
 
 const { edits, ...shared } = itemFields;
 const fields = {
@@ -327,10 +330,10 @@ async function lockNext(tx: Tx, viewer: Viewer, row: Row): Promise<Row | null> {
 }
 
 /**
- * Makes the next one of a repeating task that is being finished, and returns its ID. The locks on
+ * Makes the next one of a repeating task that is being finished, and returns its ID and date. The locks on
  * the task and on places are held, so it can happen only once.
  */
-async function makeNext(tx: Tx, viewer: Viewer, row: TaggedRow, today: string, origin: Origin): Promise<string | null> {
+async function makeNext(tx: Tx, viewer: Viewer, row: TaggedRow, today: string, origin: Origin): Promise<{ id: string; dueDate: string } | null> {
   const repeats = toRepeats(row);
   const dueDate = repeats && nextDueDate(repeats, row.repeatDay, row.dueDate!, today);
   if (!dueDate || (await lockNext(tx, viewer, row))) return null;
@@ -349,7 +352,7 @@ async function makeNext(tx: Tx, viewer: Viewer, row: TaggedRow, today: string, o
     row.ownerId,
   );
   await copyLinks(tx, viewer, row.id, next.id);
-  return next.id;
+  return { id: next.id, dueDate };
 }
 
 /** When a finished task is opened again, its next one goes, unless someone has done anything with it. */
@@ -380,10 +383,10 @@ export async function setTaskCompleted(
       await removeNext(tx, viewer, row, origin);
       return { ok: true, task: await taskStore.save(tx, row, { completedAt: null }, { viewer, origin, action: "reopen" }), changed: true };
     }
-    const nextTaskId = await makeNext(tx, viewer, row, dateFor(today), origin);
-    const changes = { completedAt: new Date(), ...(nextTaskId && { nextTaskId }) };
+    const next = await makeNext(tx, viewer, row, dateFor(today), origin);
+    const changes = { completedAt: new Date(), ...(next && { nextTaskId: next.id }) };
     const task = await taskStore.save(tx, row, changes, { viewer, origin, action: "complete" });
-    return { ok: true, task, changed: true };
+    return { ok: true, task, changed: true, ...(next && { next: next.dueDate }) };
   });
 }
 

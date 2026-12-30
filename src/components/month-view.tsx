@@ -1,6 +1,6 @@
 "use client";
 
-import { EVERY, eventTime, monthWeeks, onDay, placeWeek, shortTime, type Entry, type Placed } from "@/lib/calendar";
+import { eventTime, everyText, monthWeeks, onDay, placeWeek, shortTime, type Entry, type Placed } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
 import type { Member } from "@/server/data";
 import { Avatar, assigneeName } from "./avatar";
@@ -103,8 +103,8 @@ export function describeEntry(entry: Entry, today: string, members: Member[]): s
   const item = entry.kind === "event" ? entry.event : entry.task;
   const to = entry.kind === "event" ? entry.event.person : entry.task.assigneeId;
   const kind = entry.kind === "event" ? eventTime(entry.event, today) : entry.task.completedAt ? "finished task" : "task";
-  const repeats = entry.kind === "event" && entry.event.repeats;
-  return [item.title, kind, repeats && EVERY[repeats.every].toLowerCase(), to && `for ${assigneeName(to, members)}`, item.visibility].filter(Boolean).join(", ");
+  const repeats = item.repeats && !("completedAt" in item && item.completedAt) && everyText(item.repeats).toLowerCase();
+  return [item.title, kind, repeats, to && `for ${assigneeName(to, members)}`, item.visibility].filter(Boolean).join(", ");
 }
 
 type ItemProps = Placed & EntryActions & { week: string[]; today: string };

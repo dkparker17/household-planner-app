@@ -1,6 +1,7 @@
 "use client";
 
 import type { TaskSummary } from "@/server/data";
+import { everyText } from "@/lib/calendar";
 import { formatDay, overdueBy } from "@/lib/dates";
 import { useCompleteTask } from "@/lib/use-tasks";
 import { Icon } from "./icon";
@@ -60,6 +61,12 @@ export function TaskRow({ task, today, day = today, leaving, fresh, onSeen, onDo
             {task.dueDate && (overdue || task.dueDate !== day) && (
               <span className={overdue ? "text-danger" : undefined}>
                 {overdue ? overdueBy(task.dueDate, today) : formatDay(task.dueDate, today)}
+              </span>
+            )}
+            {task.repeats && !done && (
+              <span className="flex items-center gap-1">
+                <Icon name="repeat" />
+                {everyText(task.repeats)}
               </span>
             )}
             <ItemDetails {...task} />

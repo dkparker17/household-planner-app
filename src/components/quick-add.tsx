@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Assignee, Dashboard, Task } from "@/server/data";
-import { EVERY } from "@/lib/calendar";
+import { everyText } from "@/lib/calendar";
 import { explainDashboard } from "@/lib/dashboard-client";
 import { formatDay, localDate } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
@@ -24,6 +24,7 @@ import { EventFields } from "./event-fields";
 import { Icon } from "./icon";
 import { IconPicker } from "./icon-picker";
 import { useMembers } from "./planner-provider";
+import { TaskRepeatFields } from "./repeat-fields";
 import { Switch } from "./switch";
 import { TagPicker } from "./tag-picker";
 import { AssigneeField, DueDateField, GoalField, VisibilityField } from "./task-fields";
@@ -45,13 +46,14 @@ type FormProps = {
   onDone?: () => void;
   onCancel?: () => void;
 };
-type NewDraft = Pick<Task, "dueDate" | "assigneeId" | "visibility" | "tagIds" | "dashboardId">;
+type NewDraft = Pick<Task, "dueDate" | "assigneeId" | "visibility" | "tagIds" | "dashboardId" | "repeats">;
 const newTask = (day: string | null, home?: Home): NewDraft => ({
   dueDate: day,
   assigneeId: null,
   visibility: home?.visibility ?? "shared",
   tagIds: [],
   dashboardId: home?.id ?? null,
+  repeats: null,
 });
 
 function TitleField({ kind, value, onChange }: { kind: Kind; value: string; onChange: (title: string) => void }) {
@@ -97,7 +99,8 @@ function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps
       const answer = await create.mutateAsync({ ...draft, title, tagIds: knownTags(draft.tagIds, tags) });
       if (!answer.ok) return setProblem(explain(answer));
       const who = answer.task.assigneeId === "both" ? "both of you" : other && firstName(other);
-      toast(`Added “${answer.task.title}”${who ? ` for ${who}` : ""}`);
+      const { repeats } = answer.task;
+      toast(`Added “${answer.task.title}”${who ? ` for ${who}` : ""}${repeats ? `, ${everyText(repeats).toLowerCase()}` : ""}`);
       setTitle("");
       place.set(newTask(null));
       setSwitched(false);
@@ -111,7 +114,11 @@ function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps
     <form onSubmit={submit} className="grid gap-4">
       <TitleField kind="task" value={title} onChange={setTitle} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr]">
-        <DueDateField value={draft.dueDate} onChange={(dueDate) => setDraft({ ...draft, dueDate })} />
+        <DueDateField
+          value={draft.dueDate}
+          required={draft.repeats !== null}
+          onChange={(dueDate) => setDraft((current) => ({ ...current, dueDate }))}
+        />
         <AssigneeField value={draft.assigneeId} onChange={assign} />
         <div className="sm:col-span-2 lg:col-span-1">
           <VisibilityField
@@ -121,6 +128,12 @@ function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps
           />
         </div>
       </div>
+      <TaskRepeatFields
+        value={draft.repeats}
+        dueDate={draft.dueDate}
+        today={localDate(new Date())}
+        onChange={(values) => setDraft((current) => ({ ...current, ...values }))}
+      />
       <TagPicker value={draft.tagIds} onChange={(tagIds) => setDraft((current) => ({ ...current, tagIds }))} />
       <DashboardField
         value={draft.dashboardId}
@@ -173,7 +186,7 @@ function AddEventForm({ title, setTitle, day, hour, home, onDone, onCancel }: Fo
     try {
       const answer = await create.mutateAsync({ ...rest, title, when: toWhen(when), tagIds: knownTags(tagIds, tags) });
       if (!answer.ok) return setProblem(explainEvent(answer));
-      const repeats = rest.repeats ? `, then ${EVERY[rest.repeats.every].toLowerCase()}` : "";
+      const repeats = rest.repeats ? `, then ${everyText(rest.repeats).toLowerCase()}` : "";
       // It may be on a day that isn't on screen, so say which.
       toast(`Added “${answer.event.title}” on ${formatDay(when.start.slice(0, 10), localDate(new Date()))}${repeats}`);
       setTitle("");

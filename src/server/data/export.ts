@@ -58,6 +58,7 @@ function detailsOf(item: Task | PlannerEvent | Note | Dashboard, members: Member
   if ("dueDate" in item) {
     return [
       ["Due", item.dueDate ? day(item.dueDate) : ""],
+      ["Repeats", item.repeats ? repeatText(item.repeats, "") : ""],
       ["Priority", item.priority === "high" ? "High" : ""],
       ["Assigned to", peopleOf(item.assigneeId, members)],
       ["Done", item.completedAt ? "Yes" : ""],

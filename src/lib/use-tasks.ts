@@ -12,6 +12,7 @@ import {
 import { useToast } from "@/components/toasts";
 import type { Contents, NewTask, Task, TaskChanges, TaskSummary, UndoAction } from "@/server/data";
 import { useInUse } from "./browser-state";
+import { formatDay, localDate } from "./dates";
 import type { CalendarItems } from "./event-client";
 import { CALENDAR, CONTENTS, saveOptions, SAVING, TASKS } from "./refresh";
 import { explain, NO_CONNECTION, SignedOutError, taskClient } from "./task-client";
@@ -157,7 +158,8 @@ export function useCompleteTask(id: string) {
         const { task } = answer;
         putInList(client, toSummary(task));
         if (completed && answer.changed) {
-          toast(`Completed “${task.title}”`, () => undo({ task, action: "complete" }));
+          const next = answer.next ? `. Next: ${formatDay(answer.next, localDate(new Date()))}` : "";
+          toast(`Completed “${task.title}”${next}`, () => undo({ task, action: "complete" }));
         }
         return;
       }

@@ -37,6 +37,8 @@ export type Kind<T extends Item, D extends Fields> = {
   dates?: (item: T, changes: Partial<D>) => Dates["scope"][] | null;
   /** What to ask when saving would also do something to other items. The answer comes back as `reset`. */
   warn?: (count: number) => { text: string; yes: string };
+  /** What to say first when deleting also does something else. */
+  beforeDelete?: (item: T) => { text: string; yes: string } | null;
   /** Deleting takes a longer press, for something that holds a lot. */
   holdToDelete?: boolean;
   explain: (refusal: Refused) => string;
@@ -287,8 +289,9 @@ export function EditorForm<T extends Item, D extends Fields>({
   /** True once it is deleted. */
   async function pressDelete(): Promise<boolean> {
     const scopes = kind.dates?.(saved, {});
-    if (!scopes) return deleteItem();
-    setAsking({ act: "delete", scopes });
+    const warning = kind.beforeDelete?.(saved) ?? undefined;
+    if (!scopes && !warning) return deleteItem();
+    setAsking({ act: "delete", scopes: scopes ?? ["all"], warning });
     return false;
   }
 

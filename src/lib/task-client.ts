@@ -40,7 +40,7 @@ export const taskClient = {
   update: (id: string, version: number, changes: TaskChanges) =>
     send<{ task: Task }>("PATCH", `/tasks/${id}`, { version, changes }),
   setCompleted: (id: string, completed: boolean) =>
-    send<{ task: Task; changed: boolean }>("PUT", `/tasks/${id}/completed`, {
+    send<{ task: Task; changed: boolean; next?: string }>("PUT", `/tasks/${id}/completed`, {
       completed,
       today: localDate(new Date()), // For the next date of a task that repeats.
     }),
