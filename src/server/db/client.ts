@@ -1,8 +1,8 @@
 import "server-only";
 import { attachDatabasePool } from "@vercel/functions";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
 import { getEnv } from "../env";
+import { createPool } from "./pool";
 import * as schema from "./schema";
 import type { Database } from "./types";
 
@@ -11,7 +11,7 @@ const store = globalThis as unknown as { plannerDb?: Database };
 
 export function getDb(): Database {
   if (!store.plannerDb) {
-    const pool = new Pool({ connectionString: getEnv().DATABASE_URL, max: 5 });
+    const pool = createPool(getEnv().DATABASE_URL);
     // Closes idle connections before Vercel suspends the function.
     attachDatabasePool(pool);
     store.plannerDb = drizzle(pool, { schema });

@@ -8,7 +8,7 @@ import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
 import { limitTransactions } from "./limited";
 
-function devUrls() {
+export function devUrls() {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
   const { DATABASE_URL, DATABASE_URL_UNPOOLED, PRODUCTION_DATABASE_HOST } = process.env;
   if (!DATABASE_URL || !DATABASE_URL_UNPOOLED || !PRODUCTION_DATABASE_HOST) {

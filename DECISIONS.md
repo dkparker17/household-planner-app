@@ -1262,6 +1262,8 @@ It found the unstyled "404" page, a button label that wrapped on a very small ph
 
 **Cost:** each request makes three more short trips to the database, and reads that ran side by side now run one after another on one connection. A lint rule enforces that. From a computer 53 ms away from Neon, loading tasks and tags went from about 65 ms to 325 ms. The live site runs in the same region as its database, where a trip should take only a millisecond or two. That is measured there before the role is switched. A new table needs its own rules and permissions, and a test fails until it has them.
 
+**Found while checking it:** a connection that dropped could crash the server, not just the request using it. Requests now hold a connection for a whole transaction, which made that likelier. `createPool` handles it.
+
 **Order:** the owner of the tables isn't bound by the rules, so adding them changes nothing until the app signs in as `planner_app`. Going back means restoring the old connection string.
 
 ## 134. Each barrier is tested without the other
