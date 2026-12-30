@@ -141,6 +141,13 @@
       "when": 1798661386438,
       "tag": "0019_task_times",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798667839382,
+      "tag": "0020_row_security",
+      "breakpoints": true
     }
   ]
 }
