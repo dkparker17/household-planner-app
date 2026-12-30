@@ -980,6 +980,34 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 
 **Still open:** where to store them. It is recommended, with one alternative, before that pull request is built.
 
+## 104. How often and every how many are two fields
+
+**Chosen:** the task form asks "Repeats" (Daily, Weekly, Monthly or Yearly) and then "Every" with a number, such as 2 weeks. Choosing one without a due date fills in today, where it can be seen and changed.
+
+**Rejected:** a list with entries such as "Every 2 weeks", because it either leaves some out or gets long. Also refusing to repeat until a due date is chosen, because the form can offer the likely answer.
+
+**Cost:** two more fields appear once a task repeats. A task that happens once shows only one.
+
+**Also:** events keep their simpler list. Both use the same component, so the wording and the last date can't drift apart.
+
+## 105. Deleting or moving a repeating task says what else it does
+
+**Chosen:** deleting an open one asks first: "Deleting it also stops it repeating." Other tasks are still deleted at once, with Undo. Claude's card says the same, and that moving a due date moves the ones after it. The server marks the change for the card from what it looked up, not from what Claude says.
+
+**Rejected:** relying on Undo alone, because it is gone after a few seconds and the missing chore is noticed a week later. Also asking "only this one or all?" as events do, because only one task exists at a time.
+
+**Cost:** one more press. The mark is from when the change was asked for, so a card can be out of date if the other person changes the pattern while it waits.
+
+**Also:** a page left open from before the update doesn't know the mark, so it doesn't offer the card at all until it is reloaded.
+
+## 106. Adding and changing tasks no longer use strict tools
+
+**Chosen:** these two tools join the event tools in going without strict mode, now that they also have a repeat rule inside them. Our own check on every call stays, and Claude is told what was wrong and can try again.
+
+**Rejected:** keeping them strict. The API refuses every message if the strict formats are too complex together, so one field too many would turn off the whole chat, not only repeats. That limit can only be tested by paying for a real call.
+
+**Cost:** Claude can now and then send a wrong format and need a second try.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
