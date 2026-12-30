@@ -97,7 +97,7 @@ export function VisibilityField({ value, onChange, mustShare }: VisibilityProps)
   return (
     <fieldset className="min-w-0">
       <legend className="mb-1 text-sm text-muted">Who can see it</legend>
-      <div className="relative grid grid-cols-2 gap-1 rounded-control border border-line bg-canvas p-1 [--pill:var(--color-surface)]">
+      <div className="relative grid grid-cols-2 gap-1 rounded-control border border-line bg-canvas p-1 [--pill:light-dark(var(--color-surface),var(--color-soft))]">
         <GlidePill at={value} />
         {(["shared", "private"] as const).map((option) => (
           <label

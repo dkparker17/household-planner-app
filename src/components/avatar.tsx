@@ -15,7 +15,7 @@ export function Avatar({ member, small }: { member: Member; small?: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`grid ${small ? "size-5" : "size-6"} shrink-0 place-items-center rounded-pill text-xs font-semibold text-on-action ${COLORS[member.color]}`}
+      className={`grid ${small ? "size-5" : "size-6"} shrink-0 place-items-center rounded-pill text-xs font-semibold text-on-member ${COLORS[member.color]}`}
     >
       {member.name.trim().charAt(0).toUpperCase()}
     </span>

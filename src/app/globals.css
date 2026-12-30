@@ -2,12 +2,24 @@
 
 :root {
   /* The room behind everything, blurred in advance so phones have nothing to blur. */
-  --room: linear-gradient(rgb(250 243 233 / 0.58), rgb(246 236 222 / 0.68)), url("../assets/warm-room.jpg");
-  --panel: rgb(255 252 247 / 0.86);
-  --muted-on-panel: #5b5146;
-  --muted-on-room: #2e241b;
+  --room:
+    linear-gradient(
+      light-dark(rgb(250 243 233 / 0.58), rgb(24 17 12 / 0.66)),
+      light-dark(rgb(246 236 222 / 0.68), rgb(18 13 9 / 0.78))
+    ),
+    url("../assets/warm-room.jpg");
+  --panel: light-dark(rgb(255 252 247 / 0.86), rgb(40 32 26 / 0.86));
+  --muted-on-panel: light-dark(#5b5146, #c2b5a6);
+  --muted-on-room: light-dark(#2e241b, #dccfc1);
 
-  color-scheme: light;
+  /* Decides which half of every light-dark() is used. The server writes the choice on <html>. */
+  color-scheme: light dark;
+  &[data-brightness="light"] {
+    color-scheme: light;
+  }
+  &[data-brightness="dark"] {
+    color-scheme: dark;
+  }
   interpolate-size: allow-keywords;
 
   /*
@@ -40,31 +52,33 @@
  */
 @theme static {
   --color-*: initial;
-  --color-canvas: #f3e9dc;
-  --color-surface: #fffcf7;
-  --color-line: #e3d9cc;
-  --color-ink: #241d16;
-  --color-muted: #5b5146;
-  /* Buttons, chosen options and links. Near-black, so no color has two meanings. */
-  --color-action: #241d16;
-  --color-on-action: #fffaf3;
-  --color-soft: #ece3d6;
+  --color-canvas: light-dark(#f3e9dc, #1c1511);
+  --color-surface: light-dark(#fffcf7, #2b231d);
+  --color-line: light-dark(#e3d9cc, #473d35);
+  --color-ink: light-dark(#241d16, #f6efe6);
+  --color-muted: light-dark(#5b5146, #c2b5a6);
+  /* Buttons, chosen options and links. Near-black, or near-white in the dark, so no color has two meanings. */
+  --color-action: light-dark(#241d16, #f6efe6);
+  --color-on-action: light-dark(#fffaf3, #241d16);
+  --color-soft: light-dark(#ece3d6, #40372f);
   /* Teal means shared and nothing else, in every theme. */
   --color-shared: #107f77;
   --color-on-shared: #ffffff;
-  --color-danger: #a02a12;
-  --color-danger-soft: #fbe6df;
+  --color-danger: light-dark(#a02a12, #ffa78c);
+  --color-danger-soft: light-dark(#fbe6df, #4d2a21);
+  /* The two people are the same in every theme too. */
+  --color-on-member: #fffaf3;
   --color-member-blue: #3462b4;
   --color-member-gold: #8a5f00;
-  --color-tag-green: #4d7c2a;
-  --color-tag-amber: #b7791f;
-  --color-tag-coral: #c8502f;
-  --color-tag-pink: #b83b74;
-  --color-tag-violet: #7450b0;
-  --color-tag-blue: #2f6db3;
-  --color-tag-brown: #6f4a35;
-  --color-tag-gray: #6b7674;
-  --color-backdrop: rgb(36 29 22 / 0.4);
+  --color-tag-green: light-dark(#4d7c2a, #86bd5c);
+  --color-tag-amber: light-dark(#b7791f, #e0a544);
+  --color-tag-coral: light-dark(#c8502f, #f07f5e);
+  --color-tag-pink: light-dark(#b83b74, #ee7fb0);
+  --color-tag-violet: light-dark(#7450b0, #ac8be6);
+  --color-tag-blue: light-dark(#2f6db3, #6fa8ea);
+  --color-tag-brown: light-dark(#6f4a35, #b98d72);
+  --color-tag-gray: light-dark(#6b7674, #a3adab);
+  --color-backdrop: light-dark(rgb(36 29 22 / 0.4), rgb(0 0 0 / 0.6));
 
   --radius-*: initial;
   --radius-control: 0.75rem;
@@ -84,8 +98,8 @@
   --spacing-chat: 20rem;
 
   --shadow-*: initial;
-  --shadow-panel: 0 0.5rem 2rem rgb(70 48 26 / 0.12);
-  --shadow-raised: 0 0.75rem 2.5rem rgb(70 48 26 / 0.28);
+  --shadow-panel: 0 0.5rem 2rem light-dark(rgb(70 48 26 / 0.12), rgb(0 0 0 / 0.35));
+  --shadow-raised: 0 0.75rem 2.5rem light-dark(rgb(70 48 26 / 0.28), rgb(0 0 0 / 0.55));
 
   --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -93,6 +107,32 @@
   --text-xs: 0.8125rem;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/*
+ * Pink, in the shade Rose. It has its own background, so the photo is never loaded.
+ * Shared, tags and people aren't here: they mean the same to both of us.
+ */
+:root[data-scheme="pink"] {
+  --room:
+    radial-gradient(60% 70% at 12% 8%, light-dark(#fce6ea, #673049), transparent),
+    radial-gradient(55% 60% at 92% 30%, light-dark(#fce6ea, #673049), transparent),
+    linear-gradient(160deg, light-dark(#f8d3de, #4b2435), light-dark(#eeb0c4, #2b131f));
+  --panel: light-dark(rgb(255 250 251 / 0.86), rgb(56 29 42 / 0.88));
+  --muted-on-panel: light-dark(#6a4a57, #d3b3bf);
+  --muted-on-room: light-dark(#4a2c39, #e8ced8);
+  --color-canvas: light-dark(#fbe3ea, #2b131f);
+  --color-surface: light-dark(#fffafb, #3c202e);
+  --color-line: light-dark(#e9dbe0, #573a48);
+  --color-ink: light-dark(#2c1720, #fdeef2);
+  --color-muted: light-dark(#6a4a57, #d3b3bf);
+  --color-action: light-dark(#2c1720, #fdeef2);
+  --color-on-action: light-dark(#fff6f8, #2c1720);
+  --color-soft: light-dark(#f6dfe6, #573343);
+  --color-danger: light-dark(#97290a, #ffb08e);
+  --color-danger-soft: light-dark(#fbe3d8, #5c2c20);
+  --shadow-panel: 0 0.5rem 2rem light-dark(rgb(120 40 72 / 0.14), rgb(0 0 0 / 0.35));
+  --shadow-raised: 0 0.75rem 2.5rem light-dark(rgb(120 40 72 / 0.28), rgb(0 0 0 / 0.55));
 }
 
 /* Straight on the photo, quiet text has to be darker. A panel turns it back. */
@@ -351,10 +391,10 @@ dialog::backdrop {
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :root {
+  :root:root[data-scheme] {
     --room: none;
     --panel: var(--color-surface);
-    --color-backdrop: var(--color-muted);
+    --color-backdrop: light-dark(var(--color-muted), var(--color-canvas));
   }
 }
 
