@@ -14,7 +14,7 @@ Each entry says what was chosen, what was rejected, why, and what it costs us.
 
 ## 2. No Postgres row-level security yet
 
-**Status: revisit before Milestone 7, the public demo.**
+**Status: replaced by decision 133 on 2026-12-30.** Kept to show what was chosen first, and why.
 
 **Chosen:** access rules live in the application, backed by tests.
 
@@ -1238,6 +1238,61 @@ It found the unstyled "404" page, a button label that wrapped on a very small ph
 **Kept on purpose:** the search box has no ring. It is the first field in its own window, and the cursor shows where you are. Suggested questions in the chat, and events in the week view, may take two lines, because they are content rather than button labels.
 
 **Cost:** the scripts aren't part of the repository, so a later change isn't checked automatically. They drive a real browser against a real database, which is slow and easy to break. The rules that can be tested quickly are in the unit tests.
+
+## 133. Postgres checks the permission rule as well
+
+**The questions from decision 2:** the access layer has grown to about 113 query statements in 17 files, which is more than anyone will review again each time. The history shows no test that caught a missing filter, but a mistake fixed before it was saved would leave no trace. The demo adds many households of strangers, so a missed filter would now show one stranger's text to another.
+
+**Chosen:** row-level security, in both apps. The app still puts the filter in every query. Postgres then applies the same rule again, so a query that forgets it returns nothing extra.
+
+- The rules bind a role called `planner_app`, which can't skip them, owns no tables, and can't change or delete the activity log.
+- `withViewer` tells Postgres who is asking, inside the request's transaction. The setting ends with the transaction, so Neon's pooler can't carry it over to the next person. If nobody is set, the tables look empty.
+- Tags on an item, and changed dates of an event, follow the item they belong to.
+- There is one exception. A finished repeating task must have only one next task, even if its owner has hidden that one. A small function looks past the rules in that household and answers only yes or no.
+
+**Rejected:**
+- Only the app's filter with more tests. It is simpler, but still a single barrier.
+- Rules for the household only. That would protect the demo's visitors from each other, but not one member's private items from the other.
+- Connecting as the owner and switching to the limited role in each transaction. It would save a second connection string, but code that forgot to switch could see everything. Signing in as the limited role fails safely.
+
+**What it doesn't cover:**
+- Users, sessions, memberships and profile photos have no rules, because sign-in reads them before anyone is known. The app's own checks protect them, as before.
+- Links are visible to the whole household in the database. They hold only IDs, and the next repeating task has to take over links that the person finishing it can't see. The app still hides them.
+- It guards against our mistakes, not against someone who controls the server, because the server says who is asking.
+
+**Cost:** each request makes three more short trips to the database, and reads that ran side by side now run one after another on one connection. A lint rule enforces that. A new table needs its own rules and permissions, and a test fails until it has them.
+
+**Order:** the owner of the tables isn't bound by the rules, so adding them changes nothing until the app signs in as `planner_app`. Going back means restoring the old connection string.
+
+## 134. Each barrier is tested without the other
+
+**Chosen:** tests of the access layer run twice. Once as `planner_app`, with both barriers. Once as the owner, where only the app's filter counts. The test setup wraps every function of the access layer, and stops if one is written in a way it can't wrap.
+
+**Why:** with both on, each hides the other's mistakes. This was tried: with the app's item filter removed, every test still passed as `planner_app`, and 187 failed as the owner.
+
+**Rejected:** a few tests only for the database's rules. They exist too, but wouldn't show that the rules let everything else through.
+
+**Cost:** `npm test` takes several seconds longer, and the wrapping is a little hidden, in `vitest.config.mts`.
+
+## 135. The demo has no chat
+
+**Chosen:** no Claude key in the demo. The member decided this on 2026-12-30.
+
+**Rejected:** a cheaper model with a few messages per visitor, which was estimated at $3 to $9 a month if fully used. Scripted replies, which would look like the feature without being it.
+
+**Why:** strangers can't run up a bill or misuse a key that isn't there.
+
+**Cost:** visitors can't try the most unusual part of the app. Screenshots and the README have to show it.
+
+## 136. Every demo visitor gets their own household
+
+**Chosen:** a made-up household for each visitor, deleted after 24 hours, with a switch between its two people.
+
+**Rejected:** one shared demo household, where strangers would see what others type and could spoil it. Google sign-in, which puts people off and collects real email addresses.
+
+**Why:** switching between Alex and Sam is the quickest way to show what private and shared mean.
+
+**Cost:** it needs limits and cleaning up, and a second way to sign in that must never work in the household app.
 
 ## Known issues
 
