@@ -16,7 +16,8 @@ import { useInUse } from "./browser-state";
 import { itemKey } from "./calendar";
 import { formatDay, localDate } from "./dates";
 import { eventClient, explainEvent, type CalendarItems } from "./event-client";
-import { CALENDAR, saveOptions, SAVING } from "./refresh";
+import { stay } from "./going";
+import { CALENDAR, deleteOptions, leaveLists, saveOptions, SAVING } from "./refresh";
 import { NO_CONNECTION, SignedOutError } from "./task-client";
 import { TAGS } from "./use-tags";
 
@@ -142,6 +143,7 @@ export function useDeleteEvent() {
   const { mutate: restore } = useMutation({
     ...saveOptions(client),
     mutationFn: (event: PlannerEvent) => eventClient.restore(event.id, event.version, event.date ?? undefined),
+    onMutate: ({ id, date }) => stay({ id, date }),
     onSuccess: async (answer, event) => {
       if (answer.ok) await showSaved(client, answer.event);
       else if (answer.reason === "conflict") toast(`Can’t undo: “${event.title}” has changed since.`);
@@ -150,11 +152,14 @@ export function useDeleteEvent() {
     onError: (_error, event) => toast(NO_CONNECTION, () => restore(event)),
   });
   return useMutation({
-    ...saveOptions(client),
+    ...deleteOptions(client),
     mutationFn: ({ id, dates }: { id: string; dates?: Which }) => eventClient.remove(id, dates),
     onSuccess: (answer, { id, dates }) => {
-      if (answer.ok) toast(describeDeleted(answer.event), () => restore(answer.event));
-      if (answer.ok || answer.reason === "not_found") dropEvent(client, id, oneDate(dates));
+      const date = oneDate(dates);
+      if (answer.ok) {
+        toast(describeDeleted(answer.event), () => restore(answer.event));
+        leaveLists(client, { id, date }, () => dropEvent(client, id, date));
+      } else if (answer.reason === "not_found") dropEvent(client, id, date);
     },
   });
 }

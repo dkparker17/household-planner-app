@@ -59,6 +59,7 @@ export function NotePage({ id }: { id: string }) {
     },
     removing: remove.isPending,
     holdToDelete: true,
+    beforeLeaving: () => router.prefetch("/notes", { kind: "full" }),
     explain: (refusal) => explainNote(refusal as Parameters<typeof explainNote>[0]),
     fields: (draft, set, note) => (
       <>

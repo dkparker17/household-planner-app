@@ -254,6 +254,11 @@
   }
 }
 
+/* A deleted item in the month or week. The space is part of the grid, so only the item goes. See foldAway in grow.ts for lists. */
+@utility vanish {
+  animation: fade var(--motion-base) ease-out reverse forwards;
+}
+
 /* A button that waits for the server. It stays still, and fades only if the answer is slow. */
 @utility waiting {
   animation: dim var(--motion-base) ease-out 500ms forwards;

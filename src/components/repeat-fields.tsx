@@ -2,6 +2,7 @@
 
 import { EVERY } from "@/lib/calendar";
 import { MAX_INTERVAL, type Repeats, type TaskRepeats } from "@/lib/repeats";
+import { DateInput } from "./date-input";
 import { Field } from "./task-fields";
 
 type Props = {
@@ -48,14 +49,12 @@ export function RepeatFields({ value, start, onChange, names = EVERY, min = "200
           <div className="arrive">
             <Field label="Last date (optional)">
               {(id) => (
-                <input
+                <DateInput
                   id={id}
-                  type="date"
                   min={min}
                   max="2100-12-31"
-                  className="field"
                   value={value.until ?? ""}
-                  onChange={(event) => onChange({ ...value, until: event.target.value || null })}
+                  onChange={(day) => onChange({ ...value, until: day || null })}
                 />
               )}
             </Field>

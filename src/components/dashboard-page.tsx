@@ -53,7 +53,8 @@ export function DashboardPage({ id }: { id: string }) {
   // One level up, which may be another dashboard.
   const self = list?.find((each) => each.id === id);
   const parent = list?.find((each) => each.id === self?.parentId);
-  const goUp = () => router.push(parent ? `/dashboards/${parent.id}` : "/dashboards");
+  const above = parent ? `/dashboards/${parent.id}` : "/dashboards";
+  const goUp = () => router.push(above);
 
   // For what is in the dashboard, both in its list and in its text.
   const live: LivePage = {
@@ -95,6 +96,7 @@ export function DashboardPage({ id }: { id: string }) {
     },
     removing: remove.isPending,
     holdToDelete: true,
+    beforeLeaving: () => router.prefetch(above, { kind: "full" }),
     explain: (refusal) => explainDashboard(refusal as Parameters<typeof explainDashboard>[0]),
     top: (draft, set, dashboard) => (
       <>

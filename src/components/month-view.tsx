@@ -2,6 +2,7 @@
 
 import { eventTime, everyText, momentOf, monthWeeks, onDay, placeWeek, shortTime, type Entry, type Placed } from "@/lib/calendar";
 import { formatClock, formatDay } from "@/lib/dates";
+import { useGoing } from "@/lib/going";
 import type { Member } from "@/server/data";
 import { Avatar, assigneeName } from "./avatar";
 import { Icon } from "./icon";
@@ -115,6 +116,7 @@ export function LaneItem({ entry, column, span, lane, week, today, fresh, onSeen
   const { members, assigned } = useMembers();
   const item = entry.kind === "event" ? entry.event : entry.task;
   const to = entry.kind === "event" ? entry.event.person : entry.task.assigneeId;
+  const going = useGoing(item);
   const done = entry.kind === "task" && entry.task.completedAt !== null;
   const starts = momentOf(entry);
   // A bar for whole days, and plain text for a time or a task.
@@ -123,11 +125,12 @@ export function LaneItem({ entry, column, span, lane, week, today, fresh, onSeen
   return (
     <button
       type="button"
+      inert={going}
       aria-label={describeEntry(entry, today, members)}
       title={item.title}
       onClick={(event) => onOpen(entry, event.currentTarget)}
       style={{ gridColumn: `${column + 1} / span ${span}`, gridRow: lane + 2 }}
-      className={`pointer-events-auto relative isolate flex min-w-0 cursor-pointer items-center gap-1 rounded-control px-1.5 text-left text-xs hover:bg-soft ${ends} ${bar ? "bg-soft font-medium hover:underline" : ""} ${done ? "text-muted" : ""}`}
+      className={`pointer-events-auto relative isolate flex min-w-0 cursor-pointer items-center gap-1 rounded-control px-1.5 text-left text-xs hover:bg-soft ${ends} ${bar ? "bg-soft font-medium hover:underline" : ""} ${done ? "text-muted" : ""} ${going ? "vanish" : ""}`}
     >
       {fresh.includes(entry.key) && <Pulse key={item.version} onSeen={() => onSeen(entry.key)} />}
       {entry.kind === "task" && <Icon name={done ? "check" : "circle"} className="size-3.5" />}

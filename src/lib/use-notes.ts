@@ -5,7 +5,8 @@ import { useToast } from "@/components/toasts";
 import type { NewNote, Note, NoteChanges, NoteSummary } from "@/server/data";
 import { useInUse } from "./browser-state";
 import { explainNote, noteClient, toNoteSummary } from "./note-client";
-import { NOTES, OPEN_NOTE, saveOptions, SAVING } from "./refresh";
+import { stay } from "./going";
+import { deleteOptions, leaveLists, NOTES, OPEN_NOTE, PAGE_WAIT, saveOptions, SAVING } from "./refresh";
 import { NO_CONNECTION, SignedOutError } from "./task-client";
 import { TAGS } from "./use-tags";
 
@@ -84,6 +85,7 @@ export function useDeleteNote() {
   const { mutate: restore } = useMutation({
     ...saveOptions(client),
     mutationFn: (note: Note) => noteClient.restore(note.id, note.version),
+    onMutate: (note: Note) => stay(note),
     onSuccess: (answer, note) => {
       if (answer.ok) putInList(client, answer.note);
       else if (answer.reason === "conflict") toast(`Can’t undo: “${note.title}” has changed since.`);
@@ -92,11 +94,13 @@ export function useDeleteNote() {
     onError: (_error, note) => toast(NO_CONNECTION, () => restore(note)),
   });
   return useMutation({
-    ...saveOptions(client),
+    ...deleteOptions(client),
     mutationFn: (id: string) => noteClient.remove(id),
     onSuccess: (answer, id) => {
-      if (answer.ok) toast(`Deleted “${answer.note.title}”`, () => restore(answer.note));
-      if (answer.ok || answer.reason === "not_found") removeFromList(client, id);
+      if (answer.ok) {
+        toast(`Deleted “${answer.note.title}”`, () => restore(answer.note));
+        leaveLists(client, { id }, () => removeFromList(client, id), PAGE_WAIT);
+      } else if (answer.reason === "not_found") removeFromList(client, id);
     },
   });
 }

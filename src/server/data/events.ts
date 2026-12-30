@@ -299,9 +299,12 @@ function spread(row: Tagged<EventRow>, days: Days): PlannerEvent[] {
 }
 
 const startOf = ({ when }: PlannerEvent) => (when.allDay ? when.startDate : when.startsAt);
-/** All-day events first, then by when they start. */
+/** All-day events first, then by when they start. For the calendar, which puts each under its day. */
 const inOrder = (a: PlannerEvent, b: PlannerEvent) =>
   Number(b.when.allDay) - Number(a.when.allDay) || (startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0);
+
+/** By when they start, whether or not they are all day. */
+const byStart = (a: PlannerEvent, b: PlannerEvent) => (startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0);
 
 /** Events with everything but their pages. */
 async function listRows(db: Database, viewer: Viewer, which: SQL | undefined) {
@@ -320,7 +323,7 @@ const toSummary = ({ page: _, pageFormat: _format, original: _original, ...event
 /** Every event in these dashboards. A repeating one is listed once, as a whole. Expects dashboards the viewer may see. */
 export async function listEventsIn(db: Database, viewer: Viewer, dashboardIds: string[]): Promise<EventSummary[]> {
   const rows = await listRows(db, viewer, inArray(events.dashboardId, dashboardIds));
-  return rows.map(({ hasPage, row }) => ({ hasPage, ...toEvent(row) })).sort(inOrder).map(toSummary);
+  return rows.map(({ hasPage, row }) => ({ hasPage, ...toEvent(row) })).sort(byStart).map(toSummary);
 }
 
 /**

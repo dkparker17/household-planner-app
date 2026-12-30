@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { inHours, momentOf, placeHours, placeWeek, shortTime, type Block, type Entry } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
+import { useGoing } from "@/lib/going";
 import { Avatar } from "./avatar";
 import { Icon } from "./icon";
 import { Pulse } from "./item-details";
@@ -153,11 +154,13 @@ function HourItem({ entry, top, height, column, columns, today, fresh, onSeen, o
   const { members, assigned } = useMembers();
   const item = entry.kind === "event" ? entry.event : entry.task;
   const to = entry.kind === "event" ? entry.event.person : entry.task.assigneeId;
+  const going = useGoing(item);
   const done = entry.kind === "task" && entry.task.completedAt !== null;
   const alone = columns === 1;
   return (
     <button
       type="button"
+      inert={going}
       aria-label={describeEntry(entry, today, members)}
       title={item.title}
       onClick={(press) => onOpen(entry, press.currentTarget)}
@@ -168,7 +171,7 @@ function HourItem({ entry, top, height, column, columns, today, fresh, onSeen, o
         width: percent(1, columns),
       }}
       // The border in the panel's color keeps neighbors apart.
-      className={`absolute isolate flex cursor-pointer flex-col overflow-hidden rounded-control border border-surface bg-soft px-1 text-left text-xs hover:underline ${done ? "text-muted" : ""}`}
+      className={`absolute isolate flex cursor-pointer flex-col overflow-hidden rounded-control border border-surface bg-soft px-1 text-left text-xs hover:underline ${done ? "text-muted" : ""} ${going ? "vanish" : ""}`}
     >
       {fresh.includes(entry.key) && <Pulse key={item.version} onSeen={() => onSeen(entry.key)} />}
       <span className="flex w-full min-w-0 items-center gap-1 leading-5.5 font-medium">

@@ -3,6 +3,7 @@ import { eventDays } from "./calendar";
 import { addDays, byDue } from "./dates";
 import { liveIn, showsAll, type Settings } from "./live-blocks";
 import type { Block } from "./page";
+import { repeatDates } from "./repeats";
 import { hasAnyTag, inView } from "./today";
 
 type Placed = Pick<DashboardSummary, "id" | "parentId">;
@@ -35,11 +36,31 @@ export function splitTasks(tasks: TaskSummary[]): { open: TaskSummary[]; done: T
   };
 }
 
-/** Events still to come or going on, and those that are over. A repeating one is over after its last date. */
+/** The day an event counts for in a list: when it starts, or the next date of one that repeats. */
+function dayInList(event: EventSummary, today: string): string {
+  const { first } = eventDays(event);
+  // Every rule falls on some date within a year.
+  return (event.repeats && repeatDates(event.repeats, first, { from: today, to: addDays(today, 366) })[0]) || first;
+}
+
+/** By day, with all-day events before the day's timed ones. The device sorts, because a day depends on its time zone. */
+function byStart(events: EventSummary[], today: string): EventSummary[] {
+  const time = ({ when }: EventSummary) => (when.allDay ? "" : new Date(when.startsAt).toTimeString().slice(0, 5));
+  return events
+    .map((event) => ({ event, at: `${dayInList(event, today)} ${time(event)}` }))
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map(({ event }) => event);
+}
+
+/**
+ * Events still to come or going on, the next one first, and those that are over, the latest first.
+ * A repeating one is over after its last date.
+ */
 export function splitEvents(events: EventSummary[], today: string): { coming: EventSummary[]; past: EventSummary[] } {
   const isOver = (event: EventSummary) =>
     event.repeats ? event.repeats.until !== null && event.repeats.until < today : eventDays(event).last < today;
-  return { coming: events.filter((event) => !isOver(event)), past: events.filter(isOver).reverse() };
+  const sorted = byStart(events, today);
+  return { coming: sorted.filter((event) => !isOver(event)), past: sorted.filter(isOver).reverse() };
 }
 
 /** Open tasks in groups: late ones together, then each day, then those without a date. Expects them by date. */

@@ -6,6 +6,7 @@ import { moveStart, type EventDraft, type EventTimes } from "@/lib/event-draft";
 import { originalTime } from "@/lib/time-zone";
 import { assigneeName, firstName } from "./avatar";
 import { DashboardField, useHome } from "./dashboard-field";
+import { DateInput } from "./date-input";
 import { useMembers } from "./planner-provider";
 import { RepeatFields } from "./repeat-fields";
 import { TagPicker } from "./tag-picker";
@@ -26,15 +27,14 @@ function MomentField({ label, value, allDay, min = "2000-01-01", onChange }: Mom
     <Field label={label}>
       {(id) => (
         <div className="flex flex-wrap gap-2">
-          <input
+          <DateInput
             id={id}
-            type="date"
             required
             min={min}
             max="2100-12-31"
-            className="field w-auto flex-[2_1_10rem]"
+            className="flex-[2_1_10rem]"
             value={date}
-            onChange={(event) => onChange(`${event.target.value}T${time}`)}
+            onChange={(day) => onChange(`${day}T${time}`)}
           />
           {!allDay && (
             <input

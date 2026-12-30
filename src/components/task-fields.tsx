@@ -3,6 +3,7 @@
 import { useId } from "react";
 import type { Assignee, Task } from "@/server/data";
 import { assigneeName, firstName } from "./avatar";
+import { DateInput } from "./date-input";
 import { GlidePill } from "./glide-pill";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
@@ -11,7 +12,7 @@ export function Field({ label, children }: { label: string; children: (id: strin
   const id = useId();
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block text-sm text-muted">
+      <label id={`${id}-label`} htmlFor={id} className="mb-1 block text-sm text-muted">
         {label}
       </label>
       {children(id)}
@@ -34,15 +35,13 @@ export function DueFields({ value: { dueDate, dueTime }, today, onChange, requir
     <div className="flex flex-wrap gap-x-2 gap-y-4 *:flex-[1_1_8.5rem] *:first:flex-[1_1_9.25rem]">
       <Field label="Due">
         {(id) => (
-          <input
+          <DateInput
             id={id}
-            type="date"
             required={required}
             min="2000-01-01"
             max="2100-12-31"
-            className="field"
             value={dueDate ?? ""}
-            onChange={(event) => onChange(event.target.value ? { dueDate: event.target.value } : { dueDate: null, dueTime: null })}
+            onChange={(day) => onChange(day ? { dueDate: day } : { dueDate: null, dueTime: null })}
           />
         )}
       </Field>

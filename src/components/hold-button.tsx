@@ -87,7 +87,7 @@ export function HoldButton({ onConfirm, busy }: Props) {
  * A small trash button that turns into the hold-to-delete one, so a stray press on a page can't start
  * deleting it. Pressing anywhere else, moving on with the keyboard, or Escape turns it back.
  */
-export function TrashButton(props: Props) {
+export function TrashButton({ onOpen, ...props }: Props & { onOpen?: () => void }) {
   const box = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -103,7 +103,16 @@ export function TrashButton(props: Props) {
 
   if (!open) {
     return (
-      <Button look="icon" aria-label="Delete" title="Delete" className="text-danger" onClick={() => setOpen(true)}>
+      <Button
+        look="icon"
+        aria-label="Delete"
+        title="Delete"
+        className="text-danger"
+        onClick={() => {
+          setOpen(true);
+          onOpen?.();
+        }}
+      >
         <Icon name="trash" className="size-5" />
       </Button>
     );

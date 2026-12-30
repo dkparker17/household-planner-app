@@ -62,6 +62,49 @@ describe("what a dashboard shows", () => {
     expect(past.map(({ id }) => id)).toEqual(["yesterday", "over"]);
   });
 
+  const timed = (id: string, day: string, hour: number, repeats: EventSummary["repeats"] = null) => {
+    const [year, month, date] = day.split("-").map(Number);
+    const at = (h: number) => new Date(year, month - 1, date, h).toISOString(); // On this device, whatever its time zone.
+    return { id, repeats, when: { allDay: false, startsAt: at(hour), endsAt: at(hour + 1), timeZone: "UTC" } } as EventSummary;
+  };
+
+  it("lists events by date, whether they have a time or not", () => {
+    const { coming, past } = splitEvents(
+      [
+        event("all day in March", "2027-03-01", "2027-03-01"),
+        event("all day tomorrow", "2026-12-31", "2026-12-31"),
+        event("old, all day", "2026-12-20", "2026-12-20"),
+        timed("late tomorrow", "2026-12-31", 22),
+        timed("early tomorrow", "2026-12-31", 8),
+        timed("in January", "2027-01-05", 9),
+        timed("old, with a time", "2026-12-28", 9),
+      ],
+      "2026-12-30",
+    );
+    expect(coming.map(({ id }) => id)).toEqual(["all day tomorrow", "early tomorrow", "late tomorrow", "in January", "all day in March"]);
+    expect(past.map(({ id }) => id)).toEqual(["old, with a time", "old, all day"]);
+  });
+
+  it("places a repeating event by its next date, not by when it began", () => {
+    const { coming } = splitEvents(
+      [
+        event("every year, next in June", "2020-06-01", "2020-06-01", { every: "year", until: null }),
+        timed("every week, next on Friday", "2026-12-04", 9, { every: "week", until: null }),
+        event("on Saturday", "2027-01-02", "2027-01-02"),
+        event("on Thursday", "2026-12-31", "2026-12-31"),
+        event("starts in July", "2027-07-01", "2027-07-01", { every: "month", until: null }),
+      ],
+      "2026-12-30",
+    );
+    expect(coming.map(({ id }) => id)).toEqual([
+      "on Thursday",
+      "every week, next on Friday",
+      "on Saturday",
+      "every year, next in June",
+      "starts in July",
+    ]);
+  });
+
   it("keeps a repeating event until its last date, however long ago it began", () => {
     const { coming, past } = splitEvents(
       [

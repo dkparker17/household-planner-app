@@ -11,6 +11,7 @@ import { useUnsaved } from "@/lib/use-unsaved";
 import { AddFirst } from "./add-first";
 import { IconTile } from "./icon";
 import { ItemDetails, Pulse } from "./item-details";
+import { Row } from "./row";
 import { EmptyState, LoadProblem } from "./screen";
 import { SkeletonList } from "./skeleton";
 import { TagBar, useChosenTags } from "./tag-bar";
@@ -57,7 +58,7 @@ type RowProps = { note: NoteSummary; today: string; unsaved: boolean; fresh: boo
 
 function NoteRow({ note, today, unsaved, fresh, onSeen }: RowProps) {
   return (
-    <li className="relative isolate flex gap-3 border-line p-4 not-last:border-b hover:bg-soft">
+    <Row item={note} className="relative isolate flex gap-3 border-line p-4 not-last:border-b hover:bg-soft">
       {fresh && <Pulse key={note.version} onSeen={onSeen} />}
       <IconTile icon="note" />
       <div className="min-w-0 flex-1">
@@ -75,6 +76,6 @@ function NoteRow({ note, today, unsaved, fresh, onSeen }: RowProps) {
           <ItemDetails visibility={note.visibility} hasPage={false} tagIds={note.tagIds} />
         </p>
       </div>
-    </li>
+    </Row>
   );
 }
