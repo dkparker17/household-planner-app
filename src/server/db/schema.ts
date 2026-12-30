@@ -250,6 +250,15 @@ export const tasks = pgTable(
     /** Goes up by one with every change, so a stale edit or undo can be refused. */
     version: integer("version").notNull().default(1),
     completedAt: instant("completed_at"),
+    /** How often it comes back: every `repeatInterval` days, weeks, months or years. Empty if it happens once. */
+    repeats: text("repeats", { enum: REPEATS }),
+    repeatInterval: integer("repeat_interval"),
+    /** The day of the month it was planned for, so the 31st returns after a shorter month. */
+    repeatDay: integer("repeat_day"),
+    /** The last day it may be due. Empty if it never ends. */
+    repeatUntil: date("repeat_until", { mode: "string" }),
+    /** The task made when this one was finished. Never sent out, because the owner may have hidden it since. */
+    nextTaskId: uuid("next_task_id"),
     ...homeColumns(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -278,6 +287,23 @@ export const tasks = pgTable(
     check("tasks_priority_known", sql`${t.priority} in ('normal', 'high')`),
     check("tasks_title_length", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
     check("tasks_notes_length", sql`char_length(${t.notes}) <= 100000`),
+    foreignKey({
+      name: "tasks_next_in_household",
+      columns: [t.householdId, t.nextTaskId],
+      foreignColumns: [t.householdId, t.id],
+    }),
+    check("tasks_repeats_known", sql`${t.repeats} in ('day', 'week', 'month', 'year')`),
+    // Written so the answer is never empty, because an empty one would pass.
+    check(
+      "tasks_repeat_rule_complete",
+      sql`case when ${t.repeats} is null
+        then num_nonnulls(${t.repeatInterval}, ${t.repeatDay}, ${t.repeatUntil}) = 0
+        else num_nonnulls(${t.repeatInterval}, ${t.dueDate}) = 2 and (${t.repeatDay} is not null) = (${t.repeats} in ('month', 'year'))
+      end`,
+    ),
+    check("tasks_repeat_interval_range", sql`${t.repeatInterval} between 1 and 99`),
+    check("tasks_repeat_day_range", sql`${t.repeatDay} between 1 and 31`),
+    check("tasks_repeat_until_after_due", sql`${t.repeatUntil} >= ${t.dueDate}`),
     ...pageChecks("tasks", t),
     ...homeKeys("tasks", t),
     // Lets tags and links reference a task together with its household.
