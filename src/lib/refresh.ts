@@ -9,6 +9,8 @@ export const DASHBOARDS = ["dashboards"];
 export const CONTENTS = ["contents"];
 /** One entry for the note that is open, if any. */
 export const OPEN_NOTE = ["note"];
+/** The same for dashboards. */
+export const OPEN_DASHBOARD = ["dashboard"];
 /** One entry for each item whose links are on screen. */
 export const LINKS = ["links"];
 /** Every save carries this, so regular checks pause until it is done. */
@@ -22,6 +24,13 @@ export function refreshItems(client: QueryClient) {
   void client.invalidateQueries({ queryKey: DASHBOARDS });
   void client.invalidateQueries({ queryKey: CONTENTS });
   void client.invalidateQueries({ queryKey: LINKS });
+}
+
+/** After the chat may have changed anything, also a note or dashboard that is open. Its page keeps what is typed. */
+export function refreshAll(client: QueryClient) {
+  refreshItems(client);
+  void client.invalidateQueries({ queryKey: OPEN_NOTE });
+  void client.invalidateQueries({ queryKey: OPEN_DASHBOARD });
 }
 
 /** Settings every save shares. The last one to finish fetches the true lists. */

@@ -5,7 +5,7 @@ import { useToast } from "@/components/toasts";
 import type { Dashboard, DashboardChanges, DashboardSummary, NewDashboard } from "@/server/data";
 import { useInUse } from "./browser-state";
 import { dashboardClient, explainDashboard } from "./dashboard-client";
-import { CONTENTS, DASHBOARDS, saveOptions, SAVING } from "./refresh";
+import { CONTENTS, DASHBOARDS, OPEN_DASHBOARD, saveOptions, SAVING } from "./refresh";
 import { NO_CONNECTION, SignedOutError } from "./task-client";
 import { TAGS } from "./use-tags";
 
@@ -65,10 +65,10 @@ export function useContents(id: string, inside: boolean) {
   });
 }
 
-/** One dashboard with its text. Never refreshed while open, so it can't disturb typing. */
+/** One dashboard with its text. Refreshed only after the chat may have changed it. */
 export function useDashboard(id: string) {
   return useQuery({
-    queryKey: ["dashboard", id],
+    queryKey: [...OPEN_DASHBOARD, id],
     queryFn: () => dashboardClient.get(id),
     staleTime: Infinity,
     gcTime: 0,

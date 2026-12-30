@@ -6,7 +6,7 @@ import type { ChatEvent, Exchange } from "@/server/data";
 import { useInUse } from "./browser-state";
 import { chatClient } from "./chat-client";
 import { explainRefusal } from "./chat-words";
-import { OPEN_NOTE, refreshItems, SAVING } from "./refresh";
+import { refreshAll, SAVING } from "./refresh";
 import { NO_CONNECTION, SignedOutError } from "./task-client";
 
 const CHAT = ["chat"];
@@ -44,8 +44,7 @@ export function useChat() {
   const exchanges = live ? [...saved.filter((e) => e.id !== live.id), inProgress(live, saved)] : saved;
 
   function refresh() {
-    refreshItems(client);
-    void client.invalidateQueries({ queryKey: OPEN_NOTE });
+    refreshAll(client);
     void client.invalidateQueries({ queryKey: ACTIVITY });
     return client.invalidateQueries({ queryKey: CHAT });
   }
@@ -105,8 +104,7 @@ function useRefreshAll() {
   return {
     mutationKey: SAVING, // Pauses the regular checks while this saves.
     onSettled: async () => {
-      refreshItems(client);
-      void client.invalidateQueries({ queryKey: OPEN_NOTE });
+      refreshAll(client);
       void client.invalidateQueries({ queryKey: ACTIVITY });
       await client.invalidateQueries({ queryKey: CHAT });
     },
