@@ -694,3 +694,21 @@ describe("when Claude doesn't finish", () => {
     expect(row).toMatchObject({ model: "fake", usage: { rounds: 2, input: 20, output: 10, cacheRead: 6, cacheWrite: 4 } });
   });
 });
+
+it("keeps the reply even if the conversation can't be read back afterwards", async () => {
+  const own = await createTestDb();
+  const [viewer] = await addHousehold(own, "Alex");
+  const claude = fakeClaude(async () => {
+    await own.execute(sql`alter table chat_confirmations rename to out_of_reach`);
+    return { text: "Done." };
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const events: ChatEvent[] = [];
+  const sent = await answerMessage({ db: own, claude }, viewer, { id: crypto.randomUUID(), text: "Hello" }, "UTC", (event) => events.push(event));
+  if (!sent.ok) throw new Error(sent.reason);
+  await sent.finished;
+  log.mockRestore();
+  expect(events.at(-1)).toEqual({ type: "done", exchange: null });
+  const saved = await own.select({ role: chatMessages.role, content: chatMessages.content, status: chatMessages.status }).from(chatMessages);
+  expect(saved.map((row) => [row.role, row.content, row.status]).sort()).toEqual([["assistant", "Done.", "done"], ["user", "Hello", "done"]]);
+});

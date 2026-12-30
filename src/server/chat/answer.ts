@@ -74,10 +74,9 @@ async function finish(
     } catch (error) {
       outcome = { problem: explain(error) };
     }
-    const [exchange] = await withViewer(db, viewer, async (db) => {
-      await finishMessage(db, viewer, message.id, { ...outcome, model: claude.model, usage });
-      return listExchanges(db, viewer, message.id);
-    });
+    await withViewer(db, viewer, (db) => finishMessage(db, viewer, message.id, { ...outcome, model: claude.model, usage }));
+    // On its own, so that failing to read it back can't undo saving it.
+    const [exchange] = await withViewer(db, viewer, (db) => listExchanges(db, viewer, message.id));
     emit({ type: "done", exchange: exchange ?? null });
   } catch (error) {
     // Left as "working", which reads as interrupted after a few minutes.
