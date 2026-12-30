@@ -1239,6 +1239,24 @@ It found the unstyled "404" page, a button label that wrapped on a very small ph
 
 **Cost:** the scripts aren't part of the repository, so a later change isn't checked automatically. They drive a real browser against a real database, which is slow and easy to break. The rules that can be tested quickly are in the unit tests.
 
+## 137. On a computer, dates have a field of our own
+
+**Chosen:** with a mouse or trackpad, a date is three small boxes in one field, in the order this device writes dates. The cursor moves on once a part can't be anything else: "3" is March at once, while "1" waits, because it could be 10, 11 or 12. Typing a month fills in this year, or next year if that month has passed. A year typed by hand stays. The form refuses an unfinished or impossible date with a message, and the arrow keys and pasting work. A phone still opens its own date picker.
+
+**Rejected:** the browser's own field with its calendar button hidden. It says nothing about a date until all of it has been typed, so the year can't follow from the month, and each browser opens its calendar in its own way. A date picker library, which is mostly a calendar, the part that isn't wanted.
+
+**Cost:** a field to maintain, with its own keyboard and screen reader behavior. The rules are plain functions with tests, apart from the screen. A touchscreen laptop counts as whatever its main pointer is.
+
+## 138. A deleted item stays on screen until its row has folded
+
+**Chosen:** the server deletes first. The item is then marked as going, its row folds away in about half a second, and only then does it leave the lists and are the true lists fetched. A note's or dashboard's page loads the list it goes back to as soon as the trash button is pressed, so the list is ready when the deletion is. Undo during the fold simply stops it.
+
+**Why:** a recording showed two causes. The page asked for the list only after the deletion, so it stood still for both. And the row vanished in one frame, with everything under it jumping up.
+
+**Rejected:** taking the item out at once and animating a copy, which breaks when it was the last one and its whole list goes too. Going back before the server has answered, which would have to undo itself after a failure. The browser's View Transitions, which animate the whole page for a change to one row.
+
+**Cost:** for about half a second the lists hold something that is already deleted. It can't be pressed in that time. Deletions by the other person or by Claude still disappear without the animation.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
