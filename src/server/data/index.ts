@@ -13,6 +13,7 @@ import { FROM_USER } from "./activity";
 import * as chat from "./chat";
 import { convertOldPages } from "./convert";
 import * as events from "./events";
+import { exportItem } from "./export";
 import * as household from "./household";
 import type { Days } from "./items";
 import * as links from "./links";
@@ -166,6 +167,10 @@ export const noteApi = {
   restore: (id: string, version: unknown) => asViewer((v) => notes.restoreNote(getDb(), v, id, version as number)),
 };
 
+export const exportApi = {
+  get: (item: links.ItemRef, date?: string) => asViewer((v) => exportItem(getDb(), v, item, date)),
+};
+
 export const linkApi = {
   list: (item: links.ItemRef) => asViewer((v) => links.listLinks(getDb(), v, item)),
   /** Answers with the links as they are now, so the screen needn't ask again. */
@@ -223,6 +228,7 @@ export type {
   PlannerEvent,
   Which,
 } from "./events";
+export type { ExportedFile } from "./export";
 export type { Member } from "./household";
 export type { Days } from "./items";
 export type { ItemRef, LinkedItem, LinkRefusal } from "./links";
