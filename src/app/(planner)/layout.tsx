@@ -1,3 +1,4 @@
+import { Appearance } from "@/components/appearance";
 import { ChatPanel, ChatProvider } from "@/components/chat-panel";
 import { Members } from "@/components/members";
 import { Nav, PageSlide, PinnedDashboards } from "@/components/nav";
@@ -6,10 +7,10 @@ import { PlannerProvider } from "@/components/planner-provider";
 import { QuickAdd } from "@/components/quick-add";
 import { Contain } from "@/components/reload";
 import { SignOut } from "@/components/sign-out";
-import { convertOldNotes, getDashboards, getMembers, getTags } from "@/server/data";
+import { convertOldNotes, getAppearance, getDashboards, getMembers, getTags } from "@/server/data";
 
 export default async function PlannerLayout({ children }: LayoutProps<"/">) {
-  const [members, tags, dashboards] = await Promise.all([getMembers(), getTags(), getDashboards(), convertOldNotes()]);
+  const [members, tags, dashboards, appearance] = await Promise.all([getMembers(), getTags(), getDashboards(), getAppearance(), convertOldNotes()]);
   return (
     <PlannerProvider members={members} tags={tags}>
       <ChatProvider>
@@ -21,7 +22,8 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
               <PinnedDashboards initialDashboards={dashboards} />
               <div className="flex items-center justify-between gap-4 lg:mt-auto lg:flex-col lg:gap-1">
                 <Members members={members} />
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-3 lg:flex-col lg:gap-1">
+                  <Appearance saved={appearance} />
                   <SignOut />
                   <BoxIcon />
                 </div>

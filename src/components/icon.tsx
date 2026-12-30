@@ -43,6 +43,7 @@ const PATHS = {
   pin: "M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8",
   divider: "M4 12h16M8 6h8M8 18h8",
   undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  appearance: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 4v16M12 8h6.5M12 12h8M12 16h6.5",
   leave: "M10 4H5v16h5M15.5 8l4 4-4 4M19.5 12H10",
   warn: "M12 4 2.8 20h18.4zM12 10v4.5M12 17.3v.1",
   redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
