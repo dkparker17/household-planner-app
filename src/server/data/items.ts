@@ -21,6 +21,8 @@ type ItemRow = {
   visibility: "private" | "shared";
   version: number;
   deletedAt: Date | null;
+  /** Only a repeating event has these: what is different about single dates, by date. */
+  dates?: Record<string, unknown>;
 };
 export type Tagged<Row> = Row & { tagIds: string[] };
 
@@ -73,13 +75,25 @@ type Kind<Row extends ItemRow, Item> = {
   tagPairs: { table: PgTable & { tagId: PgColumn }; itemKey: string };
   /** The type's own fields to log. The ones every item has are always logged. */
   fields: readonly (keyof Row & string)[];
+  /**
+   * For a type with `dates`. They are part of the item, so changing one raises the item's
+   * version. When saving, null means that date is no longer different.
+   */
+  dates?: {
+    load: (tx: Tx, itemIds: string[]) => Promise<Map<string, Row["dates"]>>;
+    save: (tx: Tx, row: Row, changes: Record<string, unknown>) => Promise<void>;
+  };
   /** What leaves the server. */
   toItem: (row: Tagged<Row>) => Item;
 };
 
+/** Applies changes to single dates. Null takes one away. */
+const withDates = (dates: Record<string, unknown> = {}, changes: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries({ ...dates, ...changes }).filter(([, value]) => value !== null));
+
 /** The shared rules, applied to one item type. */
 export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
-  type Changes = Partial<Tagged<Row>>;
+  type Changes = Partial<Omit<Tagged<Row>, "dates">> & { dates?: Record<string, unknown> };
   const { type } = kind;
   const table: ItemTable = kind.table;
   const pairs: PgTable = kind.tagPairs.table;
@@ -87,8 +101,12 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
   const pairItem = getTableColumns(pairs)[kind.tagPairs.itemKey];
   const logged = [...kind.fields, "visibility", "deletedAt", "tagIds"] as (keyof Tagged<Row> & string)[];
 
-  const pick = (row: Changes, keys: typeof logged): Snapshot =>
+  const pick = (row: Partial<Tagged<Row>>, keys: typeof logged): Snapshot =>
     Object.fromEntries(keys.map((key) => [key, row[key]]));
+  /** Only the dates that changed, so the log doesn't repeat all the others each time. */
+  const pickDates = (row: Row, changes: Record<string, unknown>) => ({
+    dates: Object.fromEntries(Object.keys(changes).map((date) => [date, row.dates?.[date] ?? null])),
+  });
 
   async function addTags(tx: Tx, { householdId, id }: ItemRow, tagIds: string[]) {
     if (tagIds.length === 0) return;
@@ -117,7 +135,7 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
       return rows as Row[];
     },
 
-    /** Adds each item's tags. Call it after locking: a query that waited for the lock would return the tags from before it. */
+    /** Adds each item's tags and dates. Call it after locking: a query that waited for the lock would return the ones from before it. */
     async withTags(tx: Tx, rows: Row[]): Promise<Tagged<Row>[]> {
       if (rows.length === 0) return [];
       const found = await tx
@@ -125,8 +143,10 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
         .from(pairs)
         .where(inArray(pairItem, rows.map((row) => row.id)))
         .orderBy(asc(pairTag));
+      const dates = await kind.dates?.load(tx, rows.map((row) => row.id));
       return rows.map((row) => ({
         ...row,
+        ...(dates && { dates: dates.get(row.id) }),
         tagIds: found.filter((pair) => pair.itemId === row.id).map((pair) => pair.tagId as string),
       }));
     },
@@ -199,7 +219,8 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
 
     /** The only way an existing item changes. Expects a row that `lock` or `lockAll` returned. */
     async save(tx: Tx, row: Tagged<Row>, changes: Changes, by: By): Promise<Item> {
-      const { tagIds, ...values } = changes;
+      const { tagIds, dates, ...values } = changes;
+      if (dates) await kind.dates!.save(tx, row, dates);
       if (tagIds) {
         await tx.delete(pairs).where(eq(pairItem, row.id));
         await addTags(tx, row, tagIds);
@@ -209,7 +230,11 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
         .set({ ...values, version: row.version + 1 })
         .where(eq(table.id, row.id)) // Already checked and locked.
         .returning();
-      const next: Tagged<Row> = { ...(saved as Row), tagIds: tagIds ?? row.tagIds };
+      const next: Tagged<Row> = {
+        ...(saved as Row),
+        ...(kind.dates && { dates: withDates(row.dates, dates ?? {}) }),
+        tagIds: tagIds ?? row.tagIds,
+      };
       const changed = logged.filter((key) => JSON.stringify(row[key]) !== JSON.stringify(next[key]));
       await record(tx, by.viewer, by.origin, {
         action: by.action,
@@ -219,8 +244,8 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
         // Private on either side of the change means the entry could reveal something private.
         visibility: row.visibility === "private" || next.visibility === "private" ? "private" : "shared",
         version: next.version,
-        before: pick(row, changed),
-        after: pick(next, changed),
+        before: { ...pick(row, changed), ...(dates && pickDates(row, dates)) },
+        after: { ...pick(next, changed), ...(dates && pickDates(next, dates)) },
       });
       return store.toItem(next);
     },
@@ -228,7 +253,10 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
     /** The oldest value of each field these entries touched. `made` is in version order. */
     changesToUndo(row: Tagged<Row>, made: Entry[]): Changes {
       if (made[0].action === "create") return { deletedAt: row.deletedAt ?? new Date() } as Changes;
-      const before: Snapshot = Object.assign({}, ...made.map((entry) => entry.before).reverse());
+      const oldestLast = made.map((entry) => entry.before).reverse();
+      const before: Snapshot = Object.assign({}, ...oldestLast);
+      // Each entry only has the dates it changed, so join them instead of keeping one entry's.
+      if ("dates" in before) before.dates = Object.assign({}, ...oldestLast.map((entry) => entry.dates));
       // The log keeps times as text. Plain dates are text in the table too, so they stay as they are.
       for (const [key, column] of Object.entries(getTableColumns(table as PgTable))) {
         if (key in before && column.dataType === "date") {

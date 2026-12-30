@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { REPEATS } from "../../lib/repeats";
 import { TAG_COLORS } from "../../lib/tag-colors";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -248,6 +249,10 @@ export const events = pgTable(
     // All-day events: plain dates, so no time zone can shift them. The end is the last day.
     startDate: date("start_date", { mode: "string" }),
     endDate: date("end_date", { mode: "string" }),
+    /** How often it repeats, counted from the times above. Empty if it happens once. */
+    repeats: text("repeats", { enum: REPEATS }),
+    /** The last day it may fall on. Empty if it never ends. */
+    repeatUntil: date("repeat_until", { mode: "string" }),
     /** Goes up by one with every change, so a stale edit or undo can be refused. */
     version: integer("version").notNull().default(1),
     createdAt: createdAt(),
@@ -285,6 +290,8 @@ export const events = pgTable(
     // One of these is always empty, and an empty answer passes.
     check("events_dates_in_order", sql`${t.endDate} >= ${t.startDate}`),
     check("events_times_in_order", sql`${t.endsAt} > ${t.startsAt}`),
+    check("events_repeats_known", sql`${t.repeats} in ('day', 'week', 'month', 'year')`),
+    check("events_until_needs_repeats", sql`${t.repeatUntil} is null or ${t.repeats} is not null`),
     // Lets tags and links reference an event together with its household.
     unique("events_household_id_id_unique").on(t.householdId, t.id),
   ],
@@ -315,6 +322,53 @@ export const eventTags = pgTable(
 );
 
 /** What can be linked. A new type adds its name here, two columns to `links`, and widens one check. */
+/** When an event is, as it leaves the server. */
+export type EventWhen =
+  /** The end is the last day, not the day after. */
+  | { allDay: true; startDate: string; endDate: string }
+  /** Exact moments, plus the time zone it was planned in. The device shows them in its own zone. */
+  | { allDay: false; startsAt: string; endsAt: string; timeZone: string };
+
+/** What is different about one date of a repeating event. A field that isn't here follows the event. */
+export type DateChanges = {
+  title?: string;
+  location?: string;
+  page?: string;
+  /** A member's ID or "both", spelled out, so it can't be confused with a field that wasn't changed. */
+  person?: string;
+  when?: EventWhen;
+  tagIds?: string[];
+};
+
+/**
+ * Dates of repeating events that were changed or deleted on their own. Each belongs to its
+ * event: it is reached, locked, versioned and logged only through it.
+ */
+export const eventDates = pgTable(
+  "event_dates",
+  {
+    householdId: uuid("household_id").notNull(),
+    eventId: uuid("event_id").notNull(),
+    /** The date the rule gives, which stays the same if this one is moved. */
+    date: date("date", { mode: "string" }).notNull(),
+    deleted: boolean("deleted").notNull().default(false),
+    changes: jsonb("changes").$type<DateChanges>().notNull().default({}),
+  },
+  (t) => [
+    // One per date, so two people can't each save their own.
+    primaryKey({ columns: [t.eventId, t.date] }),
+    foreignKey({
+      name: "event_dates_event_in_household",
+      columns: [t.householdId, t.eventId],
+      foreignColumns: [events.householdId, events.id],
+    }).onDelete("cascade"),
+    check("event_dates_changes_is_object", sql`jsonb_typeof(${t.changes}) = 'object'`),
+    check("event_dates_says_something", sql`${t.deleted} or ${t.changes} <> '{}'::jsonb`),
+    // Whether something is private is decided for the whole event. A gap would show that a date is hidden.
+    check("event_dates_no_visibility", sql`not (${t.changes} ? 'visibility')`),
+  ],
+);
+
 export const LINKABLE = ["task", "event"] as const;
 
 /**
