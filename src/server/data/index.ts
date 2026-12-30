@@ -20,6 +20,7 @@ import * as household from "./household";
 import type { Days } from "./items";
 import * as links from "./links";
 import * as notes from "./notes";
+import * as photos from "./photos";
 import { findItems } from "./search";
 import * as tags from "./tags";
 import * as tasks from "./tasks";
@@ -237,6 +238,13 @@ export const tagApi = {
   update: (id: string, input: unknown) =>
     asViewer((v) => tags.updateTag(getDb(), v, id, input as Partial<tags.NewTag>)),
   remove: (id: string) => asViewer((v) => tags.deleteTag(getDb(), v, id)),
+};
+
+export const photoApi = {
+  get: (version: string) => asViewer((v) => photos.getPhoto(getDb(), v, version)),
+  /** Always the viewer's own. There is no way to name anyone else. */
+  save: (file: Uint8Array) => asViewer((v) => photos.savePhoto(getDb(), v, file)),
+  remove: () => asViewer((v) => photos.removePhoto(getDb(), v)),
 };
 
 export const appearanceApi = {

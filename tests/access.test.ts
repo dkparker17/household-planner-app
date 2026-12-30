@@ -116,8 +116,8 @@ describe("household", () => {
     expect(s.householdId).toBe(a.householdId);
     expect(await db.$count(households)).toBe(1);
     expect(await listMembers(db, a)).toEqual([
-      { id: a.userId, name: "Alex", color: "blue", isViewer: true },
-      { id: s.userId, name: "Sam", color: "gold", isViewer: false },
+      { id: a.userId, name: "Alex", color: "blue", isViewer: true, photo: null },
+      { id: s.userId, name: "Sam", color: "gold", isViewer: false, photo: null },
     ]);
   });
 

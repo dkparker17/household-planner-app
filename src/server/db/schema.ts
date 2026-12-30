@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -48,6 +49,22 @@ export const users = pgTable(
     check("users_color_known", sql`${t.color} in ('blue', 'gold')`),
     check("users_color_scheme_known", sql`${t.colorScheme} in ('warm', 'pink')`),
   ],
+);
+
+const bytes = customType<{ data: Uint8Array }>({ dataType: () => "bytea" });
+
+/** At most one per person, already made small. A person without one has no row. */
+export const profilePhotos = pgTable(
+  "profile_photos",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** New for every photo, so its address changes and nobody keeps seeing the old one. */
+    version: uuid("version").notNull().unique(),
+    webp: bytes("webp").notNull(),
+  },
+  (t) => [check("profile_photos_size", sql`octet_length(${t.webp}) between 1 and 100000`)],
 );
 
 // sessions, accounts and verifications follow the columns Better Auth requires.

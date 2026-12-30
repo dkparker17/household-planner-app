@@ -2,7 +2,7 @@ import "server-only";
 import { asc, count, eq, sql } from "drizzle-orm";
 import { type ColorScheme, isColorScheme } from "../../lib/appearance";
 import { MAX_MEMBERS } from "../allowlist";
-import { householdMembers, households, users } from "../db/schema";
+import { householdMembers, households, profilePhotos, users } from "../db/schema";
 import type { Database } from "../db/types";
 import type { Viewer } from "./viewer";
 
@@ -65,14 +65,22 @@ export async function ensureMembership(db: Database, userId: string): Promise<st
   });
 }
 
-export type Member = { id: string; name: string; color: "blue" | "gold"; isViewer: boolean };
+export type Member = {
+  id: string;
+  name: string;
+  color: "blue" | "gold";
+  isViewer: boolean;
+  /** The version of their photo, which is also its address. Empty if they have none. */
+  photo?: string | null;
+};
 
 /** The people in the viewer's own household, with no emails or other account details. */
 export async function listMembers(db: Database, viewer: Viewer): Promise<Member[]> {
   const rows = await db
-    .select({ id: users.id, name: users.name, color: users.color })
+    .select({ id: users.id, name: users.name, color: users.color, photo: profilePhotos.version })
     .from(householdMembers)
     .innerJoin(users, eq(users.id, householdMembers.userId))
+    .leftJoin(profilePhotos, eq(profilePhotos.userId, users.id))
     .where(eq(householdMembers.householdId, viewer.householdId))
     .orderBy(asc(householdMembers.joinedAt));
   return rows.map((row) => ({ ...row, isViewer: row.id === viewer.userId }));
