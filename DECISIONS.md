@@ -560,6 +560,36 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** an extra question when the words are unclear, and sometimes an extra lookup. The tools for opening and deleting an event no longer use the API's strict format check, because it limits how complex all the tools can be together. The server checks every call itself, as before.
 
+## 60. Pages are stored as the editor's blocks, not Markdown
+
+**Status:** approved. The format is built, and nothing uses it yet. This replaces decision 16 once the editor ships.
+
+**Chosen:** each page is saved as BlockNote's own JSON blocks, with a format version. Every paragraph, heading and list item is a block with its own ID. Markdown is only for exporting, and for Claude to draft new content.
+
+**Why not Markdown:** none of the three editors tested that show formatting gave back exactly the Markdown they opened. Over 15 sample pages each rewrote something, and two of them lost or broke content. Blocks reopened identically every time. IDs also let Claude change one block without touching the rest.
+
+**BlockNote over Tiptap:** both passed the same tests, and a test page let each be tried on an iPhone before choosing. BlockNote's list items are separate blocks, which suits edits by ID. Tiptap puts them inside lists. BlockNote's paid or GPL "xl" packages aren't used.
+
+**Cost:** the format belongs to one library, which hasn't reached version 1. The format version, our own list of allowed blocks and the export are the way out. BlockNote adds about 290 KB to the first page opened, against 160 KB for Tiptap. Short paragraphs take about 8 times the space of their text.
+
+## 61. Our own rules decide what a page may contain
+
+**Chosen:** the server checks every block, property and link against a list we wrote, not the editor's. BlockNote accepted a `javascript:` link and crashed on a block it didn't know, so it can't be the check. IDs must be unique, because Claude's edits depend on them.
+
+**One function returns the blocks, version and plain text together,** so they are always saved by the same statement. Postgres also refuses a row that has only some of them.
+
+**Limits are checked before the blocks are,** without recursion, so a page nested thousands deep is refused instead of crashing the server.
+
+**A new kind of block needs a new format version.** A browser tab left open during an update can then say "Reload to see this", instead of crashing on a block it doesn't know.
+
+## 62. Our own Markdown converter
+
+**Chosen:** a small converter on top of `mdast`, a standard Markdown parser. Anything it has no block for, such as images, footnotes and HTML, stays as readable text. It never refuses: text too long or too deeply nested to convert becomes one plain paragraph, so nothing in an existing note is lost.
+
+**Rejected:** BlockNote's server converter. It adds `window` and `document` to the whole server process, and the Claude SDK then refuses to start because it thinks it is in a browser.
+
+**Cost:** we keep the two in step ourselves. A test opens every converted sample in BlockNote's own schema and expects it back unchanged.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
