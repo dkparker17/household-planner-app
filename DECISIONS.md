@@ -1182,6 +1182,32 @@ Enter held down on the trash button can't run on into the next step, because rep
 
 **Cost:** deleting takes two actions and about a second. Notes used to take one press.
 
+## 127. Installing is offered at the end of Today
+
+**Chosen:** the planner describes itself in a manifest, so a phone or computer can give it an icon and its own window. A card at the end of Today offers it. In Chrome, Edge and on Android, a button opens the browser's own question. An iPhone and Safari on a Mac don't let a page do that, so the card shows the steps. It never appears in the installed app or in a browser that can't install, and "Not now" hides it on that device for good.
+
+It comes last because Chrome may only make its offer after a while. Nothing above it moves when it appears.
+
+**Rejected:** a permanent button in the menu, which is full on a small phone, for something each device does once. A window that opens by itself. An app in the App Store, which costs money each year and needs a review for every change.
+
+**Cost:** on an iPhone, the installed app doesn't share the browser's sign-in or unsaved text, so you sign in once more. Safari can't tell us that the app is installed, so the card stays there until "Not now". The icon and the first flash of color are the same in every theme, because the browser reads the manifest without signing in.
+
+## 128. A small script explains a missing connection, and stores nothing
+
+**Chosen:** a service worker, a script the browser keeps ready in the background. It does one thing: if a page can't be opened, it shows "No connection" with a button to try again. The installed app has no address bar or reload button, so without this it could be a dead end. The message is written inside the script, so it needs no storage at all. It skips signing in, saving and data, and starts only after signing in.
+
+**Rejected:** keeping pages for reading offline. That would leave household data on the device after signing out, and show old lists as if they were current. A ready-made library, which is made for exactly that. No script, since browsers no longer need one to install, but then an iPhone decides what to show.
+
+**Cost:** one more part between the browser and every page. A mistake in it could affect opening the planner, so it is short and tested, and passes on whatever the server answers. Removing it one day takes a replacement that unregisters itself, because deleting the file leaves it on devices. The message follows the device's light or dark setting, not the planner's theme.
+
+## 129. An installed iPhone app exports through the share sheet
+
+**Chosen:** in the installed app on an iPhone, "Export as a file" opens the share sheet, where the file can be saved to Files or sent on. WebKit has reports of downloads there failing without a word, or leaving the app stuck on a screen with no way back. Everywhere else it still downloads. If the sheet can't be used, it falls back to the download.
+
+**Rejected:** the share sheet on every device, which is an extra step on a computer.
+
+**Cost:** two ways to do one thing, and the iPhone's can only be fully tested on an iPhone.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
