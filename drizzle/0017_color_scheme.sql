@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "color_scheme" text DEFAULT 'warm' NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_color_scheme_known" CHECK ("users"."color_scheme" in ('warm', 'pink'));

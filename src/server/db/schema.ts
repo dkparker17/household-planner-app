@@ -17,6 +17,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { DashboardIcon } from "../../lib/dashboard-icons";
+import { COLOR_SCHEMES } from "../../lib/appearance";
 import type { Block, SavedPage } from "../../lib/page";
 import { REPEATS, type Repeats, type TaskRepeats } from "../../lib/repeats";
 import { TAG_COLORS } from "../../lib/tag-colors";
@@ -38,12 +39,14 @@ export const users = pgTable(
     emailVerified: boolean("email_verified").notNull().default(false),
     image: text("image"),
     color: text("color", { enum: ["blue", "gold"] }).notNull().default("blue"),
+    colorScheme: text("color_scheme", { enum: COLOR_SCHEMES }).notNull().default("warm"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("users_email_normalized", sql`${t.email} = lower(btrim(${t.email}))`),
     check("users_color_known", sql`${t.color} in ('blue', 'gold')`),
+    check("users_color_scheme_known", sql`${t.colorScheme} in ('warm', 'pink')`),
   ],
 );
 

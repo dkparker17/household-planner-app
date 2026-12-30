@@ -47,6 +47,7 @@ export function createAuth({ db, allowlist, baseURL, secret, google }: AuthDeps)
     user: {
       additionalFields: {
         color: { type: "string", required: false, input: false },
+        colorScheme: { type: "string", required: false, input: false },
       },
       // Allowlist check 1: sees Google's current email on every sign-up and sign-in.
       validateUserInfo: ({ user }) => {

@@ -1,5 +1,6 @@
 import "server-only";
 import { asc, count, eq, sql } from "drizzle-orm";
+import { type ColorScheme, isColorScheme } from "../../lib/appearance";
 import { MAX_MEMBERS } from "../allowlist";
 import { householdMembers, households, users } from "../db/schema";
 import type { Database } from "../db/types";
@@ -75,4 +76,16 @@ export async function listMembers(db: Database, viewer: Viewer): Promise<Member[
     .where(eq(householdMembers.householdId, viewer.householdId))
     .orderBy(asc(householdMembers.joinedAt));
   return rows.map((row) => ({ ...row, isViewer: row.id === viewer.userId }));
+}
+
+/** Your own choice. Nobody else's screens or data show it. */
+export async function getColorScheme(db: Database, viewer: Viewer): Promise<ColorScheme> {
+  const [user] = await db.select({ colorScheme: users.colorScheme }).from(users).where(eq(users.id, viewer.userId));
+  return user?.colorScheme ?? "warm";
+}
+
+export async function setColorScheme(db: Database, viewer: Viewer, colorScheme: unknown) {
+  if (!isColorScheme(colorScheme)) return { ok: false as const, reason: "invalid" as const };
+  await db.update(users).set({ colorScheme }).where(eq(users.id, viewer.userId));
+  return { ok: true as const };
 }
