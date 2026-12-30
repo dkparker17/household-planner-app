@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, use, useState } from "react";
 import { SignedOutError } from "@/lib/task-client";
 import { useChat } from "@/lib/use-chat";
 import { ActivityList } from "./activity-list";
@@ -15,9 +15,27 @@ import { Switch } from "./switch";
 const VIEWS = { chat: "Chat", activity: "Activity" };
 const IDEAS = ["What’s due this week?", "Add groceries for Saturday", "Dentist Thursday at 2, for both of us"];
 
-export function ChatPanel() {
+type Shared = { chat: ReturnType<typeof useChat>; view: keyof typeof VIEWS; setView: (view: keyof typeof VIEWS) => void };
+const ChatContext = createContext<Shared | null>(null);
+
+/** Around every screen, so the box at the top can send a message too, and an answer keeps arriving whatever is open. */
+export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [view, setView] = useState<keyof typeof VIEWS>("chat");
-  const chat = useChat(); // Here, so an answer keeps arriving while the activity list is open.
+  const chat = useChat();
+  return <ChatContext value={{ chat, view, setView }}>{children}</ChatContext>;
+}
+
+export function useSharedChat(): Shared {
+  const shared = use(ChatContext);
+  if (!shared) throw new Error("ChatProvider is missing");
+  return shared;
+}
+
+/** Claude does one thing at a time. */
+export const isWorking = ({ sending, exchanges }: Shared["chat"]) => sending || exchanges.some((exchange) => exchange.status === "working");
+
+export function ChatPanel() {
+  const { chat, view, setView } = useSharedChat();
   return (
     <>
       <div className="flex items-center justify-between gap-3 px-gutter py-3 lg:border-b lg:border-line">
@@ -33,7 +51,7 @@ export function ChatPanel() {
 
 function Conversation({ chat }: { chat: ReturnType<typeof useChat> }) {
   const { history, exchanges, sending } = chat;
-  const working = sending || exchanges.some((exchange) => exchange.status === "working");
+  const working = isWorking(chat);
   return (
     <>
       <StickToEnd

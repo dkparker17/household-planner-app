@@ -55,7 +55,7 @@ export function useChat() {
     const id = unsent?.text === message ? unsent.id : crypto.randomUUID();
     setProblem("");
     setUnsent(null);
-    setDraft("");
+    setDraft((typed) => (typed.trim() === message ? "" : typed)); // The message may come from elsewhere.
     setLive({ id, text: message, sentAt: new Date().toISOString(), reply: "" });
 
     const hear = (event: ChatEvent) => {
@@ -76,7 +76,7 @@ export function useChat() {
     if (failure && !arrived) {
       setProblem(failure);
       setUnsent({ id, text: message });
-      setDraft((typed) => typed || message);
+      setDraft((typed) => (typed.trim() ? `${message}\n\n${typed}` : message)); // Loses neither.
     }
     setLive(null);
   }

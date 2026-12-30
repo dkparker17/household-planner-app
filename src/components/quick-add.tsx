@@ -47,6 +47,16 @@ type FormProps = {
   onDone?: () => void;
   onCancel?: () => void;
 };
+
+/** The title as it is now. Saving can be slow, and by then the next one may be half typed. */
+function useLatest(title: string) {
+  const latest = useRef(title);
+  useEffect(() => {
+    latest.current = title;
+  }, [title]);
+  return latest;
+}
+
 type NewDraft = Pick<Task, "dueDate" | "assigneeId" | "visibility" | "tagIds" | "dashboardId" | "repeats">;
 const newTask = (day: string | null, home?: Home): NewDraft => ({
   dueDate: day,
@@ -78,7 +88,8 @@ function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps
   const create = useCreateTask();
   const tags = useTags();
   const [draft, setDraft] = useState(() => newTask(day, home));
-  const latest = useRef(draft); // Saving can be slow, and by then the next task may be half filled in.
+  const latestTitle = useLatest(title);
+  const latest = useRef(draft);
   useEffect(() => {
     latest.current = draft;
   }, [draft]);
@@ -108,10 +119,10 @@ function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps
       toast(`Added “${answer.task.title}”${who ? ` for ${who}` : ""}${repeats ? `, ${everyText(repeats).toLowerCase()}` : ""}`);
       setTitle(unlessChanged(title, ""));
       if (latest.current === draft) {
-        place.set(newTask(null));
+        place.set(newTask(day, home));
         setSwitched(false);
       }
-      onDone?.();
+      if (latestTitle.current === title) onDone?.();
     } catch {
       setProblem(NO_CONNECTION);
     }
@@ -183,6 +194,7 @@ function AddEventForm({ title, setTitle, day, hour, home, onDone, onCancel }: Fo
   const create = useCreateEvent();
   const tags = useTags();
   const [draft, setDraft] = useState(() => newEvent(day, hour, home, viewer?.id ?? ""));
+  const latestTitle = useLatest(title);
   const [problem, setProblem] = useState("");
 
   async function submit(event: React.FormEvent) {
@@ -198,7 +210,7 @@ function AddEventForm({ title, setTitle, day, hour, home, onDone, onCancel }: Fo
       toast(`Added “${answer.event.title}” on ${formatDay(when.start.slice(0, 10), localDate(new Date()))}${repeats}`);
       setTitle(unlessChanged(title, ""));
       setDraft(unlessChanged(draft, newEvent(day, hour, home, viewer?.id ?? "")));
-      onDone?.();
+      if (latestTitle.current === title) onDone?.();
     } catch {
       setProblem(NO_CONNECTION);
     }
@@ -338,6 +350,7 @@ const KINDS_INSIDE: Partial<typeof KINDS> = { task: KINDS.task, event: KINDS.eve
 
 type AddProps = {
   initialKind?: Kind;
+  initialTitle?: string;
   day?: string | null;
   hour?: number;
   home?: Home;
@@ -345,46 +358,51 @@ type AddProps = {
   onCancel?: () => void;
 };
 
-function AddForm({ initialKind = "task", day = null, hour, home, onDone, onCancel }: AddProps) {
-  const [chosen, setChosen] = useState<Kind | null>(null);
-  const kind = chosen ?? initialKind; // Follows the screen until someone chooses.
+function AddForm({ initialKind = "task", initialTitle = "", day = null, hour, home, onDone, onCancel }: AddProps) {
+  const [kind, setKind] = useState(initialKind);
   const Form = FORMS[kind];
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialTitle);
   const props = { title, setTitle, day, hour, home, onDone, onCancel };
   return (
     <div className="grid gap-4">
       <div className="flex">
-        <Switch label="What to add" options={home ? (KINDS_INSIDE as typeof KINDS) : KINDS} compact value={kind} onChange={setChosen} />
+        <Switch label="What to add" options={home ? (KINDS_INSIDE as typeof KINDS) : KINDS} compact value={kind} onChange={setKind} />
       </div>
       <Form {...props} />
     </div>
   );
 }
 
-/** `closeOutside`: a press beside it closes it, and what was typed is gone without a question. */
-type DialogProps = { from: Element; initialKind: Kind; day?: string | null; hour?: number; home?: Home; closeOutside?: boolean; onClose: () => void };
+type DialogProps = Omit<AddProps, "onDone" | "onCancel"> & {
+  from: Element | null;
+  initialKind: Kind;
+  /** A press beside it closes it, and what was typed is gone without a question. */
+  closeOutside?: boolean;
+  onClose: () => void;
+};
 
-export function AddDialog({ from, initialKind, day, hour, home, closeOutside = false, onClose }: DialogProps) {
+export function AddDialog({ from, closeOutside = false, onClose, ...form }: DialogProps) {
   return (
-    <Dialog label={home ? "Add to this dashboard" : "Add something"} from={from} focusFirstField onClose={onClose} onClickOutside={closeOutside ? onClose : undefined}>
-      <AddForm initialKind={initialKind} day={day} hour={hour} home={home} onDone={onClose} onCancel={onClose} />
+    <Dialog label={form.home ? "Add to this dashboard" : "Add something"} from={from} focusFirstField onClose={onClose} onClickOutside={closeOutside ? onClose : undefined}>
+      <AddForm {...form} onDone={onClose} onCancel={onClose} />
     </Dialog>
   );
 }
 
-/** A box at the top of most screens on a computer, and an Add button on a phone. */
+/** Beside the box at the top on a computer, and floating above the tabs on a phone. */
 export function QuickAdd() {
   const [from, setFrom] = useState<Element | null>(null); // Set while the dialog is open.
   const pathname = usePathname();
-  const onCalendar = pathname === "/calendar"; // It needs the room, and has its own Add button.
-  const initialKind = onCalendar ? "event" : pathname === "/notes" ? "note" : pathname === "/dashboards" ? "dashboard" : "task";
+  const initialKind = pathname === "/calendar" ? "event" : pathname === "/notes" ? "note" : pathname === "/dashboards" ? "dashboard" : "task";
   if (/^\/(notes|dashboards)\//.test(pathname)) return null; // It would cover what is being written.
   return (
     <>
-      {!onCalendar && (
-        <div className="panel mb-section hidden p-panel lg:block">
-          <AddForm initialKind={initialKind} />
-        </div>
+      {/* The calendar has its own Add button. */}
+      {pathname !== "/calendar" && (
+        <Button look="primary" onClick={(event) => setFrom(event.currentTarget)} className="hidden items-center gap-2 lg:flex">
+          <Icon name="plus" />
+          Add
+        </Button>
       )}
       <button
         type="button"

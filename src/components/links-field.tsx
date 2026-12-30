@@ -167,6 +167,20 @@ function Finder({ item, today, busy, onChoose, onCancel }: FinderProps) {
 type ChoiceProps = { item: LinkedItem; today: string; disabled?: boolean; onChoose: () => void };
 
 export function Choice({ item, today, disabled, onChoose }: ChoiceProps) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onChoose}
+      className="flex min-h-target min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-accent-soft disabled:cursor-default disabled:opacity-50"
+    >
+      <ItemLabel item={item} today={today} />
+    </button>
+  );
+}
+
+/** An item's icon and title, with what it is. `part` is the text a search found. */
+export function ItemLabel({ item, today, part }: { item: LinkedItem; today: string; part?: string }) {
   const done = item.type === "task" && item.completed;
   const about =
     item.type === "event"
@@ -181,12 +195,7 @@ export function Choice({ item, today, disabled, onChoose }: ChoiceProps) {
           ? `Due ${formatDay(item.dueDate, today)}`
           : "Task";
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onChoose}
-      className="flex min-h-target min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-accent-soft disabled:cursor-default disabled:opacity-50"
-    >
+    <>
       <Icon name={item.type === "event" ? "calendar" : item.type === "note" ? "note" : item.type === "dashboard" ? item.icon : done ? "check" : "circle"} className="size-5 text-accent" />
       <span className="min-w-0">
         <span className={`block wrap-anywhere ${done ? "text-muted line-through" : ""}`}>{item.title}</span>
@@ -199,7 +208,8 @@ export function Choice({ item, today, disabled, onChoose }: ChoiceProps) {
             </span>
           )}
         </span>
+        {part && <span className="line-clamp-2 text-sm text-muted wrap-anywhere">{part}</span>}
       </span>
-    </button>
+    </>
   );
 }
