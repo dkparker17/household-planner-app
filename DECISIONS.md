@@ -314,6 +314,8 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Changed on 2026-12-30:** it used to delete by itself once the button was full, and the bar drained at that moment, which looked as if nothing had happened. Now it stays full until the person lets go, and that deletes. Sliding off the button still cancels, so there is a way out until the last moment.
 
+**Changed again on 2026-12-30:** notes and dashboards are held too, although they have an Undo. See decision 126.
+
 **Rejected:** holding for every delete, which slows down something that is easy to reverse.
 
 **Cost:** two ways of deleting to learn.
@@ -422,7 +424,7 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 
 **Chosen:** in the week view, events that touch each other, directly or through another event, form a group. Each takes the first column that is free, and every event in the group is equally wide. A test places hundreds of random days and checks that no two events cover each other. An event shorter than 30 minutes is drawn as 30, so its name fits, and counts as 30 when looking for overlaps.
 
-**Above the hours:** all-day events, tasks, and events of a day or longer. They use the same lanes as the month.
+**Above the hours:** all-day events, tasks without a time, and events of a day or longer. They use the same lanes as the month.
 
 **Rejected:** stacking events on top of each other, which hides some of them. Letting an event grow into free space beside it, which is harder to follow for little gain with two people.
 
@@ -1159,6 +1161,26 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 **Rejected:** a message at the edge of the screen, because it is far from where you pressed and appears often. Also animating the whole page, which would distract from the text.
 
 **Cost:** the button can't be pressed while it says so, the same as before.
+
+## 125. A task's time is optional, and has no time zone
+
+**Chosen:** a task can have a time such as `14:30`, kept as plain text beside its date. It means that time on the clock of whoever looks, like the date itself. The database refuses a time that isn't real, and a time without a date. Clearing the date clears the time on the server, so someone who didn't know about the time, or Claude, can't get stuck. In the form, picking a time without a date fills in today.
+
+Within a day, tasks with a time come first, in order, and then the others. In the calendar they sit among the events. In the week view they are half an hour tall, the least that fits a name, with the circle that marks a task. A task still counts as overdue only once its day has passed.
+
+**Rejected:** a moment with a time zone, as events have. "Take the bins out at 7" should not become 6 on a trip, and nobody else has to be there at the same moment. Also rejected: one column for the date and time together, because most tasks have no time and would need a made-up one. Marking a task as late from the minute it was due, which would turn a household list red all day. Postgres's own `time` type was a close call, but it accepts seconds and 24:00, and returns a different format from the one the form uses. The check on the text allows exactly what the form can send.
+
+**Cost:** two people in different time zones see the same number, not the same moment. There are no reminders, so a time only sorts and informs. A task that isn't high priority but has a time comes before a high priority one without.
+
+## 126. A trash button first, then hold to delete
+
+**Chosen:** on a note's or dashboard's page, deleting starts with a small trash button. Pressing it turns it into the hold-to-delete button in the same place. Pressing anywhere else, Escape, or moving on with the keyboard turns it back. A page holds a lot, and its buttons sit where a thumb rests, so a stray press should do nothing. After deleting there is still an Undo.
+
+Enter held down on the trash button can't run on into the next step, because repeats of a held key are ignored.
+
+**Rejected:** turning back after a few seconds, which would hurry anyone who is slow to press. A question in a window, because people learn to press through those. The same two steps for tasks and events, which are small, already behind an extra press to open, and quick to undo.
+
+**Cost:** deleting takes two actions and about a second. Notes used to take one press.
 
 ## Known issues
 
