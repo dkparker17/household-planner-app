@@ -886,6 +886,44 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** the icon says "this is a note", not which note it is. Choosing one later needs a migration.
 
+## 94. Reworking a dashboard is one set of changes, approved or refused as a whole
+
+**Chosen:** Claude opens the dashboard, then sends everything it wants to add, change, move or delete in one tool call. The server tries it in a transaction, takes it back and shows it on one card. The button saves all of it in one transaction. This also holds for adding a single task to a dashboard from chat.
+
+**Why:** the parts depend on each other. Moving six dates and deleting the task that no longer fits only makes sense together. One path also means one card, one Undo and one set of checks. It runs through the same code as a new draft (decisions 88 to 90).
+
+**Rejected:** letting Claude use the existing single-item tools. The sixth change would be held while five were already saved, so a plan could stay half reworked. A button for each change, which is many presses for one decision.
+
+**Cost:** the person can't approve only part of it. They ask Claude for a different version instead.
+
+## 95. If anything in it changed since Claude looked, nothing is saved
+
+**Chosen:** the stored changes hold the version of every item they touch. Approving locks those items and compares. One mismatch refuses everything, and the card says to ask Claude to look again. An edit to something that isn't in the changes doesn't matter.
+
+**Why:** what the person approved was written for the items as they were. Deleting is checked too, although deleting on a screen isn't: the other person may just have rewritten that task.
+
+**Rejected:** saving the parts that still fit, which breaks decision 94. Overwriting the newer edit.
+
+**Cost:** on a busy day, a card that has waited for hours is likely to be refused.
+
+## 96. Deletions are listed by name, come first, and are named on the button
+
+**Chosen:** a task or event is deleted only if Claude lists its ID as a deletion. Leaving something out never removes it, and the card says that anything not listed stays as it is. Deletions are at the top in red, and the button then reads "Save and delete 2 tasks". Text that would go is shown as well.
+
+**Rejected:** Claude sending the whole new version of the dashboard, with the server working out the difference. One forgotten task would look the same as one meant to be deleted. A second button only for deletions, which would split the set.
+
+**Limit:** Claude can't delete a dashboard, or change who can see one. Both affect more than the card could show, and both take two presses on the dashboard's own page.
+
+## 97. New items can be seen by whoever can see the dashboard they go in
+
+**Chosen:** Claude doesn't choose. An item added to a shared dashboard is shared, and in a private one it is private. The card says which for each new item. Existing items keep their own setting, and a move that breaks the rule about private dashboards is refused.
+
+**Rejected:** a choice for each item, for the reason in decision 91.
+
+**Cost:** a private task in a shared dashboard has to be added by hand.
+
+**Also:** Claude sees only the items this person may see, and isn't told that others exist.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
