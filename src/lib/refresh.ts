@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { letGo } from "./going";
 
 export const TASKS = ["tasks"];
 /** One entry for each range of days. */
@@ -40,3 +41,26 @@ export const saveOptions = (client: QueryClient) => ({
     if (client.isMutating({ mutationKey: SAVING }) === 1) refreshItems(client);
   },
 });
+
+/** Settings every delete shares. Fetching the lists straight away would cut the row off while it folds. */
+export const deleteOptions = (client: QueryClient) => ({
+  mutationKey: SAVING,
+  onSettled: (answer?: { ok: boolean }) => {
+    if (!answer?.ok) saveOptions(client).onSettled();
+  },
+});
+
+/** Deleted: its row folds away, then it leaves the lists, and the true ones are fetched. */
+export const leaveLists = (client: QueryClient, item: Parameters<typeof letGo>[0], remove: () => void, wait?: number) =>
+  letGo(
+    item,
+    () => {
+      remove();
+      // Otherwise the save that is still going does it.
+      if (client.isMutating({ mutationKey: SAVING }) === 0) refreshItems(client);
+    },
+    wait,
+  );
+
+/** For what has its own page: the list has to come back first. */
+export const PAGE_WAIT = 3000;

@@ -3,6 +3,7 @@ import type { DashboardSummary, Progress } from "@/server/data";
 import { useFresh } from "@/lib/use-fresh";
 import { IconTile } from "./icon";
 import { ItemDetails, Pulse } from "./item-details";
+import { Row } from "./row";
 
 /** How many tasks are done, in words and as a bar. */
 export function ProgressBar({ progress: { done, total }, label = "" }: { progress: Progress; label?: string }) {
@@ -54,7 +55,7 @@ type Props = {
 /** One dashboard in a list. Its progress counts everything inside it. */
 export function DashboardCard({ dashboard, inside, unsaved = false, fresh, onSeen, onVisit }: Props) {
   return (
-    <li className="relative isolate flex gap-3 border-line p-4 not-last:border-b hover:bg-soft">
+    <Row item={dashboard} className="relative isolate flex gap-3 border-line p-4 not-last:border-b hover:bg-soft">
       {fresh && <Pulse key={dashboard.version} onSeen={onSeen} />}
       <IconTile icon={dashboard.icon} />
       <div className="grid min-w-0 flex-1 gap-1">
@@ -79,7 +80,7 @@ export function DashboardCard({ dashboard, inside, unsaved = false, fresh, onSee
           <ItemDetails visibility={dashboard.visibility} hasPage={false} tagIds={dashboard.tagIds} />
         </p>
       </div>
-    </li>
+    </Row>
   );
 }
 

@@ -60,3 +60,22 @@ export function shrinkTo(dialog: HTMLDialogElement, place: DOMRect, scrollTop: n
   copy.firstElementChild?.animate([{}, { opacity: 0, offset: 0.4 }, { opacity: 0 }], options);
   copy.animate([{}, { ...start(place, from), opacity: 0 }], options).finished.finally(() => layer.remove());
 }
+
+/** A deleted row: it fades, and closes its own gap. The short wait lets a closing dialog, or the list itself, come first. */
+export function foldAway(row: HTMLElement): Animation {
+  const options: KeyframeAnimationOptions = { duration: 360, delay: 140, easing: "ease-in-out", fill: "forwards" };
+  if (still()) return row.animate([{}, { opacity: 0 }], options);
+  row.style.overflow = "clip";
+  const shut = { height: "0px", minHeight: "0px", paddingBlock: "0px", borderBlockWidth: "0px" };
+  const folding = row.animate(
+    [{ height: `${row.offsetHeight}px`, opacity: 1 }, { opacity: 0, offset: 0.55 }, { ...shut, opacity: 0 }],
+    options,
+  );
+  folding.oncancel = () => row.style.removeProperty("overflow");
+  return folding;
+}
+
+/** A deleted item's own page makes room for the list. */
+export function fadeOut(page: HTMLElement | null) {
+  page?.animate([{}, { opacity: 0 }], { duration: 160, easing: "ease-out", fill: "forwards" });
+}

@@ -14,7 +14,8 @@ import type { Contents, NewTask, Task, TaskChanges, TaskSummary, UndoAction } fr
 import { useInUse } from "./browser-state";
 import { formatDay, localDate } from "./dates";
 import type { CalendarItems } from "./event-client";
-import { CALENDAR, CONTENTS, saveOptions, SAVING, TASKS } from "./refresh";
+import { stay } from "./going";
+import { CALENDAR, CONTENTS, deleteOptions, leaveLists, saveOptions, SAVING, TASKS } from "./refresh";
 import { explain, NO_CONNECTION, SignedOutError, taskClient } from "./task-client";
 import { TAGS } from "./use-tags";
 
@@ -121,6 +122,7 @@ function useUndo() {
   const { mutate } = useMutation({
     ...saveOptions(client),
     mutationFn: ({ task, action }: Undo) => taskClient.undo(task.id, action, task.version),
+    onMutate: ({ task }) => stay(task),
     onSuccess: (answer, { task }) => {
       if (answer.ok) putInList(client, toSummary(answer.task));
       else if (answer.reason === "conflict") toast(`Can’t undo: “${task.title}” has changed since.`);
@@ -179,14 +181,14 @@ export function useDeleteTask() {
   const toast = useToast();
   const undo = useUndo();
   return useMutation({
-    ...saveOptions(client),
+    ...deleteOptions(client),
     mutationFn: (id: string) => taskClient.remove(id),
     onSuccess: (answer, id) => {
       if (answer.ok) {
         const { task } = answer;
         toast(`Deleted “${task.title}”`, () => undo({ task, action: "delete" }));
-      }
-      if (answer.ok || answer.reason === "not_found") removeFromList(client, id);
+        leaveLists(client, { id }, () => removeFromList(client, id));
+      } else if (answer.reason === "not_found") removeFromList(client, id);
     },
   });
 }

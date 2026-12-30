@@ -5,7 +5,8 @@ import { useToast } from "@/components/toasts";
 import type { Dashboard, DashboardChanges, DashboardSummary, NewDashboard } from "@/server/data";
 import { useInUse } from "./browser-state";
 import { dashboardClient, explainDashboard } from "./dashboard-client";
-import { CONTENTS, DASHBOARDS, OPEN_DASHBOARD, saveOptions, SAVING } from "./refresh";
+import { stay } from "./going";
+import { deleteOptions, leaveLists, CONTENTS, DASHBOARDS, OPEN_DASHBOARD, PAGE_WAIT, saveOptions, SAVING } from "./refresh";
 import { NO_CONNECTION, SignedOutError } from "./task-client";
 import { TAGS } from "./use-tags";
 
@@ -149,6 +150,7 @@ export function useDeleteDashboard() {
   const { mutate: restore } = useMutation({
     ...saveOptions(client),
     mutationFn: (dashboard: Dashboard) => dashboardClient.restore(dashboard.id, dashboard.version),
+    onMutate: stay,
     onSuccess: (answer, dashboard) => {
       if (answer.ok) putInList(client, answer.dashboard);
       else if (answer.reason === "conflict") toast(`Can’t undo: “${dashboard.title}” has changed since.`);
@@ -157,11 +159,13 @@ export function useDeleteDashboard() {
     onError: (_error, dashboard) => toast(NO_CONNECTION, () => restore(dashboard)),
   });
   return useMutation({
-    ...saveOptions(client),
+    ...deleteOptions(client),
     mutationFn: (id: string) => dashboardClient.remove(id),
     onSuccess: (answer, id) => {
-      if (answer.ok) toast(`Deleted “${answer.dashboard.title}”. What was in it is kept.`, () => restore(answer.dashboard));
-      if (answer.ok || answer.reason === "not_found") removeFromList(client, id);
+      if (answer.ok) {
+        toast(`Deleted “${answer.dashboard.title}”. What was in it is kept.`, () => restore(answer.dashboard));
+        leaveLists(client, { id }, () => removeFromList(client, id), PAGE_WAIT);
+      } else if (answer.reason === "not_found") removeFromList(client, id);
     },
   });
 }

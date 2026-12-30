@@ -6,6 +6,7 @@ import { formatClock, formatDue, overdueBy } from "@/lib/dates";
 import { useCompleteTask } from "@/lib/use-tasks";
 import { Icon } from "./icon";
 import { ItemDetails, ItemPeople, Pulse } from "./item-details";
+import { Row } from "./row";
 
 type Props = {
   task: TaskSummary;
@@ -35,7 +36,7 @@ export function TaskRow({ task, today, day = today, leaving, fresh, onSeen, onDo
   const overdue = !done && task.dueDate !== null && task.dueDate < today;
 
   return (
-    <li className={`relative isolate [.card_&]:px-1 border-line not-last:border-b hover:bg-soft ${leaving ? "leaving" : ""}`}>
+    <Row item={task} className={`relative isolate [.card_&]:px-1 border-line not-last:border-b hover:bg-soft ${leaving ? "leaving" : ""}`}>
       {fresh && !leaving && <Pulse key={task.version} onSeen={onSeen} />}
       <div className={`flex min-h-0 items-start gap-1 pr-3 ${leaving ? "overflow-hidden" : ""}`}>
         <button
@@ -84,6 +85,6 @@ export function TaskRow({ task, today, day = today, leaving, fresh, onSeen, onDo
         </div>
         <ItemPeople to={task.assigneeId} />
       </div>
-    </li>
+    </Row>
   );
 }

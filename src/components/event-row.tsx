@@ -5,6 +5,7 @@ import { dayAndTime, EVERY, eventTime, repeatText } from "@/lib/calendar";
 import { originalTime } from "@/lib/time-zone";
 import { Icon } from "./icon";
 import { ItemDetails, ItemPeople, Pulse } from "./item-details";
+import { Row } from "./row";
 
 type Props = {
   event: EventSummary;
@@ -20,7 +21,7 @@ export function EventRow({ event, today, whole = false, fresh, onSeen, onOpen }:
   const { when } = event;
   const planned = when.allDay ? "" : originalTime(when.startsAt, when.timeZone);
   return (
-    <li className="relative isolate [.card_&]:px-1 border-line not-last:border-b hover:bg-soft">
+    <Row item={event} className="relative isolate [.card_&]:px-1 border-line not-last:border-b hover:bg-soft">
       {fresh && <Pulse key={event.version} onSeen={onSeen} />}
       <div className="flex items-start gap-1 pr-3">
         <span className="my-1 grid size-target shrink-0 place-items-center text-action">
@@ -49,6 +50,6 @@ export function EventRow({ event, today, whole = false, fresh, onSeen, onOpen }:
         </div>
         <ItemPeople to={event.person} />
       </div>
-    </li>
+    </Row>
   );
 }

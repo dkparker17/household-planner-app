@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from
 import type { ItemRef } from "@/server/data";
 import { afterSaving, changedFields, knownTags, unsavedEdits } from "@/lib/draft";
 import { exportItem, saveFile } from "@/lib/export-item";
+import { fadeOut } from "@/lib/grow";
 import { NO_CONNECTION } from "@/lib/task-client";
 import { keepDraft, readDraft } from "@/lib/text-draft";
 import { useTags } from "@/lib/use-tags";
@@ -42,6 +43,8 @@ export type Kind<T extends Item, D extends Fields> = {
   beforeDelete?: (item: T) => { text: string; yes: string } | null;
   /** Deleting starts with a trash button, which turns into one to hold. For pages, which hold a lot. */
   holdToDelete?: boolean;
+  /** Deleting has become likely, so what comes after it can be loaded. */
+  beforeLeaving?: () => void;
   explain: (refusal: Refused) => string;
   /** Anything else worth saying when it changed while open. */
   news?: (before: T, latest: T) => string;
@@ -347,6 +350,7 @@ export function EditorForm<T extends Item, D extends Fields>({
     try {
       const refusal = await kind.remove(saved, dates);
       if (!refusal) {
+        if (page) fadeOut(form.current);
         finish(onClose);
         return true;
       }
@@ -487,7 +491,7 @@ export function EditorForm<T extends Item, D extends Fields>({
         <div className={`flex flex-wrap items-center justify-end gap-3 ${page ? PAGE_BAR : ""}`}>
           {kind.holdToDelete ? (
             <span className="mr-auto">
-              <TrashButton busy={kind.removing} onConfirm={() => !busy && pressDelete()} />
+              <TrashButton busy={kind.removing} onOpen={kind.beforeLeaving} onConfirm={() => !busy && pressDelete()} />
             </span>
           ) : (
             <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={() => void pressDelete()}>
