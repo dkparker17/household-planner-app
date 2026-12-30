@@ -18,7 +18,7 @@ import { EmptyState, LoadProblem } from "./screen";
 import { SkeletonList } from "./skeleton";
 import { Slide } from "./slide";
 import { Switch } from "./switch";
-import { TagToggle, toggled } from "./tag-chip";
+import { TagFilter } from "./tag-filter";
 import { TagManager } from "./tag-manager";
 import { TaskEditor } from "./task-editor";
 import { TaskRow } from "./task-row";
@@ -88,24 +88,7 @@ export function Today({ initialTasks, initialEvents }: Props) {
         <p className="text-muted">{formatDay(today, today)}</p>
         <Switch label="Whose tasks" options={VIEWS} value={view} onChange={setView} />
       </div>
-      <div role="group" aria-label="Filter by tag" className="mb-section flex flex-wrap items-center gap-2">
-        {tags.map((tag) => (
-          <TagToggle
-            key={tag.id}
-            tag={tag}
-            pressed={filter.includes(tag.id)}
-            onToggle={() => setChosen(toggled(filter, tag.id))}
-          />
-        ))}
-        {filter.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setChosen([])}
-            className="min-h-9 cursor-pointer px-2 text-sm font-semibold text-accent"
-          >
-            Clear filter
-          </button>
-        )}
+      <TagFilter tags={tags} chosen={filter} onChange={setChosen}>
         <button
           type="button"
           onClick={(event) => setManaging({ from: event.currentTarget })}
@@ -113,7 +96,7 @@ export function Today({ initialTasks, initialEvents }: Props) {
         >
           {tags.length > 0 ? "Edit tags" : "Add tags"}
         </button>
-      </div>
+      </TagFilter>
       {error && <LoadProblem error={error} />}
       <Slide at={Object.keys(VIEWS).indexOf(view)}>
         {eventsToday.length > 0 && (
