@@ -1,6 +1,6 @@
 import { blockToNode, BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, docToBlocks } from "@blocknote/core";
 import { describe, expect, it } from "vitest";
-import { PAGE_FORMAT, type Block } from "@/lib/page";
+import type { Block } from "@/lib/page";
 import { checkPage, MAX_BLOCKS, MAX_DEPTH, MAX_TEXT } from "@/server/page/check";
 import { fromMarkdownText, toMarkdownText } from "@/server/page/markdown";
 
@@ -51,7 +51,7 @@ const refused = (page: unknown) => {
 describe("turning Markdown into blocks", () => {
   it.each(pages)("makes a valid page that the editor opens unchanged: %s", (_, markdown) => {
     const blocks = fromMarkdownText(markdown);
-    expect(checkPage(blocks)).toMatchObject({ ok: true, page: { blocksFormat: PAGE_FORMAT } });
+    expect(checkPage(blocks)).toMatchObject({ ok: true, page: { blocksFormat: 1 } });
     expect(JSON.parse(JSON.stringify(reopen(blocks)))).toStrictEqual(JSON.parse(JSON.stringify(blocks)));
   });
 
@@ -116,7 +116,7 @@ describe("checking a page", () => {
 
   it("accepts what the editor saves, and returns the words with it", () => {
     const page = [line("One"), line(""), line("Two", { children: [line("Three")] })];
-    expect(checkPage(page)).toEqual({ ok: true, page: { blocks: page, blocksFormat: PAGE_FORMAT, blocksText: "One\nTwo\nThree" } });
+    expect(checkPage(page)).toEqual({ ok: true, page: { blocks: page, blocksFormat: 1, blocksText: "One\nTwo\nThree" } });
     expect(checkPage([])).toMatchObject({ ok: true, page: { blocksText: "" } });
   });
 

@@ -1,7 +1,9 @@
+import { isLive, LIVE_NAMES, type LiveKind } from "./live-blocks";
+
 // A page is the editor's own blocks (BlockNote's), saved as they are. Only what is listed here is allowed.
 
-/** Goes up whenever a page may hold something that older code can't show. */
-export const PAGE_FORMAT = 1;
+/** The newest format this code can show. It goes up with every new kind of block. */
+export const PAGE_FORMAT = 2;
 
 export type Styles = { bold?: true; italic?: true; underline?: true; strike?: true; code?: true };
 export type StyledText = { type: "text"; text: string; styles: Styles };
@@ -31,7 +33,8 @@ type Kinds =
   | Kind<"checkListItem", Aligned & { checked: boolean }>
   | Kind<"codeBlock", { language: string }>
   | Kind<"table", { textColor: "default" }, Table>
-  | { type: "divider"; props: Record<never, never>; content?: undefined };
+  | { type: "divider"; props: Record<never, never>; content?: undefined }
+  | LiveKind;
 
 /** `children` are the blocks indented under it. */
 export type Block = { id: string; children: Block[] } & Kinds;
@@ -53,11 +56,20 @@ export const isSafeLink = (href: string) => href.length <= 2_000 && href.isWellF
 const words = (content: Inline[]): string =>
   content.map((part) => (part.type === "link" ? words(part.content) : part.text)).join("");
 
-/** One line for each block or table row, without any formatting. */
-export function plainText(page: Block[]): string {
+/**
+ * The oldest format that has everything on this page. A tab that was open during an update can then
+ * still show every page without live blocks, which came with format 2.
+ */
+export const formatOf = (page: Block[]): number =>
+  page.some((block) => isLive(block) || formatOf(block.children) === 2) ? 2 : 1;
+
+/** One line for each block or table row, without any formatting. Live blocks have no words of their own. */
+export function plainText(page: Block[], { nameLive = false } = {}): string {
   const lines = (list: Block[]): string[] =>
     list.flatMap((item) => [
-      ...(item.type === "divider"
+      ...(isLive(item)
+        ? nameLive ? [`[${LIVE_NAMES[item.type]}]`] : []
+        : item.type === "divider"
         ? []
         : item.type === "table"
           ? item.content.rows.map((row) => row.cells.map((c) => words(c.content)).join(" "))

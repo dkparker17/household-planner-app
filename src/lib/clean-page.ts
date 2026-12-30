@@ -1,4 +1,5 @@
 import type { Block as EditorBlock } from "@blocknote/core";
+import { isLive, settingsOf } from "./live-blocks";
 import { isSafeLink, type Block, type Cell, type Inline, type Styles, type StyledText } from "./page";
 
 // Pasted text can carry things the server refuses, such as colors or unsafe links. They are taken
@@ -36,6 +37,8 @@ type LooseTable = {
 function cleanBlock({ id, type, props, content, children }: EditorBlock): Block {
   const from = props as Loose;
   const rest = { id, children: children.map(cleanBlock) };
+  const block = { type: type as string };
+  if (isLive(block)) return { ...rest, type: block.type, props: settingsOf(block.type, from) } as Block;
   switch (type as Block["type"]) {
     case "heading":
       return {

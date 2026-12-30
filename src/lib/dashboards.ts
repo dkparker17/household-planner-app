@@ -1,5 +1,9 @@
 import type { DashboardSummary, EventSummary, TaskSummary } from "@/server/data";
 import { eventDays } from "./calendar";
+import { addDays } from "./dates";
+import { liveIn, showsAll, type Settings } from "./live-blocks";
+import type { Block } from "./page";
+import { hasAnyTag, inView } from "./today";
 
 type Placed = Pick<DashboardSummary, "id" | "parentId">;
 
@@ -37,4 +41,33 @@ export function splitEvents(events: EventSummary[], today: string): { coming: Ev
   const isOver = (event: EventSummary) =>
     event.repeats ? event.repeats.until !== null && event.repeats.until < today : eventDays(event).last < today;
   return { coming: events.filter((event) => !isOver(event)), past: events.filter(isOver).reverse() };
+}
+
+/** Open tasks in groups: late ones together, then each day, then those without a date. Expects them by date. */
+export function byDueDay(open: TaskSummary[], today: string): { day: "late" | "none" | (string & {}); tasks: TaskSummary[] }[] {
+  const groups = new Map<string, TaskSummary[]>();
+  for (const task of open) {
+    const day = !task.dueDate ? "none" : task.dueDate < today ? "late" : task.dueDate;
+    groups.set(day, [...(groups.get(day) ?? []), task]);
+  }
+  return [...groups].map(([day, tasks]) => ({ day, tasks }));
+}
+
+const AHEAD = { today: 0, week: 7, month: 30 };
+
+/** The tasks a task list block shows. Late ones stay in it until they are done, whatever dates it is for. */
+export function tasksFor(tasks: TaskSummary[], { tag, person, dates }: Settings<"taskList">, today: string): TaskSummary[] {
+  const last = dates === "any" ? null : addDays(today, AHEAD[dates]);
+  return tasks.filter(
+    (task) =>
+      hasAnyTag(task, tag ? [tag] : []) &&
+      (!person || inView(task, "mine", person)) &&
+      (last === null || (task.dueDate !== null && task.dueDate <= last && (task.completedAt === null || task.dueDate >= today))),
+  );
+}
+
+/** What a dashboard's text already shows in full, so that it isn't listed twice. */
+export function shownInText(page: Block[]) {
+  const whole = liveIn(page).filter(showsAll).map(({ type }) => type);
+  return { tasks: whole.includes("taskList"), events: whole.includes("calendar"), dashboards: whole.includes("subDashboards") };
 }

@@ -83,3 +83,28 @@ it("keeps a shared task out of a private dashboard, whatever the app does", asyn
   const [mine, task] = [await add({ visibility: "private" }), await addTask()];
   await expect(a.update(tasks).set({ dashboardId: mine }).where(eq(tasks.id, task))).rejects.toThrow();
 });
+
+it("stores live blocks with the newer format, and gives them back as they were", async () => {
+  const text = (id: string) =>
+    ({
+      id,
+      type: "paragraph",
+      props: { backgroundColor: "default", textColor: "default", textAlignment: "left" },
+      content: [{ type: "text", text: "Plan", styles: {} }],
+      children: [],
+    }) as const;
+  const list = {
+    id: "list",
+    type: "taskList",
+    props: { from: "here", tag: "", person: owner.userId, dates: "week", byDay: true },
+    children: [],
+  } as const;
+  const id = await add({ page: [text("a"), list] });
+  expect(await getDashboard(b, other, id)).toMatchObject({ dashboard: { page: [text("a"), list], pageFormat: 2 } });
+
+  // Without one, an older tab can show the page again.
+  await updateDashboard(a, owner, id, 1, { page: [text("a")] });
+  expect(await getDashboard(b, other, id)).toMatchObject({ dashboard: { pageFormat: 1 } });
+  const naming = { ...list, props: { ...list.props, from: id } };
+  expect(await updateDashboard(a, owner, id, 2, { page: [naming] as never })).toEqual({ ok: false, reason: "invalid" });
+});

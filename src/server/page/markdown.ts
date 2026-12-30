@@ -4,6 +4,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown, gfmToMarkdown } from "mdast-util-gfm";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
+import { isLive, LIVE_NAMES } from "../../lib/live-blocks";
 import { isSafeLink, type Block, type Cell, type Inline, type StyledText, type Styles } from "../../lib/page";
 import { checkPage } from "./check";
 
@@ -182,7 +183,11 @@ function write(blocks: Block[]): BlockContent[] {
       out.push({ type: "blockquote", children: [{ type: "paragraph", children: writeInline(block.content) }, ...under()] });
       continue;
     }
-    if (block.type === "paragraph") out.push({ type: "paragraph", children: writeInline(block.content) });
+    if (isLive(block)) {
+      // Only what kind it is. A file gets passed on, and what it shows depends on who is looking.
+      const value = `${LIVE_NAMES[block.type]}, shown live in the planner`;
+      out.push({ type: "paragraph", children: [{ type: "emphasis", children: [{ type: "text", value }] }] });
+    } else if (block.type === "paragraph") out.push({ type: "paragraph", children: writeInline(block.content) });
     else if (block.type === "heading") {
       out.push({ type: "heading", depth: block.props.level, children: writeInline(block.content) });
     } else if (block.type === "divider") out.push({ type: "thematicBreak" });

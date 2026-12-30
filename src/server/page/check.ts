@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
-import { isSafeLink, PAGE_FORMAT, plainText, type Block, type SavedPage } from "../../lib/page";
+import { isId, LIVE } from "../../lib/live-blocks";
+import { formatOf, isSafeLink, plainText, type Block, type SavedPage } from "../../lib/page";
 
 // Decides what a page may contain. The editor itself accepts unsafe links and unknown blocks,
 // and anyone can send a request without using it.
@@ -51,7 +52,15 @@ const shared = {
 const kind = <Type extends string, Props extends z.ZodRawShape>(type: Type, props: Props) =>
   ({ type: z.literal(type), props: z.strictObject(props), content: inline, ...shared }) as const;
 
+const nothing = z.undefined().optional();
+type Setting = { default: unknown; values?: readonly string[] };
+const setting = ({ default: usual, values }: Setting) =>
+  values ? z.enum(values) : typeof usual === "boolean" ? z.boolean() : z.string().refine((id) => id === "" || isId(id));
 const block: z.ZodType<Block> = z.lazy(() => anyBlock);
+const live = Object.entries(LIVE).map(([type, settings]) => {
+  const props = Object.fromEntries(Object.entries(settings).map(([name, each]) => [name, setting(each)]));
+  return z.strictObject({ ...kind(type, props), content: nothing });
+});
 const anyBlock = z.discriminatedUnion("type", [
   z.strictObject(kind("paragraph", aligned)),
   z.strictObject(
@@ -63,8 +72,9 @@ const anyBlock = z.discriminatedUnion("type", [
   z.strictObject(kind("checkListItem", { ...aligned, checked: z.boolean() })),
   z.strictObject(kind("codeBlock", { language: text.max(100) })),
   z.strictObject({ ...kind("table", { textColor: z.literal("default") }), content: table }),
-  z.strictObject({ ...kind("divider", {}), content: z.undefined().optional() }),
-]);
+  z.strictObject({ ...kind("divider", {}), content: nothing }),
+  ...live,
+]) as unknown as z.ZodType<Block>;
 const blocks = z.array(block);
 
 /** Looks only at the shape, without recursion, because checking a very deep page would crash. */
@@ -98,5 +108,5 @@ export function checkPage(input: unknown): PageCheck {
 
   const blocksText = plainText(checked.data);
   if (blocksText.length > MAX_TEXT) return { ok: false, reason: "too_long" };
-  return { ok: true, page: { blocks: checked.data, blocksFormat: PAGE_FORMAT, blocksText } };
+  return { ok: true, page: { blocks: checked.data, blocksFormat: formatOf(checked.data), blocksText } };
 }
