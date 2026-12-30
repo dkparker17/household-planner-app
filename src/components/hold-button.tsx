@@ -17,7 +17,8 @@ type Props = {
 
 /**
  * For things that hold a lot or can't be undone. Hold until it fills, then let go to delete. Letting
- * go early or sliding off drains it, so there is a way out until the last moment. The keyboard and
+ * go early or sliding off drains it, so there is a way out until the last moment. Nothing moves after
+ * letting go of a full button. The keyboard and
  * screen readers confirm with one press.
  */
 export function HoldButton({ onConfirm, busy }: Props) {
@@ -39,8 +40,9 @@ export function HoldButton({ onConfirm, busy }: Props) {
     <Button
       look="danger"
       busy={busy || phase === "sent"}
+      showProgress={false} // A second bar would run over the full one.
       aria-label={WORDS.idle}
-      className="touch-manipulation border border-danger select-none [-webkit-touch-callout:none]"
+      className="touch-manipulation active:scale-100! border border-danger select-none [-webkit-touch-callout:none]"
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         // A finger otherwise belongs to the button wherever it goes, and sliding off couldn't cancel.
