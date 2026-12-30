@@ -21,7 +21,7 @@ import { Button } from "./button";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
 import { inPlanOrder } from "@/lib/plan-words";
-import { PlanPreview } from "./plan-preview";
+import { PlanPreview, ReworkPreview } from "./plan-preview";
 import { ReloadButton } from "./reload";
 
 type Props = { exchange: Exchange; onRetry?: () => void };
@@ -51,7 +51,7 @@ export function ChatExchange({ exchange, onRetry }: Props) {
         {changes.length > 0 && <Changes exchange={exchange} enter={enter} />}
         {confirmation &&
           (confirmation.changes.every(isKnownChange) ? (
-            <Approval confirmation={confirmation} working={working} enter={enter} />
+            <Approval confirmation={confirmation} changed={changes.length > 0} working={working} enter={enter} />
           ) : (
             <NeedsReload enter={enter} />
           ))}
@@ -149,9 +149,10 @@ function NeedsReload({ enter }: { enter: string }) {
   );
 }
 
-type ApprovalProps = { confirmation: Confirmation; working: boolean; enter: string };
+/** `changed` is whether anything was saved because of the message. */
+type ApprovalProps = { confirmation: Confirmation; changed: boolean; working: boolean; enter: string };
 
-function Approval({ confirmation, working, enter }: ApprovalProps) {
+function Approval({ confirmation, changed, working, enter }: ApprovalProps) {
   const { status, changes } = confirmation;
   const { members } = useMembers();
   const tags = useTags();
@@ -173,6 +174,8 @@ function Approval({ confirmation, working, enter }: ApprovalProps) {
     }
   }
 
+  const all = (action: Confirmation["changes"][number]["action"]) => changes.every((change) => change.action === action);
+  const heading = all("build") ? "Draft, not saved yet" : all("rework") ? "Changes, not saved yet" : "Needs your approval";
   const list = (
     <ul className="mt-2 grid gap-2">
       {changes.map((change, index) => {
@@ -180,6 +183,13 @@ function Approval({ confirmation, working, enter }: ApprovalProps) {
           return (
             <li key={index}>
               <PlanPreview held={change} today={today} />
+            </li>
+          );
+        }
+        if (change.action === "rework") {
+          return (
+            <li key={index}>
+              <ReworkPreview held={change} today={today} />
             </li>
           );
         }
@@ -203,7 +213,7 @@ function Approval({ confirmation, working, enter }: ApprovalProps) {
     >
       {status === "pending" ? (
         <>
-          <h3 className="font-semibold">{changes.every((change) => change.action === "build") ? "Draft, not saved yet" : "Needs your approval"}</h3>
+          <h3 className="font-semibold">{heading}</h3>
           {list}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button className="shrink-0 grow" busy={decide.isPending && !decide.variables} disabled={working || decide.isPending} onClick={() => void press(false)}>
@@ -222,7 +232,7 @@ function Approval({ confirmation, working, enter }: ApprovalProps) {
         </>
       ) : (
         <details>
-          <summary className="min-h-target cursor-pointer content-center">{DECIDED[status]}</summary>
+          <summary className="min-h-target cursor-pointer content-center">{status === "approved" && !changed ? "You approved this, but nothing was changed" : DECIDED[status]}</summary>
           {list}
         </details>
       )}

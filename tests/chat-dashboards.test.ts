@@ -210,7 +210,7 @@ describe("changing a draft by chatting", () => {
       },
       done,
     ]);
-    expect(JSON.stringify(second.asked[0].system)).toContain("Dashboard drafts waiting for approval: 1");
+    expect(JSON.stringify(second.asked[0].system)).toContain("Drafts of dashboards or of changes to them, waiting for approval: 1");
     expect(body(second.asked[2])).toHaveProperty("draft", second.card.id);
     expect((await cardOf(first.id)).status).toBe("replaced");
     expect(await decide(db, alex, first.card.id, true)).toEqual({ ok: false, reason: "decided" });
@@ -277,8 +277,8 @@ describe("checking a draft", () => {
   });
 
   it("tells Claude what to fix", async () => {
-    expect(await refusal({ visibility: "private", tasks: [{ title: "Quiz", assignee: "other" }] })).toContain("can't be in a private draft");
-    expect(await refusal({ visibility: "private", events: [{ title: "Quiz", start: "2027-02-01", person: "both" }] })).toContain("can't be in a private draft");
+    expect(await refusal({ visibility: "private", tasks: [{ title: "Quiz", assignee: "other" }] })).toContain("can't be in a private dashboard");
+    expect(await refusal({ visibility: "private", events: [{ title: "Quiz", start: "2027-02-01", person: "both" }] })).toContain("can't be in a private dashboard");
     expect(await refusal({ tasks: [{ title: "Read", dueDate: "2027-01-03" }] })).toContain("Today is 2027-01-04");
     expect(await refusal({ tasks: [{ title: "Read", dueDate: "2027-02-30" }] })).toMatch(/“Read”.*Dates must be real/);
     expect(await refusal({ tasks: [{ title: "Read", inside: "Elsewhere" }] })).toContain("“Elsewhere”, which isn't in this draft");
@@ -347,5 +347,5 @@ describe("the preview", () => {
 it("gives Claude dates to plan with, further than two weeks", () => {
   const text = JSON.stringify(buildSystem([], ZONE, NOW));
   expect(text).toContain("Mondays after that: 2027-01-25, 2027-02-01");
-  expect(text).toContain("Dashboard drafts waiting for approval: 0");
+  expect(text).toContain("Drafts of dashboards or of changes to them, waiting for approval: 0");
 });

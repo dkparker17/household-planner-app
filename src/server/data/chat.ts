@@ -6,7 +6,7 @@ import type { Database } from "../db/types";
 import { itemKey } from "../../lib/calendar";
 import { listBatches, type Activity, type Origin } from "./activity";
 import { applyChange, lockHeld, oneDate, readHeld, titlesOf, type HeldChange } from "./held";
-import { applyPlan, isPlan, type DashboardPlan, type HeldPlan } from "./plans";
+import { applyPlan, isPlan, itemsIn, type AnyPlan, type HeldPlan, type HeldRework } from "./plans";
 import type { Viewer } from "./viewer";
 
 // Chats belong to one person. Every query here filters by user, not household.
@@ -169,7 +169,12 @@ export type Confirmation = {
   /** `replaced`: Claude drafted a newer version of it. */
   status: "pending" | "approved" | "declined" | "replaced" | "expired";
   /** `title` is the item's title now, or null if the viewer can no longer see it. */
-  changes: ((HeldChange & { title: string | null }) | (HeldPlan & { title: string }))[];
+  changes: (
+    | (HeldChange & { title: string | null })
+    | (HeldPlan & { title: string })
+    /** `names` has the titles of the other items it mentions, by ID, except hidden ones. */
+    | (HeldRework & { title: string | null; names: Record<string, string> })
+  )[];
 };
 /** One message, its reply, and what it did. `changes` come from the activity log, not from the reply. */
 export type Exchange = {
@@ -216,7 +221,7 @@ export async function listExchanges(db: Database, viewer: Viewer, only?: string)
 }
 
 /** Adds changes to the message's card. Nothing is changed until the person presses the button. */
-export async function holdChanges(db: Database, viewer: Viewer, messageId: string, changes: (HeldChange | HeldPlan)[]) {
+export async function holdChanges(db: Database, viewer: Viewer, messageId: string, changes: (HeldChange | AnyPlan)[]) {
   const [held] = await db
     .insert(chatConfirmations)
     .values({ householdId: viewer.householdId, userId: viewer.userId, messageId, changes })
@@ -236,14 +241,14 @@ const waitingFor = (viewer: Viewer) =>
     gt(chatConfirmations.createdAt, sql`now() - ${ONE_DAY}`),
   );
 
-/** Drafts of dashboards that this person can still approve, newest first. */
-export async function waitingPlans(db: Database, viewer: Viewer): Promise<{ id: string; plan: DashboardPlan }[]> {
+/** Drafts of dashboards, and of changes to them, that this person can still approve, newest first. */
+export async function waitingPlans(db: Database, viewer: Viewer): Promise<{ id: string; held: AnyPlan }[]> {
   const rows = await db
     .select({ id: chatConfirmations.id, changes: chatConfirmations.changes })
     .from(chatConfirmations)
     .where(waitingFor(viewer))
     .orderBy(desc(chatConfirmations.createdAt), desc(chatConfirmations.id));
-  return rows.flatMap(({ id, changes }) => changes.filter(isPlan).map(({ plan }) => ({ id, plan })));
+  return rows.flatMap(({ id, changes }) => changes.filter(isPlan).map((held) => ({ id, held })));
 }
 
 /**
@@ -254,7 +259,7 @@ export async function holdPlan(
   db: Database,
   viewer: Viewer,
   messageId: string,
-  plan: DashboardPlan,
+  plan: AnyPlan,
   replaces?: string,
 ): Promise<{ ok: true; id: string } | { ok: false }> {
   if (replaces !== undefined && !z.uuid().safeParse(replaces).success) return { ok: false };
@@ -274,7 +279,7 @@ export async function holdPlan(
         .set(gone ? { status: "replaced", decidedAt: new Date() } : { changes: rest })
         .where(eq(chatConfirmations.id, replaces));
     }
-    const held = await holdChanges(tx, viewer, messageId, [{ type: "dashboard", action: "build", plan }]);
+    const held = await holdChanges(tx, viewer, messageId, [plan]);
     return held ? { ok: true, id: held.id } : { ok: false };
   });
 }
@@ -293,7 +298,7 @@ async function confirmationsFor(db: Database, viewer: Viewer, messageIds: string
     .where(and(eq(chatConfirmations.userId, viewer.userId), inArray(chatConfirmations.messageId, messageIds)));
 
   const held = rows.map((row) => ({ ...row, changes: row.changes.map((change) => (isPlan(change) ? change : readHeld(change))) }));
-  const titles = await titlesOf(db, viewer, held.flatMap((row) => row.changes.filter((change) => !isPlan(change))));
+  const titles = await titlesOf(db, viewer, held.flatMap((row) => row.changes.filter((change) => !isPlan(change))), held.flatMap((row) => row.changes.flatMap((change) => (change.action === "rework" ? itemsIn(change) : []))));
   return new Map(
     held.map((row): [string, Confirmation] => [
       row.messageId,
@@ -301,7 +306,11 @@ async function confirmationsFor(db: Database, viewer: Viewer, messageIds: string
         id: row.id,
         status: row.status === "pending" && row.expired ? "expired" : row.status,
         changes: row.changes.map((change) => {
-          if (isPlan(change)) return { ...change, title: change.plan.dashboards[0].title };
+          if (change.action === "build") return { ...change, title: change.plan.dashboards[0].title };
+          if (change.action === "rework") {
+            const names = itemsIn(change).flatMap(({ id }) => (titles.has(id) ? [[id, titles.get(id)!]] : []));
+            return { ...change, title: titles.get(change.plan.id) ?? null, names: Object.fromEntries(names) };
+          }
           if (change.action === "create") return { ...change, title: String(change.input.title) };
           const { id } = change;
           const title = titles.get(itemKey({ id, date: oneDate(change) })) ?? titles.get(id) ?? null;
@@ -361,7 +370,7 @@ export async function decide(db: Database, viewer: Viewer, id: string, approve: 
     const moved = new Map<string, { from: number; to: number }>();
     for (const [index, change] of changes.entries()) {
       if (isPlan(change)) {
-        const built = await applyPlan(tx, viewer, change.plan, origin);
+        const built = await applyPlan(tx, viewer, change, origin);
         if (!built.ok) refused.push({ index, reason: built.reason });
         continue;
       }

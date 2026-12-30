@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { decide, finishMessage, holdChanges, holdPlan, MESSAGES_PER_DAY, startMessage } from "@/server/data/chat";
-import { listDashboards } from "@/server/data/dashboards";
+import { createDashboard, listDashboards, updateDashboard } from "@/server/data/dashboards";
 import { createEvent, deleteEvent, listEvents, updateEvent } from "@/server/data/events";
+import type { HeldPlan } from "@/server/data/plans";
 import { listTags } from "@/server/data/tags";
 import { createTask, listTasks, updateTask } from "@/server/data/tasks";
 import type { Viewer } from "@/server/data/viewer";
@@ -142,7 +143,10 @@ it.each(rounds)("approving a reset never discards a date changed at the same mom
   expect(titles).toEqual(reset ? Array(4).fill("Piano") : ["Piano", "Exam", "Piano"]);
 });
 
-const plan = (title: string) => ({
+const plan = (title: string): HeldPlan => ({
+  type: "dashboard",
+  action: "build",
+  plan: {
   visibility: "shared" as const,
   dashboards: [
     { title, icon: "board" as const, goal: "", inside: null, page: [], tags: ["Exam"] },
@@ -150,6 +154,7 @@ const plan = (title: string) => ({
   ],
   tasks: [{ title: "Read", inside: 1, dueDate: "2027-01-14", priority: "normal" as const, assigneeId: null, page: [], tags: ["Exam"] }],
   events: [],
+  },
 });
 
 it.each(rounds)("a draft can be approved or replaced at the same moment, but never both (round %i)", async () => {
@@ -189,4 +194,40 @@ it.each(rounds)("two people approving drafts with the same new tag at once both 
   expect(await listTags(a, people[0])).toHaveLength(1);
   expect(await listDashboards(a, people[0])).toHaveLength(4);
   expect(await listTasks(a, people[0])).toHaveLength(2);
+});
+
+it.each(rounds)("changes to a dashboard and an edit to a task in them, at once: all of one, then the other is told (round %i)", async () => {
+  const [one, two] = await addHousehold(a, "One", "Two");
+  const board = await createDashboard(a, one, { title: "Exam", visibility: "shared" });
+  if (!board.ok) throw new Error(board.reason);
+  const { id } = board.dashboard;
+  const [read, quiz] = await Promise.all(["Read", "Quiz"].map((title) => createTask(a, one, { title, visibility: "shared", dashboardId: id })));
+  if (!read.ok || !quiz.ok) throw new Error("setup failed");
+  const message = await startMessage(a, one, { id: crypto.randomUUID(), text: "Hi" });
+  if (!message.ok) throw new Error(message.reason);
+  const held = await holdPlan(a, one, message.id, {
+    type: "dashboard",
+    action: "rework",
+    plan: {
+      id,
+      dashboards: [{ title: "Week one", icon: "board", goal: "", page: [], tags: [], visibility: "shared", inside: id }],
+      tasks: [],
+      events: [],
+      changed: [{ type: "task", id: read.task.id, version: 1, changes: { inside: 0 } }],
+      deleted: [{ type: "task", id: quiz.task.id, version: 1 }],
+    },
+  });
+  if (!held.ok) throw new Error("setup failed");
+  await finishMessage(a, one, message.id, outcome);
+  const [approved, edited, moved] = await Promise.all([
+    decide(a, one, held.id, true),
+    updateTask(b, two, quiz.task.id, 1, { title: "Big quiz" }),
+    // Takes the same locks for places, from the other side.
+    updateDashboard(b, two, id, 1, { parentId: null, goal: "Pass" }),
+  ]);
+  const done = approved.ok && approved.refused.length === 0;
+  expect(done).toBe(!edited.ok);
+  expect(moved.ok).toBe(true); // The changes don't touch the dashboard's own page.
+  expect((await listDashboards(a, one)).map(({ title }) => title)).toEqual(done ? ["Exam", "Week one"] : ["Exam"]);
+  expect((await listTasks(a, one)).map(({ title }) => title).sort()).toEqual(done ? ["Read"] : ["Big quiz", "Read"]);
 });

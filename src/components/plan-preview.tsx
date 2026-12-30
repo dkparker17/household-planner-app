@@ -1,6 +1,6 @@
 "use client";
 
-import { countTasks, describePlan, type HeldPlan, type PlanLine } from "@/lib/plan-words";
+import { countTasks, describePlan, describeRework, type HeldPlan, type HeldRework, type PlanLine } from "@/lib/plan-words";
 import { useTags } from "@/lib/use-tags";
 import { firstName } from "./avatar";
 import { Icon } from "./icon";
@@ -10,13 +10,11 @@ import { useMembers } from "./planner-provider";
 export function PlanPreview({ held, today }: { held: HeldPlan; today: string }) {
   const { members } = useMembers();
   const { visibility, newTags, dashboards } = describePlan(held.plan, { members, tags: useTags(), today });
-  const other = members.find((member) => !member.isViewer);
   return (
     <div className="grid gap-3">
       <p className="text-muted">
         {visibility === "shared" ? "Everything in it is shared." : "Everything in it is private to you."}
-        {newTags.length > 0 &&
-          ` Creates the ${newTags.length > 1 ? "tags" : "tag"} ${newTags.map((name) => `“${name}”`).join(", ")}. ${other ? firstName(other) : "The other person"} can see every tag’s name.`}
+        <NewTags names={newTags} />
       </p>
       {dashboards.map(({ title, icon, goal, inside, tags, text, tasks, events }, i) => (
         <section key={i} aria-label={title} className={i > 0 ? "border-t border-line pt-3" : ""}>
@@ -56,10 +54,40 @@ export function PlanPreview({ held, today }: { held: HeldPlan; today: string }) 
   );
 }
 
-function Fold({ label, open, children }: { label: string; open: boolean; children: React.ReactNode }) {
+/** What approving would change about a dashboard that is saved already. All of it is open, except long lists. */
+export function ReworkPreview({ held, today }: { held: HeldRework; today: string }) {
+  const { members } = useMembers();
+  const { newTags, groups } = describeRework(held, { members, tags: useTags(), today });
+  return (
+    <div className="grid gap-3">
+      <p className="wrap-anywhere">
+        For {held.title ? `“${held.title}”` : "a dashboard that’s no longer available"}.{" "}
+        <span className="text-muted">
+          Anything not listed stays as it is.
+          <NewTags names={newTags} />
+        </span>
+      </p>
+      {groups.map(({ heading, deletes, lines }) => (
+        <section key={heading} aria-label={heading} className={deletes ? "rounded-control bg-danger-soft px-3" : "border-t border-line pt-1"}>
+          <Fold label={heading} open={deletes || lines.length <= 12} danger={deletes}>
+            <Lines lines={lines} />
+          </Fold>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function NewTags({ names }: { names: string[] }) {
+  const other = useMembers().members.find((member) => !member.isViewer);
+  if (names.length === 0) return null;
+  return ` Creates the ${names.length > 1 ? "tags" : "tag"} ${names.map((name) => `“${name}”`).join(", ")}. ${other ? firstName(other) : "The other person"} can see every tag’s name.`;
+}
+
+function Fold({ label, open, danger = false, children }: { label: string; open: boolean; danger?: boolean; children: React.ReactNode }) {
   return (
     <details open={open}>
-      <summary className="min-h-target cursor-pointer content-center font-medium">{label}</summary>
+      <summary className={`min-h-target cursor-pointer content-center font-medium ${danger ? "text-danger" : ""}`}>{label}</summary>
       {children}
     </details>
   );
@@ -71,7 +99,7 @@ function Lines({ lines }: { lines: PlanLine[] }) {
       {lines.map(({ title, details }, i) => (
         <li key={i} className="wrap-anywhere">
           {title}
-          {details.length > 0 && <span className="block text-muted">{details.join(" · ")}</span>}
+          {details.length > 0 && <span className="block whitespace-pre-wrap text-muted">{details.join(" · ")}</span>}
         </li>
       ))}
     </ul>

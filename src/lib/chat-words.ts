@@ -142,7 +142,7 @@ function describeWhen(input: NewEvent["when"], today: string): string {
 
 type Held = Confirmation["changes"][number];
 /** A change to one item. A whole draft is worded in `plan-words.ts`. */
-type HeldItem = Exclude<Held, { action: "build" }>;
+type HeldItem = Exclude<Held, { type: "dashboard" }>;
 
 /** Exactly which dates of a repeating event the button affects. Empty for anything that happens once. */
 function describeDates(change: HeldItem, today: string): string[] {
@@ -241,6 +241,13 @@ export function describeHeld(change: HeldItem, { members, tags, today }: Known):
 /** Says what the button does instead of a bare "OK". */
 export function approveLabel(changes: Held[]): string {
   if (changes.length === 1 && changes[0].action === "build") return "Create dashboard";
+  if (changes.length === 1 && changes[0].action === "rework") {
+    // Deleting is named on the button itself, so nobody presses it for the other changes alone.
+    const { deleted } = changes[0].plan;
+    if (deleted.length === 0) return "Save changes";
+    const noun = deleted.every(({ type }) => type === "task") ? "task" : deleted.every(({ type }) => type === "event") ? "event" : "item";
+    return `Save and delete ${deleted.length} ${noun}${deleted.length > 1 ? "s" : ""}`;
+  }
   const all = (test: (change: Held) => boolean) => changes.every(test);
   const many = changes.length > 1 ? ` ${changes.length}` : "";
   const [first] = changes;
@@ -264,6 +271,8 @@ export function approveLabel(changes: Held[]): string {
 /** Which approved changes couldn't be made. Empty if all of them were. */
 export function explainRefused(changes: Held[], refused: { index: number; reason: string }[]): string {
   if (refused.length === 0) return "";
+  const rework = refused.length === 1 && changes[refused[0].index].action === "rework";
+  if (rework) return "Nothing was saved, because something in it changed since. Ask Claude to look again.";
   const parts = refused.map(({ index, reason }) =>
     reason === "conflict"
       ? `${named(changes[index].title, changes[index].type)} (changed since)`

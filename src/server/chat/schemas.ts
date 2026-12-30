@@ -79,6 +79,7 @@ const edits = z
   // Checked here, not in the schema, because the API doesn't take a limit there.
   .refine((edits) => edits.length <= 50);
 
+const dashboardId = z.string().describe("The dashboard's ID, from list_dashboards.");
 const inside = z.string().describe("The name of the dashboard in this draft that it goes in. Left out, it goes in the first one.").optional();
 const planTags = z.array(z.string()).describe("Names of tags, only if the person asked for them. Approving creates the ones that don't exist.").optional();
 const plannedNotes = notes.optional();
@@ -104,6 +105,50 @@ const pagePart = z.union([
     .describe("A live calendar with events and due tasks."),
   z.strictObject({ type: z.literal("dashboards") }).describe("A live card with progress for each dashboard inside this one."),
 ]);
+
+const insideAny = z
+  .string()
+  .describe("Where it goes: the name of a new dashboard in this call, or the ID of a saved one. Left out, it goes in this dashboard.")
+  .optional();
+const moveTo = z
+  .string()
+  .nullable()
+  .describe("Only to move it: the name of a new dashboard in this call, or the ID of a saved one. Null takes it out and keeps it.")
+  .optional();
+const allTags = z.array(z.string()).describe("Only if the person asked. The names of all its tags, not additions.").optional();
+
+const newDashboard = (inside: typeof insideAny) =>
+  z.strictObject({
+    name: z.string(),
+    icon: z.enum(DASHBOARD_ICONS),
+    goal: z.string().describe("What it is for, in one short sentence.").optional(),
+    inside,
+    text: z.array(pagePart).describe("What its page shows, from top to bottom.").optional(),
+    tags: planTags,
+  });
+const newTask = (inside: typeof insideAny) =>
+  z.strictObject({
+    title: z.string(),
+    inside,
+    dueDate: z.string().describe("YYYY-MM-DD.").optional(),
+    priority: z.enum(["normal", "high"]).optional(),
+    assignee: z.enum(["me", "other", "both"]).describe("Only if the person said who does it.").optional(),
+    notes: plannedNotes,
+    tags: planTags,
+  });
+const newEvent = (inside: typeof insideAny) =>
+  z.strictObject({
+    title: z.string(),
+    inside,
+    start,
+    end: eventDetails.end,
+    timeZone: eventDetails.timeZone,
+    person,
+    location: z.string().optional(),
+    repeats: repeats.optional(),
+    notes: plannedNotes,
+    tags: planTags,
+  });
 
 const TOOLS = {
   list_tasks: {
@@ -181,7 +226,7 @@ const TOOLS = {
   },
   link_items: {
     description:
-      "Links two items, or unlinks them. Works for tasks, events and notes in any combination. The link shows on both. Neither item changes otherwise.",
+      "Links two items, or unlinks them. Works for tasks, events, notes and dashboards in any combination. The link shows on both. Neither item changes otherwise.",
     input: z.strictObject({
       id: z.string().describe("One item's ID."),
       otherId: z.string().describe("The other item's ID."),
@@ -234,51 +279,92 @@ const TOOLS = {
         .describe("To change a draft that is waiting: its ID, from get_dashboard_drafts. Send the whole new version, also what stays the same.")
         .optional(),
       visibility: visibility.describe("For everything in the draft. Private means only the signed-in person can see it."),
-      dashboards: z
+      dashboards: z.array(newDashboard(inside)).describe("The main dashboard first, then any inside it. Each comes after the one it is inside."),
+      tasks: z.array(newTask(inside)).optional(),
+      events: z.array(newEvent(inside)).optional(),
+    }),
+  },
+  list_dashboards: {
+    description: "Lists the saved dashboards, with their goal, how far along their tasks are and which one each is inside.",
+    input: z.strictObject({ nameContains: z.string().describe("Only dashboards whose name contains this text.").optional() }),
+  },
+  get_dashboard: {
+    description:
+      "Opens one saved dashboard: its text as blocks, and the tasks, events and sub-dashboards in it and in everything inside it. Needed before changing it.",
+    input: z.strictObject({ id: dashboardId }),
+  },
+  rework_dashboard: {
+    description:
+      "Proposes changes to a saved dashboard and what is in it: text, new items, changed or moved ones, and deletions. The person sees them all and has to approve them, and nothing is saved before that. Whatever you leave out stays exactly as it is. Send all of it in one call.",
+    input: z.strictObject({
+      id: dashboardId,
+      replaces: z
+        .string()
+        .describe("To change something that is waiting: its ID, from get_dashboard_drafts. Send the whole new version, also what stays the same.")
+        .optional(),
+      changeDashboards: z
         .array(
           z.strictObject({
-            name: z.string(),
-            icon: z.enum(DASHBOARD_ICONS),
-            goal: z.string().describe("What it is for, in one short sentence.").optional(),
-            inside,
-            text: z.array(pagePart).describe("What its page shows, from top to bottom.").optional(),
-            tags: planTags,
-          }),
-        )
-        .describe("The main dashboard first, then any inside it. Each comes after the one it is inside."),
-      tasks: z
-        .array(
-          z.strictObject({
-            title: z.string(),
-            inside,
-            dueDate: z.string().describe("YYYY-MM-DD.").optional(),
-            priority: z.enum(["normal", "high"]).optional(),
-            assignee: z.enum(["me", "other", "both"]).describe("Only if the person said who does it.").optional(),
-            notes: plannedNotes,
-            tags: planTags,
+            id: z.string().describe("The ID of this dashboard, or of a sub-dashboard."),
+            name: z.string().optional(),
+            icon: z.enum(DASHBOARD_ICONS).optional(),
+            goal: z.string().optional(),
+            inside: moveTo,
+            tags: allTags,
+            edits: z
+              .array(
+                z.strictObject({
+                  action: z
+                    .enum(["replace", "insert_after", "remove"])
+                    .describe('"replace" changes that block and keeps what is under it. "remove" also removes what is under it.'),
+                  block: z.string().nullable().describe('The block, such as "b3", exactly as shown. Null only to insert at the start.'),
+                  text: z.array(pagePart).describe("What to put there. Leave it out to remove.").optional(),
+                }),
+              )
+              .optional()
+              .describe("Changes to its text, only for the blocks that need it."),
           }),
         )
         .optional(),
-      events: z
+      changeTasks: z
         .array(
           z.strictObject({
-            title: z.string(),
-            inside,
-            start,
+            id: z.string().describe("The task's ID."),
+            title: z.string().optional(),
+            dueDate: z.string().nullable().describe("YYYY-MM-DD, or null for no date.").optional(),
+            priority: z.enum(["normal", "high"]).optional(),
+            assignee: z.enum(["me", "other", "both", "nobody"]).optional(),
+            inside: moveTo,
+            tags: allTags,
+          }),
+        )
+        .optional()
+        .describe("Tasks that exist already. Also use this to bring in a task from elsewhere."),
+      changeEvents: z
+        .array(
+          z.strictObject({
+            id: z.string().describe("The event's ID."),
+            title: z.string().optional(),
+            start: start.optional(),
             end: eventDetails.end,
             timeZone: eventDetails.timeZone,
-            person,
+            person: person.optional(),
             location: z.string().optional(),
-            repeats: repeats.optional(),
-            notes: plannedNotes,
-            tags: planTags,
+            inside: moveTo,
+            tags: allTags,
           }),
         )
-        .optional(),
+        .optional()
+        .describe("Events that exist already. For one that repeats, this is for all its dates, and its times can't be changed here."),
+      addDashboards: z.array(newDashboard(insideAny)).describe("New sub-dashboards. Each comes after the one it is inside.").optional(),
+      addTasks: z.array(newTask(insideAny)).optional(),
+      addEvents: z.array(newEvent(insideAny)).optional(),
+      deleteTasks: z.array(z.string()).describe("IDs of tasks to delete. Only if the person asked for that, or agreed to it.").optional(),
+      deleteEvents: z.array(z.string()).describe("IDs of events to delete. Only if the person asked for that, or agreed to it.").optional(),
     }),
   },
   get_dashboard_drafts: {
-    description: "Shows the drafts of dashboards that are still waiting for the person's approval, in full. Needed before changing one.",
+    description: "Shows the drafts of dashboards, and of changes to them, that are still waiting for the person's approval, in full. Needed before changing one.",
     input: z.strictObject({}),
   },
 };
@@ -290,7 +376,7 @@ export type Call = { [N in ToolName]: { name: N; input: z.infer<(typeof TOOLS)[N
  * formats are too complex together. These have the most optional fields or came last, so they go without.
  * Nothing depends on strict mode: `parse` checks every call.
  */
-const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event", "edit_notes", "search_notes", "get_note", "create_note", "update_note", "delete_note", "draft_dashboard", "get_dashboard_drafts"] satisfies ToolName[];
+const LOOSE: string[] = ["get_event", "create_event", "update_event", "delete_event", "edit_notes", "search_notes", "get_note", "create_note", "update_note", "delete_note", "draft_dashboard", "get_dashboard_drafts", "list_dashboards", "get_dashboard", "rework_dashboard"] satisfies ToolName[];
 
 /** Generated from the schemas above, so what Claude is told and what we check can't differ. */
 export const toolDefinitions: Anthropic.Tool[] = Object.entries(TOOLS).map(([name, tool]) => {

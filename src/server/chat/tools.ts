@@ -2,12 +2,13 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Origin } from "../data/activity";
 import { holdChanges, holdPlan, waitingPlans } from "../data/chat";
+import { getDashboard, listContents, listDashboards, type DashboardSummary } from "../data/dashboards";
 import { getEvent, listEvents, type EventSummary, type PlannerEvent } from "../data/events";
 import { applyChange, type HeldChange, type Item, type ItemType } from "../data/held";
 import { listLinks, setLinked, type ItemRef } from "../data/links";
 import type { Member } from "../data/household";
 import { getNote, listNotes, type Note, type NoteSummary } from "../data/notes";
-import { applyPlan, planTags } from "../data/plans";
+import { applyPlan, planTags, type AnyPlan } from "../data/plans";
 import { searchText } from "../data/search";
 import { listTags, type Tag } from "../data/tags";
 import { getTask, listTasks, type Task, type TaskSummary } from "../data/tasks";
@@ -15,10 +16,12 @@ import type { Viewer } from "../data/viewer";
 import type { Database } from "../db/types";
 import { itemKey } from "../../lib/calendar";
 import { clockIn } from "../../lib/time-zone";
+import { isLive, type LiveBlock } from "../../lib/live-blocks";
 import { PAGE_FORMAT, type Block, type BlockEdit } from "../../lib/page";
 import { fromMarkdownText, toMarkdownText } from "../page/markdown";
-import { describePlan, planDays, toPlan } from "./draft";
+import { describeLive, describePlan, planDays, toPlan } from "./draft";
 import { firstName } from "./prompt";
+import { describeRework, toRework } from "./rework";
 import { parse, type Call } from "./schemas";
 import { daysOf, describeWhen, resolveWhen } from "./times";
 
@@ -35,7 +38,9 @@ const PROBLEMS: Record<string, string> = {
   invalid:
     "Something in that wasn't valid. Titles are 1 to 200 characters, tag names 1 to 40, and an item can have 20 tags. Dates must be real.",
   owner_only: "Only the item's owner can change who sees it.",
-  private_dashboard: "It is in a private dashboard, which can't hold shared items. The person has to take it out of there first.",
+  private_dashboard: "A private dashboard can't hold shared items.",
+  unknown_dashboard: "That dashboard is no longer there.",
+  inside_itself: "A dashboard can't go inside itself, or inside one that is in it.",
   must_be_shared: "An item for the other person, or for both, has to be shared.",
   unknown_assignee: "That person isn't in this household.",
   unknown_person: "That person isn't in this household.",
@@ -59,7 +64,7 @@ type EditNotes = Extract<Call, { name: "edit_notes" }>;
 type ChangeCall = Create | Update | EditNotes | Extract<Call, { name: "complete_task" | "delete_task" | "delete_event" | "delete_note" }>;
 
 /** What Claude last saw of an item. An edit is refused if the item has changed since. */
-type Seen = Pick<AnyItem, "version" | "visibility" | "tagIds"> & {
+type Seen = Pick<AnyItem, "title" | "version" | "visibility" | "tagIds"> & {
   type: ItemType;
   /** Undefined if it has notes that Claude hasn't read. */
   page?: Block[];
@@ -98,6 +103,10 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
   /** Every existing or new item changed by this message, or asked to be. */
   const touched = new Set<string>();
   const waiting = new Set<string>();
+  /** Saved dashboards shown to Claude. The page is there only once it was opened. */
+  const dashboards = new Map<string, { title: string; version: number; visibility: "shared" | "private"; page?: Block[] }>();
+  /** Existing items in the waiting changes to a dashboard. */
+  let reworked = new Set<string>();
   /** The type of every item shown to Claude, including ones only seen as a link. */
   const types = new Map<string, ItemRef["type"]>();
   /** New tags already on the card, so asking twice doesn't list them twice. */
@@ -116,7 +125,8 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     if (userId === viewer.userId) return "me";
     return other?.id === userId ? firstName(other.name) : "someone else";
   };
-  function nameOf(itemId: string, { id }: Block): string {
+  const tagName = (tagId: string) => tags.find((tag) => tag.id === tagId)?.name ?? "a deleted tag";
+  function nameOf(itemId: string, { id }: Pick<Block, "id">): string {
     const key = `${itemId} ${id}`;
     const name = blockNames.get(key) ?? `b${blockNames.size + 1}`;
     blockNames.set(key, name);
@@ -124,9 +134,10 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     return name;
   }
   /** Each block as Markdown under its short name, and which block it is indented under. */
-  const describePage = (itemId: string, page: Block[], under?: string): Record<string, string>[] =>
+  const describePage = (itemId: string, page: Block[], under?: string): Record<string, unknown>[] =>
     page.flatMap((block) => {
       const name = nameOf(itemId, block);
+      if (isLive(block)) return [{ block: name, live: describeLive(block as LiveBlock, person, tagName), ...(under && { under }) }];
       const markdown = toMarkdownText([{ ...block, children: [] }]).trimEnd();
       return [{ block: name, markdown, ...(under && { under }) }, ...describePage(itemId, block.children, name)];
     });
@@ -165,10 +176,10 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     };
   }
   function remember(item: AnyItem, page: Block[] | undefined) {
-    const { version, visibility, tagIds } = item;
+    const { title, version, visibility, tagIds } = item;
     const own = { type: kindOf(item), ...("when" in item && { when: item.when, repeats: item.repeats }) };
     types.set(item.id, own.type);
-    seen.set(itemKey(item), { version, visibility, tagIds, page, ...own });
+    seen.set(itemKey(item), { title, version, visibility, tagIds, page, ...own });
   }
   /** Remembers a whole item that is about to be shown to Claude. */
   function show(item: Item) {
@@ -380,6 +391,9 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     let planned = await prepare(call);
     if (typeof planned === "string") return problem(planned);
     const id = "id" in planned ? planned.id : null;
+    if (id && reworked.has(id)) {
+      return problem(`It is part of the changes to a dashboard that wait for approval. Send those again with replaces "${drafted}" and this in them.`);
+    }
     // Later changes to an item with something waiting have to wait too, or the approval would clash with them.
     let hold =
       holdEverything ||
@@ -424,7 +438,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     };
   }
 
-  async function linksOf(type: ItemType, id: string) {
+  async function linksOf(type: ItemRef["type"], id: string) {
     const found = await listLinks(db, viewer, { type, id });
     if (!found.ok) return [];
     found.links.forEach((link) => types.set(link.id, link.type));
@@ -445,27 +459,127 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     return { content: { [result.changed ? "saved" : "alreadyThatWay"]: linked ? "linked" : "not linked" } };
   }
 
+  function describeDashboard(dashboard: Omit<DashboardSummary, "progress" | "pinned">, list: DashboardSummary[]) {
+    const { id, title, icon, goal, visibility, ownerId, tagIds, parentId } = dashboard;
+    const parent = list.find((each) => each.id === parentId);
+    const progress = list.find((each) => each.id === id)?.progress.all;
+    return {
+      id,
+      name: title,
+      icon,
+      goal,
+      visibility,
+      owner: person(ownerId),
+      tags: tagIds.map(tagName),
+      inside: parent ? { id: parent.id, name: parent.title } : null,
+      ...(progress && { tasksDone: `${progress.done} of ${progress.total}` }),
+    };
+  }
+  /** Remembers them as they are now. A page that was read counts only while it is the same version. */
+  function showDashboards(list: DashboardSummary[]) {
+    for (const { id, title, version, visibility } of list) {
+      const before = dashboards.get(id);
+      types.set(id, "dashboard");
+      dashboards.set(id, { title, version, visibility, page: before?.version === version ? before.page : undefined });
+    }
+  }
+
+  async function listAllDashboards(nameContains?: string): Promise<Outcome> {
+    const [list, currentTags] = await Promise.all([listDashboards(db, viewer), listTags(db, viewer)]);
+    tags = currentTags;
+    const found = list.filter(({ title }) => matches(title, nameContains));
+    showDashboards(found);
+    return { content: { dashboards: found.map((each) => describeDashboard(each, list)) } };
+  }
+
+  async function openDashboard(id: string): Promise<Outcome> {
+    const [found, contents, list, currentTags] = await Promise.all([
+      getDashboard(db, viewer, id),
+      listContents(db, viewer, id, { inside: true }),
+      listDashboards(db, viewer),
+      listTags(db, viewer),
+    ]);
+    if (!found.ok || !contents.ok) return problem(PROBLEMS.not_found);
+    tags = currentTags;
+    const { dashboard } = found;
+    const inner = new Set([dashboard.id]);
+    for (const at of inner) for (const each of list) if (each.parentId === at) inner.add(each.id);
+    inner.delete(dashboard.id);
+    const subs = list.filter((each) => inner.has(each.id));
+    showDashboards([...list.filter((each) => each.id === dashboard.id), ...subs]);
+    const canShow = dashboard.pageFormat <= PAGE_FORMAT;
+    dashboards.set(dashboard.id, { ...dashboards.get(dashboard.id)!, version: dashboard.version, page: canShow ? dashboard.page : undefined });
+    /** Which sub-dashboard it is in, if it isn't directly in this one. */
+    const where = ({ dashboardId }: { dashboardId: string | null }) =>
+      dashboardId === dashboard.id ? {} : { inside: { id: dashboardId, name: list.find((each) => each.id === dashboardId)?.title } };
+    const { items, rest } = showList([...contents.tasks, ...contents.events]);
+    const homes = new Map([...contents.tasks, ...contents.events].map((item) => [item.id, where(item)]));
+    const listed = items.map((item) => ({ ...item, ...homes.get(item.id) }));
+    const isEvent = (item: { id: string }) => types.get(item.id) === "event";
+    return {
+      content: {
+        ...describeDashboard(dashboard, list),
+        text: canShow ? describePage(dashboard.id, dashboard.page) : "It can't be shown right now.",
+        subDashboards: subs.map((each) => describeDashboard(each, list)),
+        tasks: listed.filter((item) => !isEvent(item)),
+        events: listed.filter(isEvent),
+        links: await linksOf("dashboard", dashboard.id),
+        allTags: rest.tags,
+        ...("notListed" in rest && { notListed: rest.notListed }),
+      },
+    };
+  }
+
+  type DraftCall = Extract<Call, { name: "draft_dashboard" | "rework_dashboard" }>;
+  /** What a call for a new or changed dashboard would save, or what is wrong with it. */
+  function toHeld(call: DraftCall): AnyPlan | string {
+    const setting = { timeZone, today, tags, toPerson };
+    if (call.name === "draft_dashboard") {
+      const plan = toPlan(call.input, setting);
+      return typeof plan === "string" ? plan : { type: "dashboard", action: "build", plan };
+    }
+    const blockId = (dashboardId: string, name: string) => {
+      const named = namedBlocks.get(name);
+      return named?.itemId === dashboardId ? named.id : undefined;
+    };
+    const plan = toRework(call.input, { ...setting, dashboards, item: (id) => seen.get(id), blockId });
+    return typeof plan === "string" ? plan : { type: "dashboard", action: "rework", plan };
+  }
+
   /** Always waits for the button, however small. That press covers everything in the draft. */
-  async function draft({ replaces, ...input }: Extract<Call, { name: "draft_dashboard" }>["input"]): Promise<Outcome> {
+  async function draft(call: DraftCall): Promise<Outcome> {
+    const { replaces } = call.input;
     if (drafted && replaces !== drafted) {
       return problem(`This answer already has a draft. To change it, send the whole new version with replaces "${drafted}".`);
     }
     tags = await listTags(db, viewer);
-    const plan = toPlan(input, { timeZone, today, tags, toPerson });
+    const plan = toHeld(call);
     if (typeof plan === "string") return problem(plan);
+    const existing = plan.action === "rework" ? [...plan.plan.changed, ...plan.plan.deleted].map(({ id }) => id) : [];
+    const clash = existing.find((id) => waiting.has(id));
+    if (clash) return problem(`Another change to ${clash} is waiting for approval already. Leave it out, and say so.`);
     const checked = await applyPlan(db, viewer, plan, origin, { rehearse: true });
-    if (!checked.ok) return problem(`“${checked.title}”: ${PROBLEMS[checked.reason]}`);
+    if (!checked.ok) {
+      const { id = "", title = seen.get(id)?.title ?? dashboards.get(id)?.title ?? id, reason } = checked;
+      const why = reason === "conflict" ? "It changed since you looked. Open the dashboard again and decide again." : PROBLEMS[reason];
+      return problem(`“${title}”: ${why}`);
+    }
     const held = await holdPlan(db, viewer, messageId, plan, replaces);
     if (!held.ok) {
       return problem("That draft isn't waiting any more. The person may have approved it already. Tell them, and ask what they would like.");
     }
     drafted = held.id;
-    const newTags = planTags(plan).filter((name) => !tags.some((tag) => sameName(tag.name, name)));
+    reworked = new Set(existing);
+    const newTags = planTags(plan.plan).filter((name) => !tags.some((tag) => sameName(tag.name, name)));
     return {
       content: {
         waiting: "Nothing is saved yet. The person sees a preview and has to press a button to approve it.",
         draft: held.id,
-        dates: planDays(plan),
+        dates: planDays([
+          ...plan.plan.tasks,
+          ...plan.plan.events,
+          ...(plan.action === "rework" ? plan.plan.changed.map(({ id, changes }) => ({ title: seen.get(id)?.title ?? "", ...changes })) : []),
+        ]),
         ...(newTags.length > 0 && { newTags }),
       },
     };
@@ -496,12 +610,25 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
       }
       case "link_items":
         return link(call.input);
+      case "list_dashboards":
+        return listAllDashboards(call.input.nameContains);
+      case "get_dashboard":
+        return openDashboard(call.input.id);
       case "draft_dashboard":
-        return draft(call.input);
+      case "rework_dashboard":
+        return draft(call);
       case "get_dashboard_drafts": {
         const waitingNow = await waitingPlans(db, viewer);
         if (waitingNow.length === 0) return { content: { drafts: [], note: "None is waiting. It may have been approved, declined or left for over a day." } };
-        return { content: { drafts: waitingNow.map(({ id, plan }) => ({ id, ...describePlan(plan, person) })) } };
+        const nameBlock = (itemId: string, id: string) => nameOf(itemId, { id });
+        return {
+          content: {
+            drafts: waitingNow.map(({ id, held }) => ({
+              id,
+              ...(held.action === "build" ? describePlan(held.plan, person) : describeRework(held.plan, person, nameBlock)),
+            })),
+          },
+        };
       }
       default:
         return change(call);

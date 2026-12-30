@@ -827,6 +827,36 @@ export type DashboardPlan = {
 };
 export type HeldPlan = { type: "dashboard"; action: "build"; plan: DashboardPlan };
 
+/** A dashboard that is saved already, by its ID, or the position of a new one in `dashboards`. */
+export type PlanPlace = string | number;
+type Placed<Part extends "dashboards" | "tasks" | "events"> = Omit<DashboardPlan[Part][number], "inside"> & {
+  visibility: "private" | "shared";
+  inside: PlanPlace;
+};
+/**
+ * Changes to a saved dashboard and what is in it, approved together. The first three lists are new.
+ * Anything it doesn't mention stays as it is, and nothing is deleted unless it is in `deleted`.
+ */
+export type DashboardRework = {
+  id: string;
+  dashboards: Placed<"dashboards">[];
+  tasks: Placed<"tasks">[];
+  events: Placed<"events">[];
+  /** Existing items. `changes` also has `tags`, as names, and `inside`, which is null for none. */
+  changed: {
+    type: "dashboard" | "task" | "event";
+    id: string;
+    version: number;
+    changes: Record<string, unknown>;
+    /** An event that repeats, so this is for all its dates. */
+    repeats?: true;
+    /** The text it takes away, for the card. */
+    removes?: string[];
+  }[];
+  deleted: { type: "task" | "event"; id: string; version: number; repeats?: true }[];
+};
+export type HeldRework = { type: "dashboard"; action: "rework"; plan: DashboardRework };
+
 /** How changes were saved before events. Only tasks could be held. */
 export type OldHeldChange =
   | { action: "create"; input: Record<string, unknown> }
@@ -841,7 +871,7 @@ export const chatConfirmations = pgTable(
     householdId: uuid("household_id").notNull(),
     userId: uuid("user_id").notNull(),
     messageId: uuid("message_id").notNull(),
-    changes: jsonb("changes").$type<(HeldChange | OldHeldChange | HeldPlan)[]>().notNull(),
+    changes: jsonb("changes").$type<(HeldChange | OldHeldChange | HeldPlan | HeldRework)[]>().notNull(),
     status: text("status", { enum: ["pending", "approved", "declined", "replaced"] }).notNull().default("pending"),
     createdAt: createdAt(),
     decidedAt: instant("decided_at"),

@@ -13,7 +13,7 @@ import { isKnownChange } from "@/lib/known-change";
 import type { Activity, ChatEvent, Confirmation, Exchange, Member, Tag } from "@/server/data";
 import { page } from "./helpers/page";
 
-type Held = Exclude<Confirmation["changes"][number], { action: "build" }>;
+type Held = Exclude<Confirmation["changes"][number], { type: "dashboard" }>;
 
 const members: Member[] = [
   { id: "a", name: "Alex Example", color: "teal", isViewer: true },

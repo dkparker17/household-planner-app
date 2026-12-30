@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { itemKey } from "../../lib/calendar";
-import { eventDates, events, notes, tasks, type HeldChange, type OldHeldChange } from "../db/schema";
+import { dashboards, eventDates, events, notes, tasks, type HeldChange, type OldHeldChange } from "../db/schema";
 import type { Database } from "../db/types";
 import { fromMarkdownText } from "../page/markdown";
 import { accessibleTo } from "./access";
@@ -212,8 +212,17 @@ export async function lockHeld(tx: Tx, viewer: Viewer, changes: HeldChange[]) {
  * Titles as they are now, by ID, and by date for one that has its own title. Read through the
  * access filter, so an item hidden since then stays hidden.
  */
-export async function titlesOf(db: Database, viewer: Viewer, changes: HeldChange[]): Promise<Map<string, string>> {
-  const read = async (table: typeof tasks | typeof events | typeof notes, ids: string[]) =>
+export async function titlesOf(
+  db: Database,
+  viewer: Viewer,
+  changes: HeldChange[],
+  others: { type: ItemType | "dashboard"; id: string }[] = [],
+): Promise<Map<string, string>> {
+  const idsFor = (type: ItemType | "dashboard") => [
+    ...(type === "dashboard" ? [] : idsOf(changes, type)),
+    ...others.flatMap((item) => (item.type === type ? [item.id] : [])),
+  ];
+  const read = async (table: typeof tasks | typeof events | typeof notes | typeof dashboards, ids: string[]) =>
     ids.length === 0
       ? []
       : db
@@ -230,9 +239,10 @@ export async function titlesOf(db: Database, viewer: Viewer, changes: HeldChange
           .innerJoin(events, eq(events.id, eventDates.eventId))
           .where(and(inArray(events.id, onDates), accessibleTo(viewer, events), sql`${eventDates.changes} ? 'title'`));
   const found = await Promise.all([
-    read(tasks, idsOf(changes, "task")),
-    read(events, idsOf(changes, "event")),
-    read(notes, idsOf(changes, "note")),
+    read(tasks, idsFor("task")),
+    read(events, idsFor("event")),
+    read(notes, idsFor("note")),
+    read(dashboards, idsFor("dashboard")),
     readDates(),
   ]);
   return new Map(found.flat().map((item) => [itemKey(item), item.title]));

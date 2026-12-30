@@ -1,7 +1,7 @@
 import type { Confirmation, EventChanges, NewEvent, NewNote, NewTask, NoteChanges, TaskChanges, Which } from "@/server/data";
 import { DASHBOARD_ICONS } from "./dashboard-icons";
 import { isLive, LIVE } from "./live-blocks";
-import type { Block } from "./page";
+import type { Block, BlockEdit } from "./page";
 import { REPEATS, type Repeats } from "./repeats";
 
 // A page left open during an update can be sent cards made by newer code. It may only offer to
@@ -10,10 +10,11 @@ import { REPEATS, type Repeats } from "./repeats";
 
 type AnyHeld = Confirmation["changes"][number];
 type HeldPlan = Extract<AnyHeld, { action: "build" }>;
-type Held = Exclude<AnyHeld, HeldPlan>;
+type HeldRework = Extract<AnyHeld, { action: "rework" }>;
+type Held = Exclude<AnyHeld, HeldPlan | HeldRework>;
 type KeysOf<T> = T extends unknown ? keyof T : never;
 type Fields<T> = Record<KeysOf<T>, true>;
-/** Claude can only place items in a dashboard it drafts, and not in one that exists. When it can, word it and take this away. */
+/** Claude places items only as part of a new or reworked dashboard, which is worded in `plan-words.ts`. */
 type NotYet<T> = Omit<Fields<T>, "dashboardId">;
 
 const CHANGES: { [Action in Held["action"]]: Fields<Extract<Held, { action: Action }>> } = {
@@ -103,10 +104,15 @@ const isKnownBlock = (block: Block): boolean =>
 function isKnownPlan(change: HeldPlan): boolean {
   const { plan } = change;
   if (change.type !== "dashboard" || !onlyHas(change, BUILD) || !onlyHas(plan, PLAN)) return false;
+  return areKnownParts(plan);
+}
+
+/** New items. In changes to a saved dashboard, each also says who can see it. */
+function areKnownParts(plan: Plan | Rework): boolean {
   return (["dashboards", "tasks", "events"] as const).every((part) =>
     plan[part].every(
       (each) =>
-        onlyHas(each, PLANNED[part]) &&
+        onlyHas(each, { ...PLANNED[part], ...("changed" in plan && { visibility: true }) }) &&
         each.page.every(isKnownBlock) &&
         (!("icon" in each) || DASHBOARD_ICONS.includes(each.icon)) &&
         (!("when" in each) || (onlyHas(each.when, WHEN) && isKnownRepeat(each.repeats))),
@@ -114,9 +120,41 @@ function isKnownPlan(change: HeldPlan): boolean {
   );
 }
 
+type Rework = HeldRework["plan"];
+const REWORK: Fields<HeldRework> = { type: true, action: true, title: true, names: true, plan: true };
+const REWORKED: Fields<Rework> = { id: true, dashboards: true, tasks: true, events: true, changed: true, deleted: true };
+const CHANGED: Fields<Rework["changed"][number]> = { type: true, id: true, version: true, changes: true, repeats: true, removes: true };
+const DELETED: Fields<Rework["deleted"][number]> = { type: true, id: true, version: true, repeats: true };
+/** What can change about an item that exists. */
+const REWORKABLE: Record<Rework["changed"][number]["type"], Record<string, true>> = {
+  dashboard: { title: true, icon: true, goal: true, inside: true, tags: true, edits: true },
+  task: { title: true, dueDate: true, priority: true, assigneeId: true, inside: true, tags: true },
+  event: { title: true, when: true, person: true, location: true, inside: true, tags: true },
+};
+
+function isKnownRework(change: HeldRework): boolean {
+  const { plan } = change;
+  if (change.type !== "dashboard" || !onlyHas(change, REWORK) || !onlyHas(plan, REWORKED)) return false;
+  return (
+    areKnownParts(plan) &&
+    plan.deleted.every((each) => onlyHas(each, DELETED) && (each.type === "task" || each.type === "event")) &&
+    plan.changed.every(({ type, changes, ...rest }) => {
+      const { edits = [], when } = changes as { edits?: BlockEdit[]; when?: unknown };
+      return (
+        onlyHas({ type, changes, ...rest }, CHANGED) &&
+        Object.hasOwn(REWORKABLE, type) &&
+        onlyHas(changes, REWORKABLE[type]) &&
+        (when === undefined || onlyHas(when, WHEN)) &&
+        edits.every(({ action, blocks }) => ["replace", "insert_after", "remove"].includes(action) && blocks.every(isKnownBlock))
+      );
+    })
+  );
+}
+
 /** Whether this page knows every part of a change, and so can say exactly what approving it does. */
 export function isKnownChange(change: AnyHeld): boolean {
   if (change.action === "build") return isKnownPlan(change);
+  if (change.action === "rework") return isKnownRework(change);
   if (!Object.hasOwn(VALUES, change.type) || !Object.hasOwn(CHANGES, change.action)) return false;
   if (!onlyHas(change, CHANGES[change.action])) return false;
   if (!hasKnownDates(change)) return false;
