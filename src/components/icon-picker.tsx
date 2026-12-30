@@ -1,34 +1,68 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef, useState } from "react";
 import { DASHBOARD_ICONS, type DashboardIcon } from "@/lib/dashboard-icons";
 import { Icon } from "./icon";
 
-/** Chooses a dashboard's icon from the fixed list. */
-export function IconPicker({ value, onChange }: { value: DashboardIcon; onChange: (icon: DashboardIcon) => void }) {
-  const name = useId();
+type Props = {
+  value: DashboardIcon;
+  onChange: (icon: DashboardIcon) => void;
+  /** The field for its name, which the icon goes in front of. */
+  children: React.ReactNode;
+};
+
+/** The dashboard's icon, before its name. Pressing it shows the others to choose from. */
+export function IconPicker({ value, onChange, children }: Props) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useId();
+
+  function choose(icon: DashboardIcon) {
+    onChange(icon);
+    setOpen(false);
+    button.current?.focus(); // The icon that was pressed is gone.
+  }
+
   return (
-    <fieldset className="min-w-0">
-      <legend className="mb-1 text-sm text-muted">Icon</legend>
-      <div className="flex flex-wrap gap-1">
-        {DASHBOARD_ICONS.map((icon) => (
-          <label
-            key={icon}
-            title={icon}
-            className="grid size-target cursor-pointer place-items-center rounded-control border border-transparent text-muted hover:text-ink has-checked:border-accent has-checked:bg-accent-soft has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
-          >
-            <input
-              type="radio"
-              name={name}
-              aria-label={icon}
-              className="sr-only"
-              checked={icon === value}
-              onChange={() => onChange(icon)}
-            />
-            <Icon name={icon} className="size-5" />
-          </label>
-        ))}
+    <div className="@container grid gap-3">
+      <div className="flex items-center gap-3">
+        <button
+          ref={button}
+          type="button"
+          aria-label={`Icon: ${value}`}
+          title="Change the icon"
+          aria-expanded={open}
+          aria-controls={open ? panel : undefined}
+          onClick={() => setOpen(!open)}
+          className="grid size-target shrink-0 cursor-pointer place-items-center rounded-control border border-transparent bg-accent-soft text-accent hover:border-accent aria-expanded:border-accent"
+        >
+          <Icon name={value} className="size-5" />
+        </button>
+        <div className="min-w-0 flex-1">{children}</div>
       </div>
-    </fieldset>
+      {open && (
+        // 16 icons, so every row is full with 4 or 8 in it.
+        <div
+          id={panel}
+          role="group"
+          aria-label="Choose an icon"
+          className="unfold grid w-fit grid-cols-4 gap-1 rounded-control border border-line bg-surface p-2 @min-[26rem]:grid-cols-8"
+        >
+          {DASHBOARD_ICONS.map((icon) => (
+            <button
+              key={icon}
+              type="button"
+              aria-label={icon}
+              title={icon}
+              aria-pressed={icon === value}
+              onClick={() => choose(icon)}
+              className="grid size-target cursor-pointer place-items-center rounded-control text-muted hover:bg-accent-soft hover:text-ink aria-pressed:bg-accent-soft aria-pressed:text-accent"
+            >
+              <Icon name={icon} className="size-5" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

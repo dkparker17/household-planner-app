@@ -38,6 +38,7 @@ const PATHS = {
   indent: "M4 5h16M11 10h9M11 14h9M4 19h16M4 9.5l3 2.5-3 2.5",
   outdent: "M4 5h16M11 10h9M11 14h9M4 19h16M7 9.5 4 12l3 2.5",
   table: "M4 5h16v14H4zM4 10h16M4 14.5h16M12 5v14",
+  pin: "M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8",
   divider: "M4 12h16M8 6h8M8 18h8",
   undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",

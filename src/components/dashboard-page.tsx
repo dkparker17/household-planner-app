@@ -8,9 +8,8 @@ import { explainDashboard, toDashboardDraft, type DashboardDraft } from "@/lib/d
 import { shownInText } from "@/lib/dashboards";
 import { plainText } from "@/lib/page";
 import { NO_CONNECTION } from "@/lib/task-client";
-import { useDashboard, useDashboardNames, useDashboards, useDeleteDashboard, useUpdateDashboard } from "@/lib/use-dashboards";
+import { useDashboard, useDashboardNames, useDashboards, useDeleteDashboard, usePinDashboard, useUpdateDashboard } from "@/lib/use-dashboards";
 import { useTagNames } from "@/lib/use-tags";
-import { DashboardTile } from "./dashboard-card";
 import { DashboardContents } from "./dashboard-contents";
 import { DashboardField, useHome } from "./dashboard-field";
 import { Icon } from "./icon";
@@ -42,6 +41,7 @@ export function DashboardPage({ id }: { id: string }) {
   const { data: list } = useDashboards();
   const update = useUpdateDashboard();
   const remove = useDeleteDashboard();
+  const pin = usePinDashboard();
   const tagNames = useTagNames();
   const dashboardName = useDashboardNames();
   const form = useRef<Closer>(null); // The form may want to ask about unsaved changes first.
@@ -52,7 +52,7 @@ export function DashboardPage({ id }: { id: string }) {
   // One level up, which may be another dashboard.
   const self = list?.find((each) => each.id === id);
   const parent = list?.find((each) => each.id === self?.parentId);
-  const goUp = () => router.push(parent ? `/dashboards/${parent.id}` : "/pages");
+  const goUp = () => router.push(parent ? `/dashboards/${parent.id}` : "/dashboards");
 
   // For what is in the dashboard, both in its list and in its text.
   const live: LivePage = {
@@ -129,14 +129,28 @@ export function DashboardPage({ id }: { id: string }) {
     // The same room and toolbar place as a note's page.
     <div className="max-lg:-mb-[calc(10rem-var(--spacing-tabbar)-env(safe-area-inset-bottom))] [--toolbar-top:env(safe-area-inset-top)] lg:[--toolbar-top:-2rem]">
       <h1 className="sr-only">Dashboard</h1>
-      <button
-        type="button"
-        onClick={() => (form.current ? form.current.requestClose() : goUp())}
-        className="mb-2 -ml-2 flex min-h-target max-w-full cursor-pointer items-center gap-1 pr-3 pl-1 text-left text-muted hover:text-ink"
-      >
-        <Icon name="back" className="size-5" />
-        <span className="truncate">{parent ? parent.title : "All pages"}</span>
-      </button>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => (form.current ? form.current.requestClose() : goUp())}
+          className="-ml-2 flex min-h-target min-w-0 cursor-pointer items-center gap-1 pr-3 pl-1 text-left text-muted hover:text-ink"
+        >
+          <Icon name="back" className="size-5 shrink-0" />
+          <span className="truncate">{parent ? parent.title : "All dashboards"}</span>
+        </button>
+        {self && (
+          <button
+            type="button"
+            aria-pressed={self.pinned}
+            title={self.pinned ? "Take it out of your pinned dashboards" : "Keep it with your tabs. Only you see this."}
+            onClick={() => pin.mutate({ id, pinned: !self.pinned })}
+            className="-mr-2 flex min-h-target shrink-0 cursor-pointer items-center gap-1.5 rounded-control px-2 text-sm font-medium text-muted hover:text-ink aria-pressed:text-accent"
+          >
+            <Icon name="pin" className={`size-5 ${self.pinned ? "fill-accent-soft" : ""}`} />
+            {self.pinned ? "Pinned" : "Pin"}
+          </button>
+        )}
+      </div>
       {answer?.ok ? (
         <LivePageProvider value={today ? live : null}>
           <EditorForm ref={form} page item={answer.dashboard} kind={kind} onClose={goUp} today={today ?? ""} onOpen={open} />
@@ -173,24 +187,22 @@ function Fields({ draft, set, dashboard, children }: FieldsProps) {
     <>
       <Field label="Name">
         {(id) => (
-          <div className="flex items-center gap-3">
-            <DashboardTile icon={draft.icon} />
+          <IconPicker value={draft.icon} onChange={(icon) => set({ icon })}>
             <input
               id={id}
               required
               maxLength={200}
               autoComplete="off"
-              className="field min-w-0 flex-1 text-lg font-semibold"
+              className="field text-lg font-semibold"
               value={draft.title}
               onChange={(event) => set({ title: event.target.value })}
             />
-          </div>
+          </IconPicker>
         )}
       </Field>
       <GoalField value={draft.goal} onChange={(goal) => set({ goal })} />
       {children}
       <PageField label="Text" value={draft.page} onChange={(page) => set({ page })} item={dashboard} />
-      <IconPicker value={draft.icon} onChange={(icon) => set({ icon })} />
       <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
       <DashboardField
         label="Inside another dashboard"

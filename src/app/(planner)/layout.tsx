@@ -1,14 +1,14 @@
 import { ChatPanel } from "@/components/chat-panel";
 import { Members } from "@/components/members";
-import { Nav, PageSlide } from "@/components/nav";
+import { Nav, PageSlide, PinnedDashboards } from "@/components/nav";
 import { PlannerProvider } from "@/components/planner-provider";
 import { QuickAdd } from "@/components/quick-add";
 import { Contain } from "@/components/reload";
 import { SignOut } from "@/components/sign-out";
-import { convertOldNotes, getMembers, getTags } from "@/server/data";
+import { convertOldNotes, getDashboards, getMembers, getTags } from "@/server/data";
 
 export default async function PlannerLayout({ children }: LayoutProps<"/">) {
-  const [members, tags] = await Promise.all([getMembers(), getTags(), convertOldNotes()]);
+  const [members, tags, dashboards] = await Promise.all([getMembers(), getTags(), getDashboards(), convertOldNotes()]);
   return (
     <PlannerProvider members={members} tags={tags}>
       {/* On a phone, the Chat tab shows the panel in place of the main column. */}
@@ -16,6 +16,7 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
         <div className="flex flex-col gap-6 px-gutter pt-[max(var(--spacing-gutter),env(safe-area-inset-top))] lg:border-r lg:border-line lg:p-4">
           <p className="hidden px-3 pt-2 font-semibold lg:block">Household Planner</p>
           <Nav />
+          <PinnedDashboards initialDashboards={dashboards} />
           <div className="flex items-center justify-between gap-4 lg:mt-auto lg:flex-col lg:items-stretch lg:px-3">
             <Members members={members} />
             <SignOut />

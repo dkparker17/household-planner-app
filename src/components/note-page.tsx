@@ -34,7 +34,7 @@ export function NotePage({ id }: { id: string }) {
   const tagNames = useTagNames();
   const form = useRef<Closer>(null); // The form may want to ask about unsaved text first.
   const [opened, setOpened] = useState<OpenItem | null>(null);
-  const toList = () => router.push("/pages");
+  const toList = () => router.push("/notes");
 
   const kind: Kind<Note, NoteDraft> = {
     noun: "note",
@@ -110,7 +110,7 @@ export function NotePage({ id }: { id: string }) {
         className="mb-2 -ml-2 flex min-h-target cursor-pointer items-center gap-1 pr-3 pl-1 text-muted hover:text-ink"
       >
         <Icon name="back" className="size-5" />
-        All pages
+        All notes
       </button>
       {answer?.ok ? (
         <EditorForm ref={form} page item={answer.note} kind={kind} onClose={toList} today={today ?? ""} onOpen={open} />

@@ -1,16 +1,6 @@
-import type { Metadata } from "next";
-import { Pages } from "@/components/pages";
-import { Screen } from "@/components/screen";
-import { getDashboards, getNotes } from "@/server/data";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Pages" };
-
-export default async function PagesPage() {
-  // Both check who is asking, like every function in @/server/data.
-  const [dashboards, notes] = await Promise.all([getDashboards(), getNotes()]);
-  return (
-    <Screen title="Pages">
-      <Pages initialDashboards={dashboards} initialNotes={notes} />
-    </Screen>
-  );
+/** Dashboards and notes shared this address before each had a tab. This keeps it working. */
+export default function PagesPage() {
+  redirect("/dashboards");
 }

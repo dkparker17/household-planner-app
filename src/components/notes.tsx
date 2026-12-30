@@ -1,0 +1,73 @@
+"use client";
+
+import Link from "next/link";
+import type { NoteSummary } from "@/server/data";
+import { useToday } from "@/lib/browser-state";
+import { formatDay, localDate } from "@/lib/dates";
+import { hasAnyTag } from "@/lib/today";
+import { useFresh } from "@/lib/use-fresh";
+import { useNoteList } from "@/lib/use-notes";
+import { useUnsaved } from "@/lib/use-unsaved";
+import { ItemDetails, Pulse } from "./item-details";
+import { EmptyState, LoadProblem } from "./screen";
+import { SkeletonList } from "./skeleton";
+import { TagBar, useChosenTags } from "./tag-bar";
+
+/** Every note this person may see. */
+export function Notes({ initialNotes }: { initialNotes: NoteSummary[] }) {
+  const { data: notes, error } = useNoteList(initialNotes);
+  const today = useToday();
+  const [filter, setFilter] = useChosenTags();
+  const [fresh, seen] = useFresh(notes);
+  const unsaved = useUnsaved("note");
+
+  // The server doesn't know this device's date.
+  if (!today) return <SkeletonList label="Loading your notes…" />;
+
+  const shown = notes.filter((note) => hasAnyTag(note, filter));
+  return (
+    <div className="arrive">
+      <TagBar chosen={filter} onChange={setFilter} />
+      {error && <LoadProblem error={error} />}
+      {shown.length === 0 ? (
+        <EmptyState>{filter.length > 0 ? "No notes with those tags." : "No notes yet. Add one to get started."}</EmptyState>
+      ) : (
+        <ul className="panel overflow-hidden">
+          {shown.map((note) => (
+            <NoteRow
+              key={note.id}
+              note={note}
+              today={today}
+              unsaved={unsaved.includes(note.id)}
+              fresh={fresh.includes(note.id)}
+              onSeen={() => seen(note.id)}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type RowProps = { note: NoteSummary; today: string; unsaved: boolean; fresh: boolean; onSeen: () => void };
+
+function NoteRow({ note, today, unsaved, fresh, onSeen }: RowProps) {
+  return (
+    <li className="relative isolate border-line px-4 py-3.5 not-last:border-b hover:bg-accent-soft">
+      {fresh && <Pulse key={note.version} onSeen={onSeen} />}
+      <Link
+        href={`/notes/${note.id}`}
+        // Stretched over the whole row, so any part of it opens the note.
+        className="font-medium wrap-anywhere after:absolute after:inset-0"
+      >
+        {note.title}
+      </Link>
+      {note.excerpt && <p className="mt-0.5 line-clamp-2 text-sm text-muted wrap-anywhere">{note.excerpt}</p>}
+      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+        {unsaved && <span className="font-semibold text-accent">Unsaved text on this device</span>}
+        <span>Changed {formatDay(localDate(new Date(note.updatedAt)), today)}</span>
+        <ItemDetails visibility={note.visibility} hasPage={false} tagIds={note.tagIds} />
+      </p>
+    </li>
+  );
+}

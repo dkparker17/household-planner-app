@@ -285,9 +285,10 @@ function AddDashboardForm({ title, setTitle, home, onDone, onCancel }: FormProps
 
   return (
     <form onSubmit={submit} className="grid gap-4">
-      <TitleField kind="dashboard" value={title} onChange={setTitle} />
+      <IconPicker value={draft.icon} onChange={(icon) => set({ icon })}>
+        <TitleField kind="dashboard" value={title} onChange={setTitle} />
+      </IconPicker>
       <GoalField value={draft.goal} onChange={(goal) => set({ goal })} />
-      <IconPicker value={draft.icon} onChange={(icon) => set({ icon })} />
       <VisibilityField value={draft.visibility} mustShare={false} onChange={(visibility) => place.set({ visibility })} />
       <DashboardField
         label="Inside another dashboard"
@@ -355,7 +356,7 @@ export function QuickAdd() {
   const [from, setFrom] = useState<Element | null>(null); // Set while the dialog is open.
   const pathname = usePathname();
   const onCalendar = pathname === "/calendar"; // It needs the room, and has its own Add button.
-  const initialKind = onCalendar ? "event" : pathname === "/pages" ? "note" : "task";
+  const initialKind = onCalendar ? "event" : pathname === "/notes" ? "note" : pathname === "/dashboards" ? "dashboard" : "task";
   if (/^\/(notes|dashboards)\//.test(pathname)) return null; // It would cover what is being written.
   return (
     <>
