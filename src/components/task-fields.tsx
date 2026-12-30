@@ -31,7 +31,7 @@ type DueProps = {
 /** A time means nothing without a day, so choosing one fills in today, and clearing the day clears both. */
 export function DueFields({ value: { dueDate, dueTime }, today, onChange, required }: DueProps) {
   return (
-    <div className="flex flex-wrap gap-4 *:flex-[1_1_8.5rem] *:first:flex-[1_1_9.25rem]">
+    <div className="flex flex-wrap gap-x-2 gap-y-4 *:flex-[1_1_8.5rem] *:first:flex-[1_1_9.25rem]">
       <Field label="Due">
         {(id) => (
           <input
