@@ -488,6 +488,16 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** linking many items takes more than one message.
 
+## 55. A page only approves what it can fully describe
+
+**Chosen:** a page checks every field of an approval card against the ones it knows. If anything is unfamiliar, it shows "Reload to see this" with no approve button. TypeScript requires a new field to be added to that list, and the chat tests check that every real card passes. If something else fails, only that part of the page is replaced, with a Reload button.
+
+**Why:** a page can stay open while a new version goes live. One crashed on a new kind of card. A worse case is a familiar card with a new detail: an old page would say "Delete Piano lesson" without saying that it means every date.
+
+**Rejected:** checking only the kind of card, which misses that case. A version number on each card, because someone has to remember to raise it. Reloading automatically, which could lose something half written.
+
+**Cost:** a new field means one more line. Pages opened before this fix still need one reload.
+
 ## 56. Save the repeat rule, not copies of the event
 
 **Status:** approved, not built yet.

@@ -1,6 +1,7 @@
 import { inspect } from "node:util";
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { isKnownChange } from "@/lib/known-change";
 import { answerMessage, MAX_ROUNDS, type ChatEvent } from "@/server/chat/answer";
 import type { Ask } from "@/server/chat/claude";
 import { describeDates } from "@/server/chat/prompt";
@@ -60,6 +61,8 @@ async function say(turns: Turn[], { viewer = alex, text = "Hello", timeLimit = 5
   if (!sent.ok) throw new Error(sent.reason);
   await sent.finished;
   const [exchange] = await listExchanges(db, viewer, id);
+  // The screen refuses to show a card it can't fully describe, so it must know every real one.
+  expect(exchange.confirmation?.changes.every(isKnownChange) ?? true).toBe(true);
   return { id, exchange, events, asked: claude.asked };
 }
 const look: Turn = { tools: [["list_tasks", {}]] };

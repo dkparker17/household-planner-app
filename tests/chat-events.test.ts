@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { isKnownChange } from "@/lib/known-change";
 import { clockIn, momentIn } from "@/lib/time-zone";
 import { answerMessage } from "@/server/chat/answer";
 import type { Ask } from "@/server/chat/claude";
@@ -39,6 +40,8 @@ async function say(turns: Turn[], { viewer = alex, timeZone = HOME } = {}) {
   if (!sent.ok) throw new Error(sent.reason);
   await sent.finished;
   const [exchange] = await listExchanges(db, viewer, id);
+  // The screen refuses to show a card it can't fully describe, so it must know every real one.
+  expect(exchange.confirmation?.changes.every(isKnownChange) ?? true).toBe(true);
   return { id, exchange, card: exchange.confirmation, asked: claude.asked };
 }
 const body = (request: Ask, i = 0) => results(request)[i].body;

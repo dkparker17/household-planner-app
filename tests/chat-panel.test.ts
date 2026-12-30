@@ -9,6 +9,7 @@ import {
   listed,
   summarize,
 } from "@/lib/chat-words";
+import { isKnownChange } from "@/lib/known-change";
 import type { Activity, ChatEvent, Confirmation, Exchange, Member, Tag } from "@/server/data";
 
 type Held = Confirmation["changes"][number];
@@ -195,6 +196,22 @@ describe("what the button will do", () => {
     expect(say({ ...change({ title: "Oat milk" }), newTags: ["Food"] } as Held)).toBe(
       "Change “Milk” | New title: “Oat milk” | New tag: Food",
     );
+  });
+
+  it("only offers to approve what it can fully describe", () => {
+    const from = (held: object) => isKnownChange({ type: "event", id: "1", title: "Dentist", ...held } as Held);
+    const allDay = { allDay: true, startDate: "2027-01-14", endDate: "2027-01-14" };
+    expect(from({ action: "delete" })).toBe(true);
+    expect(from({ action: "tag", newTags: ["Health"] })).toBe(true);
+    expect(from({ action: "update", version: 1, changes: { when: allDay }, newTags: ["Health"] })).toBe(true);
+    // Made by a newer version: a new kind, or a familiar one that says more than this page can show.
+    expect(from({ action: "merge" })).toBe(false);
+    expect(from({ action: "toString" })).toBe(false);
+    expect(from({ action: "delete", type: "note" })).toBe(false);
+    expect(from({ action: "delete", onlyDate: "2027-01-14" })).toBe(false);
+    expect(from({ action: "update", version: 1, changes: { repeats: "weekly" } })).toBe(false);
+    expect(from({ action: "update", version: 1, changes: { when: { ...allDay, until: null } } })).toBe(false);
+    expect(from({ action: "update", version: 1, changes: null })).toBe(false);
   });
 
   it("names a mix of tasks and events as items", () => {

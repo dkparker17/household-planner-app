@@ -11,12 +11,14 @@ import {
   explainSkipped,
   summarize,
 } from "@/lib/chat-words";
+import { isKnownChange } from "@/lib/known-change";
 import { NO_CONNECTION } from "@/lib/task-client";
 import { useDecide, useUndoMessage } from "@/lib/use-chat";
 import { useTags } from "@/lib/use-tags";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
+import { ReloadButton } from "./reload";
 
 type Props = { exchange: Exchange; onRetry?: () => void };
 
@@ -43,7 +45,12 @@ export function ChatExchange({ exchange, onRetry }: Props) {
         )}
         {working && <p className="text-sm text-muted motion-safe:animate-pulse">Claude is working…</p>}
         {changes.length > 0 && <Changes exchange={exchange} enter={enter} />}
-        {confirmation && <Approval confirmation={confirmation} working={working} enter={enter} />}
+        {confirmation &&
+          (confirmation.changes.every(isKnownChange) ? (
+            <Approval confirmation={confirmation} working={working} enter={enter} />
+          ) : (
+            <NeedsReload enter={enter} />
+          ))}
         {status === "failed" && (
           <div className="flex flex-wrap items-center gap-x-3 text-sm">
             <p className="text-danger">{explainProblem(exchange.problem)}</p>
@@ -112,6 +119,16 @@ const DECIDED = {
   declined: "You said no, so this wasn’t done",
   expired: "Not approved within a day, so this wasn’t done",
 };
+
+/** In place of a card this page is too old to describe. It can't be approved from here. */
+function NeedsReload({ enter }: { enter: string }) {
+  return (
+    <section aria-label="Approval" className={`panel p-3 text-sm ${enter}`}>
+      <p>The planner was updated since you opened it. Reload to see this.</p>
+      <ReloadButton className="mt-3 w-full" />
+    </section>
+  );
+}
 
 type ApprovalProps = { confirmation: Confirmation; working: boolean; enter: string };
 
