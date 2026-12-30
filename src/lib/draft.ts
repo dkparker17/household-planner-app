@@ -38,6 +38,18 @@ export function unsavedEdits<D extends object>(base: D, draft: D, latest: D, kep
   return changedFields(latest, { ...latest, ...kept, ...changedFields(base, draft) });
 }
 
+/**
+ * What stays in a form that is still open after saving. `sent` is what was saved. A field typed in
+ * since keeps the newer text. Values that mean the same stay the same object, so the editor doesn't
+ * start again and lose the cursor.
+ */
+export function afterSaving<D extends object>(draft: D, sent: Partial<D>, saved: D): D {
+  const settled = (Object.keys(sent) as (keyof D)[]).filter(
+    (field) => same(draft[field], sent[field]) && !same(draft[field], saved[field]),
+  );
+  return { ...draft, ...Object.fromEntries(settled.map((field) => [field, saved[field]])) };
+}
+
 /** Leaves out tags someone has deleted since, so an open form can still be saved. */
 export const knownTags = (tagIds: string[], tags: Tag[]) =>
   tagIds.filter((id) => tags.some((tag) => tag.id === id));

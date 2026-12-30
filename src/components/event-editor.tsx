@@ -83,7 +83,7 @@ export function EventEditor({ id, date, today, from, onClose, onOpen }: Props) {
           changes: { ...changes, ...(when && { when: toWhen(when, event.when) }) },
           dates: toWhich(event, dates),
         });
-        return answer.ok ? undefined : answer;
+        return answer.ok ? { saved: answer.event } : answer;
       }}
       saving={update.isPending}
       remove={async (event, dates) => {

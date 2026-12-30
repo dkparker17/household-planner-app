@@ -4,6 +4,9 @@
 const PREFIX = "planner.draft.";
 const OWNER = "planner.drafts.owner";
 
+const listeners = new Set<() => void>();
+const announce = () => listeners.forEach((listener) => listener());
+
 /** `version` is the version of the item it was typed on. 0 if the person still has to choose. */
 export type TextDraft = { version: number; values: Record<string, unknown> };
 
@@ -37,6 +40,27 @@ export function readDraft(userId: string, item: string): TextDraft | null {
   }
 }
 
+/** Calls back when a draft is kept or deleted, here or in another tab. */
+export function subscribeToDrafts(listener: () => void) {
+  listeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
+/** The items of one type with unsaved text, as one string, so it is easy to tell when it changes. */
+export function draftIds(userId: string, type: string): string {
+  try {
+    const start = `${PREFIX}${type}.`;
+    if (localStorage.getItem(OWNER) !== userId) return "";
+    return Object.keys(localStorage).filter((key) => key.startsWith(start)).map((key) => key.slice(start.length)).sort().join();
+  } catch {
+    return "";
+  }
+}
+
 /** Null deletes it. False if it couldn't be kept, for example because the device has no room. */
 export function keepDraft(userId: string, item: string, draft: TextDraft | null): boolean {
   try {
@@ -49,5 +73,7 @@ export function keepDraft(userId: string, item: string, draft: TextDraft | null)
       localStorage.removeItem(PREFIX + item); // An older draft would bring back outdated text.
     } catch {}
     return false;
+  } finally {
+    announce();
   }
 }

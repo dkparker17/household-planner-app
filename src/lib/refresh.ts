@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 export const TASKS = ["tasks"];
 /** One entry for each range of days. */
 export const CALENDAR = ["calendar"];
+export const NOTES = ["notes"];
 /** One entry for each item whose links are on screen. */
 export const LINKS = ["links"];
 /** Every save carries this, so regular checks pause until it is done. */
@@ -12,6 +13,7 @@ export const SAVING = ["saving"];
 export function refreshItems(client: QueryClient) {
   void client.invalidateQueries({ queryKey: TASKS });
   void client.invalidateQueries({ queryKey: CALENDAR });
+  void client.invalidateQueries({ queryKey: NOTES });
   void client.invalidateQueries({ queryKey: LINKS });
 }
 

@@ -343,7 +343,7 @@ input[type="time"]::-webkit-date-and-time-value {
 /* Notes, inside the editor. BlockNote's own look, brought in line with the rest of the app.
    Both classes, because its styles load later and would win otherwise. */
 .page.bn-editor {
-  min-height: 8rem;
+  min-height: var(--page-height, 8rem);
   padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
   outline: none;
   font-size: 1rem;

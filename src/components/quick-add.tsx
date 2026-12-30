@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Assignee, Task } from "@/server/data";
 import { EVERY } from "@/lib/calendar";
@@ -8,8 +8,10 @@ import { formatDay, localDate } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
 import { explainEvent } from "@/lib/event-client";
 import { newTimes, toWhen, type EventDraft } from "@/lib/event-draft";
+import { explainNote } from "@/lib/note-client";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
 import { useCreateEvent } from "@/lib/use-events";
+import { useCreateNote } from "@/lib/use-notes";
 import { useTags } from "@/lib/use-tags";
 import { useCreateTask } from "@/lib/use-tasks";
 import { firstName } from "./avatar";
@@ -23,11 +25,11 @@ import { TagPicker } from "./tag-picker";
 import { AssigneeField, DueDateField, VisibilityField } from "./task-fields";
 import { useToast } from "./toasts";
 
-const KINDS = { task: "Task", event: "Event" };
+const KINDS = { task: "Task", event: "Event", note: "Note" };
 export type Kind = keyof typeof KINDS;
 
 type FormProps = {
-  /** Kept when switching between a task and an event. */
+  /** Kept when switching between types. */
   title: string;
   setTitle: (title: string) => void;
   day: string | null;
@@ -42,7 +44,7 @@ function TitleField({ kind, value, onChange }: { kind: Kind; value: string; onCh
   return (
     <input
       aria-label={`New ${kind}`}
-      placeholder={kind === "task" ? "Add a task" : "Add an event"}
+      placeholder={kind === "event" ? "Add an event" : `Add a ${kind}`}
       required
       maxLength={200}
       autoComplete="off"
@@ -183,6 +185,55 @@ function AddEventForm({ title, setTitle, day, hour, onDone, onCancel }: FormProp
   );
 }
 
+/** Only what a list needs. The note then opens on its own page, to write in. */
+function AddNoteForm({ title, setTitle, onDone, onCancel }: FormProps) {
+  const router = useRouter();
+  const create = useCreateNote();
+  const tags = useTags();
+  const [draft, setDraft] = useState<Pick<Task, "visibility" | "tagIds">>({ visibility: "shared", tagIds: [] });
+  const [problem, setProblem] = useState("");
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (create.isPending || !title.trim()) return;
+    setProblem("");
+    try {
+      const answer = await create.mutateAsync({ ...draft, title, tagIds: knownTags(draft.tagIds, tags) });
+      if (!answer.ok) return setProblem(explainNote(answer));
+      setTitle("");
+      onDone?.();
+      router.push(`/notes/${answer.note.id}`);
+    } catch {
+      setProblem(NO_CONNECTION);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <TitleField kind="note" value={title} onChange={setTitle} />
+      <VisibilityField
+        value={draft.visibility}
+        mustShare={false}
+        onChange={(visibility) => setDraft({ ...draft, visibility })}
+      />
+      <TagPicker value={draft.tagIds} onChange={(tagIds) => setDraft((current) => ({ ...current, tagIds }))} />
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+        <Button type="submit" look="primary" busy={create.isPending}>
+          {draft.visibility === "shared" ? "Add shared note" : "Add private note"}
+        </Button>
+      </div>
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+    </form>
+  );
+}
+
+const FORMS = { task: AddTaskForm, event: AddEventForm, note: AddNoteForm };
+
 type AddProps = {
   initialKind?: Kind;
   day?: string | null;
@@ -192,15 +243,17 @@ type AddProps = {
 };
 
 function AddForm({ initialKind = "task", day = null, hour, onDone, onCancel }: AddProps) {
-  const [kind, setKind] = useState(initialKind);
+  const [chosen, setChosen] = useState<Kind | null>(null);
+  const kind = chosen ?? initialKind; // Follows the screen until someone chooses.
+  const Form = FORMS[kind];
   const [title, setTitle] = useState("");
   const props = { title, setTitle, day, hour, onDone, onCancel };
   return (
     <div className="grid gap-4">
       <div className="flex">
-        <Switch label="What to add" options={KINDS} value={kind} onChange={setKind} />
+        <Switch label="What to add" options={KINDS} value={kind} onChange={setChosen} />
       </div>
-      {kind === "task" ? <AddTaskForm {...props} /> : <AddEventForm {...props} />}
+      <Form {...props} />
     </div>
   );
 }
@@ -209,7 +262,7 @@ type DialogProps = { from: Element; initialKind: Kind; day?: string | null; hour
 
 export function AddDialog({ from, initialKind, day, hour, onClose }: DialogProps) {
   return (
-    <Dialog label="Add a task or event" from={from} focusFirstField onClose={onClose}>
+    <Dialog label="Add a task, event or note" from={from} focusFirstField onClose={onClose}>
       <AddForm initialKind={initialKind} day={day} hour={hour} onDone={onClose} onCancel={onClose} />
     </Dialog>
   );
@@ -218,23 +271,26 @@ export function AddDialog({ from, initialKind, day, hour, onClose }: DialogProps
 /** A box at the top of most screens on a computer, and an Add button on a phone. */
 export function QuickAdd() {
   const [from, setFrom] = useState<Element | null>(null); // Set while the dialog is open.
-  const onCalendar = usePathname() === "/calendar"; // It needs the room, and has its own Add button.
+  const pathname = usePathname();
+  const onCalendar = pathname === "/calendar"; // It needs the room, and has its own Add button.
+  const initialKind = onCalendar ? "event" : pathname === "/notes" ? "note" : "task";
+  if (pathname.startsWith("/notes/")) return null; // It would cover what is being written.
   return (
     <>
       {!onCalendar && (
         <div className="panel mb-section hidden p-panel lg:block">
-          <AddForm />
+          <AddForm initialKind={initialKind} />
         </div>
       )}
       <button
         type="button"
-        aria-label="Add a task or event"
+        aria-label="Add a task, event or note"
         onClick={(event) => setFrom(event.currentTarget)}
         className="fixed right-gutter bottom-[calc(var(--spacing-tabbar)+var(--spacing-gutter)+env(safe-area-inset-bottom))] z-10 grid size-tabbar cursor-pointer place-items-center rounded-pill bg-accent text-on-accent shadow-accent transition-transform duration-(--motion-quick) motion-safe:active:scale-90 lg:hidden"
       >
         <Icon name="plus" className="size-6" />
       </button>
-      {from && <AddDialog from={from} initialKind={onCalendar ? "event" : "task"} onClose={() => setFrom(null)} />}
+      {from && <AddDialog from={from} initialKind={initialKind} onClose={() => setFrom(null)} />}
     </>
   );
 }

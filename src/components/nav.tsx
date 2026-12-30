@@ -12,7 +12,9 @@ const LINKS = [
   { href: "/chat", label: "Chat", icon: "M4 5h16v11H11l-4 4v-4H4z" },
 ];
 
-const tabAt = (pathname: string) => LINKS.findIndex(({ href }) => href === pathname);
+/** A note is part of the Notes tab. */
+const tabAt = (pathname: string) =>
+  LINKS.findIndex(({ href }) => href === pathname || (href !== "/" && pathname.startsWith(`${href}/`)));
 export const tabLabel = (pathname: string) => LINKS[tabAt(pathname)]?.label ?? "";
 
 /** Brings each tab's page in from the side its tab is on. */
@@ -26,7 +28,7 @@ export function PageSlide({ children }: { children: React.ReactNode }) {
 
 /** Bottom tabs on a phone, side navigation from the lg breakpoint up. */
 export function Nav() {
-  const pathname = usePathname();
+  const tab = tabAt(usePathname());
   return (
     <nav
       aria-label="Main"
@@ -34,15 +36,15 @@ export function Nav() {
     >
       <ul className="relative grid grid-cols-4 gap-1 p-1 [--pill:var(--color-accent-soft)] lg:flex lg:flex-col lg:p-0">
         <li role="presentation" className="contents">
-          <GlidePill at={pathname} />
+          <GlidePill at={String(tab)} />
         </li>
-        {LINKS.map(({ href, label, icon }) => (
+        {LINKS.map(({ href, label, icon }, i) => (
           // On large screens chat is docked beside every view, so it needs no link.
           <li key={href} className={href === "/chat" ? "lg:hidden" : undefined}>
             <Link
               href={href}
-              aria-current={pathname === href ? "page" : undefined}
-              data-active={pathname === href || undefined}
+              aria-current={i === tab ? "page" : undefined}
+              data-active={i === tab || undefined}
               className="glide-option flex min-h-[calc(var(--spacing-tabbar)-var(--spacing)*2)] flex-col items-center justify-center gap-0.5 rounded-control text-xs font-medium text-muted aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-sm lg:hover:text-ink"
             >
               <svg

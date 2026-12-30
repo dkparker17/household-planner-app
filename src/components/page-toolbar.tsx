@@ -93,7 +93,7 @@ export function PageToolbar({ editor }: { editor: Editor }) {
   }
 
   return (
-    <div className="sticky -top-gutter z-10 rounded-t-control border-b border-line bg-surface">
+    <div className="sticky top-(--toolbar-top,calc(var(--spacing-gutter)*-1)) z-10 rounded-t-control border-b border-line bg-surface">
       <div role="toolbar" aria-label="Formatting" className="flex items-center gap-1 overflow-x-auto p-1 pointer-fine:gap-0.5">
         <select
           aria-label="Kind of text"

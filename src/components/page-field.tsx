@@ -16,23 +16,24 @@ type Props = {
   onChange: (page: Block[]) => void;
   /** The format it was saved in, and the text it was converted from, if any. */
   item: { pageFormat: number; original: string };
+  label?: string;
 };
 
-/** An item's notes. Nothing is saved until the form is. */
-export function PageField({ value, onChange, item }: Props) {
-  const label = useId();
+/** An item's page, called its notes unless it is a note. Nothing is saved until the form is. */
+export function PageField({ value, onChange, item, label = "Notes" }: Props) {
+  const labelId = useId();
   // The editor keeps its own copy, so it starts again only when the page is replaced from outside.
   const [editor, setEditor] = useState({ key: 0, start: value, latest: value });
   if (value !== editor.latest) setEditor({ key: editor.key + 1, start: value, latest: value });
 
   return (
-    <div role="group" aria-labelledby={label} className="min-w-0">
-      <p id={label} className="mb-1 text-sm text-muted">
-        Notes
+    <div role="group" aria-labelledby={labelId} className="min-w-0">
+      <p id={labelId} className="mb-1 text-sm text-muted">
+        {label}
       </p>
       {item.pageFormat > PAGE_FORMAT ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel bg-accent-soft p-panel text-sm">
-          <p>The planner has been updated. Reload to see these notes.</p>
+          <p>The planner has been updated. Reload to see this.</p>
           <ReloadButton />
         </div>
       ) : (

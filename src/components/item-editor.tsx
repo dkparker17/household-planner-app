@@ -2,7 +2,8 @@
 
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import type { ItemRef } from "@/server/data";
-import { changedFields, knownTags, unsavedEdits } from "@/lib/draft";
+import { afterSaving, changedFields, knownTags, unsavedEdits } from "@/lib/draft";
+import { exportItem, saveFile } from "@/lib/export-item";
 import { NO_CONNECTION } from "@/lib/task-client";
 import { keepDraft, readDraft } from "@/lib/text-draft";
 import { useTags } from "@/lib/use-tags";
@@ -18,16 +19,16 @@ type Refused = { ok: false; reason: string; count?: number };
 /** Which dates of a repeating event. `reset` accepts that dates changed on their own go back to normal. */
 export type Dates = { scope: "one" | "all"; reset?: boolean };
 
-/** What differs between a task and an event. Everything about saving safely is the same. */
-type Kind<T extends Item, D extends Fields> = {
-  noun: "task" | "event";
+/** What differs between types of item. Everything about saving safely is the same. */
+export type Kind<T extends Item, D extends Fields> = {
+  noun: ItemRef["type"];
   toDraft: (item: T) => D;
   labels: Record<keyof D, string>;
   /** What is typed. It is kept on this device until it is saved. */
   texts: (keyof D & string)[];
   describe: { [Field in keyof D]: (draft: D) => string };
-  /** Undefined if the save worked. Otherwise the latest version, or why it was refused. */
-  save: (item: T, changes: Partial<D>, dates?: Dates) => Promise<{ latest: T } | Refused | undefined>;
+  /** The saved item, or the latest version if someone else changed it, or why it was refused. */
+  save: (item: T, changes: Partial<D>, dates?: Dates) => Promise<{ saved: T } | { latest: T } | Refused>;
   saving: boolean;
   remove: (item: T, dates?: Dates) => Promise<Refused | undefined>;
   removing: boolean;
@@ -48,9 +49,9 @@ type Props<T extends Item, D extends Fields> = Kind<T, D> & {
   from: Element | null;
   onClose: () => void;
 } & LinkProps;
-type Closer = { requestClose: () => void; clickOutside: () => void };
+export type Closer = { requestClose: () => void; clickOutside: () => void };
 
-/** Opens one item for editing: loading, conflicts, unsaved text and deleting, for every type. */
+/** Opens one item for editing in a window. */
 export function ItemEditor<T extends Item, D extends Fields>({
   item,
   unopened,
@@ -63,7 +64,7 @@ export function ItemEditor<T extends Item, D extends Fields>({
   const form = useRef<Closer>(null); // The form may want to ask about unsaved text first.
   return (
     <Dialog
-      label={item ? `Edit ${kind.noun}` : kind.noun === "task" ? "Task" : "Event"}
+      label={`${item ? "Edit" : "Opening"} ${kind.noun}`}
       from={from}
       onClose={() => (form.current ? form.current.requestClose() : onClose())}
       onClickOutside={() => (form.current ? form.current.clickOutside() : onClose())}
@@ -79,7 +80,7 @@ export function ItemEditor<T extends Item, D extends Fields>({
   );
 }
 
-function Message({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+export function Message({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
   return (
     <div className="grid gap-4">
       <p role="status">{children}</p>
@@ -88,8 +89,12 @@ function Message({ children, onClose }: { children: React.ReactNode; onClose: ()
   );
 }
 
+/** Stays above a phone's tabs, or at the bottom of a computer's window. */
+const PAGE_BAR =
+  "sticky bottom-[calc(var(--spacing-tabbar)+env(safe-area-inset-bottom))] z-10 -mx-gutter bg-canvas px-gutter py-3 lg:-bottom-8 lg:mx-0 lg:px-0";
+
 /** Takes the place of the buttons, and of the focus on the one just pressed. */
-function Question({ text, children }: { text: string; children: React.ReactNode }) {
+function Question({ text, page, children }: { text: string; page: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus({ preventScroll: true }), [text]);
   return (
@@ -98,8 +103,8 @@ function Question({ text, children }: { text: string; children: React.ReactNode 
       role="group"
       aria-label={text}
       tabIndex={-1}
-      // Stays at the bottom of the dialog, because it can be taller than the buttons it replaces.
-      className="arrive sticky -bottom-gutter -mx-gutter -mb-gutter grid gap-3 border-t border-line bg-surface p-gutter outline-none"
+      // Always in view, because it can be taller than the buttons it replaces.
+      className={`arrive grid gap-3 border-t border-line outline-none ${page ? PAGE_BAR : "sticky -bottom-gutter -mx-gutter -mb-gutter bg-surface p-gutter"}`}
     >
       <p>{text}</p>
       <div className="flex flex-wrap items-center justify-end gap-3">{children}</div>
@@ -144,13 +149,17 @@ type FormProps<T extends Item, D extends Fields> = {
   item: T;
   kind: Kind<T, D>;
   onClose: () => void;
+  /** It fills a page instead of a window. Saving stays here, and links to other types open on top. */
+  page?: boolean;
 } & LinkProps;
 
-function EditorForm<T extends Item, D extends Fields>({
+/** Conflicts, unsaved text, links, exporting and deleting, for every type of item. */
+export function EditorForm<T extends Item, D extends Fields>({
   ref,
   item,
   kind,
   onClose,
+  page = false,
   today,
   onOpen,
 }: FormProps<T, D>) {
@@ -174,10 +183,13 @@ function EditorForm<T extends Item, D extends Fields>({
   const form = useRef<HTMLFormElement>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [answered, setAnswered] = useState<Dates["scope"] | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   function set(values: Partial<D>) {
     setDraft((current) => ({ ...current, ...values }));
     setAsking(null); // The question was about what was typed before.
+    setJustSaved(false);
   }
   const changes = changedFields(toDraft(saved), draft);
   const hasChanges = Object.keys(changes).length > 0;
@@ -206,11 +218,23 @@ function EditorForm<T extends Item, D extends Fields>({
     };
   }, []);
 
+  // A page keeps its place when something appears above, so it can only scroll there afterwards.
+  useEffect(() => {
+    if (page && conflict) form.current?.scrollIntoView();
+  }, [page, conflict, saved.version]);
+
   /** Saved or discarded, so nothing is left to keep. */
   function finish(go: () => void) {
     finished.current = true;
     keepDraft(userId, draftName(noun, saved), null);
     go();
+  }
+
+  /** On a page, once there is nothing left to decide. */
+  function settle() {
+    setKept({});
+    setConflict("");
+    setRestored(false);
   }
 
   function leave(go: () => void) {
@@ -228,7 +252,7 @@ function EditorForm<T extends Item, D extends Fields>({
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (!hasChanges) return finish(onClose);
+    if (!hasChanges) return page ? settle() : finish(onClose);
     const scopes = kind.dates?.(saved, changes);
     if (scopes) setAsking({ act: "save", scopes });
     else void save();
@@ -251,7 +275,14 @@ function EditorForm<T extends Item, D extends Fields>({
     const sent = changes.tagIds ? { ...changes, tagIds: knownTags(changes.tagIds, tags) } : changes;
     try {
       const answer = await kind.save(saved, sent, dates);
-      if (!answer) return finish(onClose);
+      if ("saved" in answer) {
+        if (!page) return finish(onClose);
+        // Anything typed while it was saving is kept, and still counts as unsaved.
+        setDraft((current) => afterSaving(current, changes, toDraft(answer.saved)));
+        setSaved(answer.saved);
+        setJustSaved(true);
+        return settle();
+      }
       setAsking(null);
       if (!("latest" in answer)) {
         if (answer.count) return setAsking({ act: "save", scopes: ["all"], reset: answer.count });
@@ -264,7 +295,8 @@ function EditorForm<T extends Item, D extends Fields>({
       setKept(unsavedEdits(toDraft(saved), draft, toDraft(latest), kept));
       setSaved(latest);
       setDraft(toDraft(latest));
-      form.current?.closest("dialog")?.scrollTo({ top: 0 }); // Save is at the bottom, and the explanation is at the top.
+      // Save is at the bottom, and the explanation is at the top.
+      form.current?.closest("dialog")?.scrollTo({ top: 0 });
     } catch {
       setAsking(null);
       setProblem(`${NO_CONNECTION} Your text is still here.`);
@@ -282,6 +314,21 @@ function EditorForm<T extends Item, D extends Fields>({
     } catch {
       setAsking(null);
       setProblem(NO_CONNECTION);
+    }
+  }
+
+  async function exportFile() {
+    setProblem("");
+    if (hasChanges || hasKept) return setProblem("Save your changes first, so that the file has them too.");
+    setExporting(true);
+    try {
+      const answer = await exportItem({ type: noun, id: saved.id, date: saved.date });
+      if (answer.ok) saveFile(answer.file);
+      else setProblem(kind.explain(answer));
+    } catch {
+      setProblem(NO_CONNECTION);
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -345,7 +392,19 @@ function EditorForm<T extends Item, D extends Fields>({
           This device can’t keep a copy of your unsaved text, so save before you leave.
         </p>
       )}
-      <LinksField item={{ type: noun, id: saved.id }} today={today} onOpen={(link) => leave(() => onOpen(link))} />
+      <LinksField
+        item={{ type: noun, id: saved.id }}
+        today={today}
+        onOpen={(link) => (page && link.type !== "note" ? onOpen(link) : leave(() => onOpen(link)))}
+      />
+      <button
+        type="button"
+        disabled={exporting}
+        onClick={() => void exportFile()}
+        className="min-h-9 w-fit cursor-pointer text-sm text-muted underline underline-offset-4 hover:text-ink disabled:cursor-default disabled:opacity-50"
+      >
+        {exporting ? "Exporting…" : "Export as a file"}
+      </button>
 
       {problem && (
         <p role="alert" className="text-sm text-danger">
@@ -353,7 +412,7 @@ function EditorForm<T extends Item, D extends Fields>({
         </p>
       )}
       {leaving ? (
-        <Question text="Discard your changes?">
+        <Question text="Discard your changes?" page={page}>
           <Button look="danger" onClick={() => finish(leaving.go)}>
             Discard
           </Button>
@@ -362,7 +421,7 @@ function EditorForm<T extends Item, D extends Fields>({
           </Button>
         </Question>
       ) : asking ? (
-        <Question text={askWhich(asking)}>
+        <Question text={askWhich(asking)} page={page}>
           <Button className="mr-auto" disabled={busy} onClick={() => setAsking(null)}>
             Back
           </Button>
@@ -379,12 +438,18 @@ function EditorForm<T extends Item, D extends Fields>({
           ))}
         </Question>
       ) : (
-        <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className={`flex flex-wrap items-center justify-end gap-3 ${page ? `border-t border-line ${PAGE_BAR}` : ""}`}>
           <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={pressDelete}>
             Delete
           </Button>
-          <Button onClick={requestClose}>Cancel</Button>
-          <Button type="submit" look="primary" busy={kind.saving} disabled={busy}>
+          {page ? (
+            <p role="status" className="text-sm text-muted">
+              {hasChanges ? "Not saved yet" : justSaved ? "Saved" : ""}
+            </p>
+          ) : (
+            <Button onClick={requestClose}>Cancel</Button>
+          )}
+          <Button type="submit" look="primary" busy={kind.saving} disabled={busy || (page && !hasChanges && !hasKept)}>
             {hasKept ? "Save without the rest" : "Save"}
           </Button>
         </div>

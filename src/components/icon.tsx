@@ -5,6 +5,7 @@ const PATHS = {
   check: "M6 12.5 10.5 17 18.5 8",
   plus: "M12 5v14M5 12h14",
   notes: "M5 7h14M5 12h14M5 17h8",
+  note: "M6 3h12v18H6zM9.5 8h5M9.5 12h5M9.5 16h3",
   calendar: "M4 9h16M8 3v4M16 3v4M4 6h16v14H4z",
   back: "M14.5 5 8 12l6.5 7",
   forward: "M9.5 5 16 12l-6.5 7",

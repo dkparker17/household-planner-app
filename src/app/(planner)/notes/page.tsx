@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { EmptyState, Screen } from "@/components/screen";
-import { requireViewer } from "@/server/data";
+import { Notes } from "@/components/notes";
+import { Screen } from "@/components/screen";
+import { getNotes } from "@/server/data";
 
 export const metadata: Metadata = { title: "Notes" };
 
 export default async function NotesPage() {
-  await requireViewer(); // Layouts don't re-run on navigation, so each page checks too.
+  const notes = await getNotes(); // Checks who is asking, like every function in @/server/data.
   return (
     <Screen title="Notes">
-      <EmptyState>Notes aren’t ready yet.</EmptyState>
+      <Notes initialNotes={notes} />
     </Screen>
   );
 }
