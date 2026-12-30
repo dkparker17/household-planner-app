@@ -10,6 +10,7 @@ import { useTags } from "@/lib/use-tags";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { HoldButton } from "./hold-button";
+import { Icon } from "./icon";
 import { LinksField } from "./links-field";
 import { useMembers } from "./planner-provider";
 import { SkeletonForm } from "./skeleton";
@@ -216,6 +217,8 @@ export function EditorForm<T extends Item, D extends Fields>({
   const hasChanges = Object.keys(changes).length > 0;
   const hasKept = Object.keys(kept).length > 0;
   const busy = kind.saving || kind.removing;
+  /** Only a page stays open with everything saved. */
+  const nothingToSave = page && !hasChanges && !hasKept;
 
   // The chat can change an open note. With nothing typed there is nothing to lose, so show it.
   // Otherwise saving finds the newer version and asks.
@@ -491,13 +494,28 @@ export function EditorForm<T extends Item, D extends Fields>({
           )}
           {page ? (
             <p role="status" className="text-sm text-muted">
-              {hasChanges ? "Not saved yet" : justSaved ? "Saved" : ""}
+              {hasChanges ? "Not saved yet" : justSaved && <span className="sr-only">Saved</span>}
             </p>
           ) : (
             <Button onClick={requestClose}>Cancel</Button>
           )}
-          <Button type="submit" look="primary" busy={kind.saving} disabled={busy || (page && !hasChanges && !hasKept)}>
-            {hasKept ? "Save without the rest" : "Save"}
+          <Button
+            type="submit"
+            look="primary"
+            busy={kind.saving}
+            disabled={busy || nothingToSave}
+            className={page ? `min-w-30 ${nothingToSave && justSaved ? "just-saved" : ""}` : ""}
+          >
+            {hasKept ? (
+              "Save without the rest"
+            ) : nothingToSave ? (
+              <span className="flex items-center justify-center gap-1.5">
+                <Icon name="check" className="-ml-1 size-5" />
+                Saved
+              </span>
+            ) : (
+              "Save"
+            )}
           </Button>
         </div>
       )}

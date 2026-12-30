@@ -231,6 +231,19 @@
   animation: ring-once 600ms ease-out;
 }
 
+/* The save button once it worked: a ring spreads from it, its tick draws itself, and then it fades to rest. */
+@utility just-saved {
+  animation:
+    ring-once 700ms ease-out,
+    rest 1400ms ease-in;
+  @media (prefers-reduced-motion: no-preference) {
+    & path {
+      stroke-dasharray: 16;
+      animation: draw var(--motion-slow) ease-out backwards 80ms;
+    }
+  }
+}
+
 /* A finished task stays long enough to see the tick, then folds away. */
 @utility leaving {
   display: grid;
@@ -308,6 +321,17 @@
   }
   to {
     box-shadow: 0 0 0 0.75rem transparent;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 16;
+  }
+}
+@keyframes rest {
+  0%,
+  75% {
+    opacity: 1;
   }
 }
 @keyframes leave {
