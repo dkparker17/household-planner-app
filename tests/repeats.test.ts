@@ -1,3 +1,4 @@
+import { repeatText } from "@/lib/calendar";
 import { describe, expect, it } from "vitest";
 import { fitsBetween, isRepeatDate, lengthInDays, moveTo, nextDueDate, repeatDates, repeatDayOf, type Repeats } from "@/lib/repeats";
 import { momentIn } from "@/lib/time-zone";
@@ -159,5 +160,15 @@ describe("when a finished task is due again", () => {
         }
       }
     }
+  });
+});
+
+describe("the words for it", () => {
+  it("names an interval only when there is one", () => {
+    const words = (every: "day" | "week" | "month" | "year", interval?: number, until: string | null = null) => repeatText({ every, interval, until }, "2027-01-04");
+    expect(words("week")).toBe("Every week");
+    expect(words("week", 1)).toBe("Every week");
+    expect(words("week", 2)).toBe("Every 2 weeks");
+    expect(words("month", 3, "2027-12-01")).toMatch(/^Every 3 months until /);
   });
 });

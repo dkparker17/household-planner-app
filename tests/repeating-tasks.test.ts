@@ -62,6 +62,16 @@ const open = () =>
     .where(and(eq(tasks.householdId, alex.householdId), isNull(tasks.deletedAt), isNull(tasks.completedAt)))
     .orderBy(asc(tasks.dueDate));
 
+describe("the answer to finishing one", () => {
+  it("says when the next one is due, only if this added it", async () => {
+    const task = await add();
+    expect((await finish(task)).next).toBe(day(7));
+    expect(await finish(task)).not.toHaveProperty("next"); // It was done already.
+    expect(await finish(await add({ repeats: null }))).not.toHaveProperty("next");
+    expect(await finish(await add({ repeats: { ...weekly, until: day(3) } }))).not.toHaveProperty("next");
+  });
+});
+
 describe("the rule", () => {
   it("is saved with the task, every one of something unless it says otherwise", async () => {
     const task = await add();

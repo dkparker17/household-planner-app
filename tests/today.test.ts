@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays, localDate } from "@/lib/dates";
-import { changedFields, unsavedEdits, type Draft } from "@/lib/draft";
+import { changedFields, unsavedEdits, type Draft, unlessChanged } from "@/lib/draft";
 import { createIdleWatcher } from "@/lib/idle";
 import { groupTasks, hasAnyTag, inView } from "@/lib/today";
 import type { TaskSummary } from "@/server/data/tasks";
@@ -180,5 +180,12 @@ describe("pausing when idle", () => {
     watcher.active();
     expect(changes).toEqual([false]);
     watcher.stop();
+  });
+});
+
+describe("emptying a form after a slow save", () => {
+  it("leaves what was typed since", () => {
+    expect(unlessChanged("Milk", "")("Milk")).toBe("");
+    expect(unlessChanged("Milk", "")("Bread")).toBe("Bread");
   });
 });
