@@ -17,7 +17,8 @@ import type { Viewer } from "../data/viewer";
 import type { Database } from "../db/types";
 import type { Claude } from "./claude";
 import { buildSystem } from "./prompt";
-import { createToolbox, toolDefinitions } from "./tools";
+import { toolDefinitions } from "./schemas";
+import { createToolbox } from "./tools";
 
 export const MAX_ROUNDS = 8;
 /** Below the platform's 5 minutes, so there is time left to save what happened. */
@@ -92,7 +93,7 @@ async function converse(
   const signal = AbortSignal.timeout(timeLimit);
   const [members, earlier] = await Promise.all([listMembers(db, viewer), recentWords(db, viewer, message.id)]);
   const system = buildSystem(members, timeZone, now);
-  const toolbox = createToolbox({ db, viewer, members, messageId: message.id });
+  const toolbox = createToolbox({ db, viewer, members, messageId: message.id, timeZone });
   // Only added to, never edited: Claude's own blocks have to go back exactly as they came.
   const messages: Anthropic.MessageParam[] = [
     ...earlier.flatMap(({ text, reply }): Anthropic.MessageParam[] => [

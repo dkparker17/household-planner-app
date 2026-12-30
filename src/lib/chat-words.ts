@@ -1,6 +1,8 @@
-import type { Activity, Confirmation, Exchange, Member, Problem, Tag } from "@/server/data";
+import type { Activity, Confirmation, EventWhen, Exchange, Member, NewEvent, Problem, Tag } from "@/server/data";
 import type { ChatRefusal } from "./chat-client";
+import { eventDays, eventTime } from "./calendar";
 import { formatDay, localDate } from "./dates";
+import { isTimeZone, momentIn, originalTime } from "./time-zone";
 
 // Everything the chat says about changes is worded here, from saved data and never from Claude's reply.
 
@@ -80,17 +82,46 @@ export function summarize(changes: Activity[]): ChangeLine[] {
   });
 }
 
+/** "an event" or "a task". */
+const named = (title: string | null | undefined, type: "task" | "event" | "item") =>
+  title ? `“${title}”` : `${type === "task" ? "a" : "an"} ${type} that’s no longer available`;
+const quoted = (names: string[]) => listed(names.map((name) => `“${name}”`));
+
+/** A time that isn't saved yet, on this device's clock. */
+function describeWhen(input: NewEvent["when"], today: string): string {
+  if (!input.allDay && !isTimeZone(input.timeZone)) return "At a new time"; // An outdated device.
+  const when: EventWhen = input.allDay
+    ? input
+    : {
+        allDay: false,
+        startsAt: momentIn(input.start, input.timeZone),
+        endsAt: momentIn(input.end, input.timeZone),
+        timeZone: input.timeZone,
+      };
+  const { first, last } = eventDays({ when });
+  const time = eventTime({ when }, today);
+  const elsewhere = when.allDay ? "" : originalTime(when.startsAt, when.timeZone);
+  return `${first === last ? `${formatDay(first, today)}, ${when.allDay ? "all day" : time}` : time}${elsewhere && ` (${elsewhere})`}`;
+}
+
 type Held = Confirmation["changes"][number];
 type Known = { members: Member[]; tags: Tag[]; today: string };
 
 /** Spells out what the button will do, with the new values, so nobody approves something they can't see. */
 export function describeHeld(change: Held, { members, tags, today }: Known): { what: string; details: string[] } {
-  const name = change.title === null ? "a task that’s no longer available" : `“${change.title}”`;
+  const name = named(change.title, change.type);
   const other = members.find((member) => !member.isViewer);
   const others = other ? other.name.trim().split(/\s+/)[0] : "the other person";
   if (change.action === "delete") return { what: `Delete ${name}`, details: [] };
   if (change.action === "complete") {
     return { what: change.completed ? `Complete ${name}` : `Mark ${name} as not done`, details: [] };
+  }
+
+  if (change.action === "tag") {
+    return {
+      what: `Create the ${change.newTags.length > 1 ? "tags" : "tag"} ${quoted(change.newTags)} for ${name}`,
+      details: [`${others} can see every tag’s name`],
+    };
   }
 
   const values = change.action === "create" ? change.input : change.changes;
@@ -99,9 +130,11 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
   if (values.dueDate !== undefined) {
     details.push(values.dueDate ? `Due ${formatDay(String(values.dueDate), today)}` : "No due date");
   }
-  if (values.assigneeId !== undefined) {
-    const person = members.find((member) => member.id === values.assigneeId);
-    if (values.assigneeId === "both") details.push("For both of you");
+  if (values.when) details.push(describeWhen(values.when as NewEvent["when"], today));
+  const who = change.type === "event" ? values.person : values.assigneeId;
+  if (who !== undefined) {
+    const person = members.find((member) => member.id === who);
+    if (who === "both") details.push("For both of you");
     else details.push(person ? `For ${person.isViewer ? "you" : others}` : "For nobody in particular");
   }
   if (values.priority !== undefined) details.push(values.priority === "high" ? "High priority" : "Normal priority");
@@ -109,8 +142,12 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
     const names = tags.filter((tag) => (values.tagIds as string[]).includes(tag.id)).map((tag) => tag.name);
     details.push(names.length > 0 ? `Tags: ${names.join(", ")}` : "No tags");
   }
-  if (values.notes) details.push(change.action === "create" ? "With notes" : "Replace the notes");
-  else if (values.notes === "" && change.action === "update") details.push("Clear the notes");
+  if (change.newTags) details.push(`New ${change.newTags.length > 1 ? "tags" : "tag"}: ${change.newTags.join(", ")}`);
+  if (values.location) details.push(`At ${values.location}`);
+  else if (values.location === "" && change.action === "update") details.push("No place");
+  const notes = change.type === "event" ? values.page : values.notes;
+  if (notes) details.push(change.action === "create" ? "With notes" : "Replace the notes");
+  else if (notes === "" && change.action === "update") details.push("Clear the notes");
 
   if (change.action === "create") {
     return { what: `Add ${name}`, details: [values.visibility === "private" ? "Private" : "Shared", ...details] };
@@ -124,28 +161,36 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
 export function approveLabel(changes: Held[]): string {
   const all = (test: (change: Held) => boolean) => changes.every(test);
   const many = changes.length > 1 ? ` ${changes.length}` : "";
-  if (all((c) => c.action === "delete")) return many ? `Delete${many} tasks` : "Delete task";
-  if (all((c) => c.action === "create")) return many ? `Add${many} tasks` : "Add task";
-  if (!many && changes[0]?.action === "update" && changes[0].changes.visibility === "shared") return "Share task";
+  const [first] = changes;
+  const one = all((c) => c.type === first.type) ? first.type : "item";
+  const noun = many ? `${one}s` : one;
+  if (all((c) => c.action === "delete")) return `Delete${many} ${noun}`;
+  if (all((c) => c.action === "create")) return `Add${many} ${noun}`;
+  if (all((c) => c.action === "tag")) {
+    const names = new Set(changes.flatMap((c) => (c.action === "tag" ? c.newTags.map((tag) => tag.toLowerCase()) : [])));
+    return names.size > 1 ? `Create ${names.size} tags` : "Create tag";
+  }
+  if (!many && first.action === "update" && first.changes.visibility === "shared") return `Share ${noun}`;
   return many ? `Approve${many} changes` : "Approve change";
 }
-
-const name = (title: string | null | undefined) => (title ? `“${title}”` : "a task that’s no longer available");
 
 /** Which approved changes couldn't be made. Empty if all of them were. */
 export function explainRefused(changes: Held[], refused: { index: number; reason: string }[]): string {
   if (refused.length === 0) return "";
   const parts = refused.map(({ index, reason }) =>
-    reason === "conflict" ? `${name(changes[index]?.title)} (changed since)` : name(changes[index]?.title),
+    reason === "conflict"
+      ? `${named(changes[index].title, changes[index].type)} (changed since)`
+      : named(changes[index].title, changes[index].type),
   );
   return `Not done: ${listed(parts)}.`;
 }
 
 export function explainSkipped(exchange: Exchange, skipped: { id: string; latest: { title: string } | null }[]): string {
   if (skipped.length === 0) return "";
-  const titles = skipped.map(({ id, latest }) =>
-    name(latest?.title ?? exchange.changes.find((change) => change.itemId === id)?.title),
-  );
+  const titles = skipped.map(({ id, latest }) => {
+    const change = exchange.changes.find((change) => change.itemId === id);
+    return named(latest?.title ?? change?.title, change?.itemType ?? "item");
+  });
   return `Left as it is, because it changed since: ${listed(titles)}.`;
 }
 

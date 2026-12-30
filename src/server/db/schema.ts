@@ -416,7 +416,16 @@ export const chatMessages = pgTable(
 );
 
 /** A change that waits for a button press. Worked out by the server, not copied from the model. */
-export type HeldChange =
+export type HeldChange = { type: "task" | "event" } & (
+  | { action: "create"; input: Record<string, unknown>; newTags?: string[] }
+  | { action: "update"; id: string; version: number; changes: Record<string, unknown>; newTags?: string[] }
+  | { action: "complete"; id: string; completed: boolean }
+  | { action: "delete"; id: string }
+  /** Creates these tags if they still don't exist, and adds them to the item. */
+  | { action: "tag"; id: string; newTags: string[] }
+);
+/** How changes were saved before events. Only tasks could be held. */
+export type OldHeldChange =
   | { action: "create"; input: Record<string, unknown> }
   | { action: "update"; taskId: string; version: number; changes: Record<string, unknown> }
   | { action: "complete"; taskId: string; completed: boolean }
@@ -429,7 +438,7 @@ export const chatConfirmations = pgTable(
     householdId: uuid("household_id").notNull(),
     userId: uuid("user_id").notNull(),
     messageId: uuid("message_id").notNull(),
-    changes: jsonb("changes").$type<HeldChange[]>().notNull(),
+    changes: jsonb("changes").$type<(HeldChange | OldHeldChange)[]>().notNull(),
     status: text("status", { enum: ["pending", "approved", "declined"] }).notNull().default("pending"),
     createdAt: createdAt(),
     decidedAt: instant("decided_at"),

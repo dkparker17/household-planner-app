@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatClient, readEvents } from "@/lib/chat-client";
 import {
   approveLabel,
@@ -108,15 +108,25 @@ describe("what a message changed", () => {
     const exchange = { changes: [entry("update", "1"), entry("update", "2")] } as Exchange;
     expect(explainSkipped(exchange, [])).toBe("");
     expect(explainSkipped(exchange, [{ id: "1", latest: { title: "Renamed" } }, { id: "2", latest: null }, { id: "9", latest: null }])).toBe(
-      "Left as it is, because it changed since: “Renamed”, “Task 2” and a task that’s no longer available.",
+      "Left as it is, because it changed since: “Renamed”, “Task 2” and an item that’s no longer available.",
     );
   });
 });
 
 describe("what the button will do", () => {
+  const zone = process.env.TZ;
+  beforeEach(() => {
+    process.env.TZ = "America/Chicago";
+  });
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
   const change = (changes: Record<string, unknown>, title: string | null = "Milk"): Held => ({
+    type: "task",
     action: "update",
-    taskId: "1",
+    id: "1",
     version: 1,
     changes,
     title,
@@ -134,24 +144,56 @@ describe("what the button will do", () => {
       "Change “Milk” | For nobody in particular | No tags | Clear the notes | Hidden from Sam",
     );
     expect(say(change({ assigneeId: "both" }))).toBe("Change “Milk” | For both of you");
-    expect(say({ action: "create", input: { title: "Gift", visibility: "private", dueDate: "2026-12-31" }, title: "Gift" })).toMatch(
+    expect(say({ type: "task", action: "create", input: { title: "Gift", visibility: "private", dueDate: "2026-12-31" }, title: "Gift" })).toMatch(
       /^Add “Gift” \| Private \| Due .*31/,
     );
   });
 
   it("makes sharing and deleting plain", () => {
     expect(say(change({ visibility: "shared", title: "Ideas" }))).toBe("Share “Milk” with Sam | New title: “Ideas”");
-    expect(say({ action: "delete", taskId: "1", title: "Milk" })).toBe("Delete “Milk”");
-    expect(say({ action: "delete", taskId: "1", title: null })).toBe("Delete a task that’s no longer available");
-    expect(say({ action: "complete", taskId: "1", completed: false, title: "Milk" })).toBe("Mark “Milk” as not done");
+    expect(say({ type: "task", action: "delete", id: "1", title: "Milk" })).toBe("Delete “Milk”");
+    expect(say({ type: "task", action: "delete", id: "1", title: null })).toBe("Delete a task that’s no longer available");
+    expect(say({ type: "task", action: "complete", id: "1", completed: false, title: "Milk" })).toBe("Mark “Milk” as not done");
   });
 
   it("names the button after what it does", () => {
-    const remove: Held = { action: "delete", taskId: "1", title: "Milk" };
+    const remove: Held = { type: "task", action: "delete", id: "1", title: "Milk" };
     expect(approveLabel([remove])).toBe("Delete task");
     expect(approveLabel([remove, remove])).toBe("Delete 2 tasks");
     expect(approveLabel([change({ visibility: "shared" })])).toBe("Share task");
     expect(approveLabel([remove, change({ title: "x" })])).toBe("Approve 2 changes");
+  });
+
+  it("spells out an event: day, time, who it is for and where", () => {
+    const add = (input: Record<string, unknown>): Held => ({ type: "event", action: "create", input, title: "Dentist" });
+    const timed = { allDay: false, start: "2027-01-14T14:00", end: "2027-01-14T15:00", timeZone: "America/Chicago" };
+    expect(say(add({ visibility: "shared", person: "s", when: timed, location: "12 Example Street" })).replace(/\s/g, " ")).toMatch(
+      /^Add “Dentist” \| Shared \| .*14.*, 2:00.+3:00.PM \| For Sam \| At 12 Example Street$/,
+    );
+    expect(say(add({ visibility: "shared", person: "both", when: { ...timed, start: "2027-01-15T05:00", end: "2027-01-15T06:00", timeZone: "Asia/Tokyo" } }))).toMatch(
+      /2:00.*PM \(.*5:00.AM in Tokyo\) \| For both of you$/,
+    );
+    expect(say(add({ visibility: "private", person: "a", when: { allDay: true, startDate: "2027-01-14", endDate: "2027-01-14" } }))).toMatch(
+      /Private \| .*14.*, all day \| For you$/,
+    );
+    expect(say({ type: "event", action: "delete", id: "1", title: null })).toBe("Delete an event that’s no longer available");
+  });
+
+  it("says a new tag will be created, and who can see it", () => {
+    const tag = (...newTags: string[]): Held => ({ type: "event", action: "tag", id: "1", newTags, title: "Dentist" });
+    expect(say(tag("Health"))).toBe("Create the tag “Health” for “Dentist” | Sam can see every tag’s name");
+    expect(approveLabel([tag("Health")])).toBe("Create tag");
+    expect(approveLabel([tag("Health"), { ...tag("health"), type: "task" }])).toBe("Create tag");
+    expect(approveLabel([tag("Health", "Teeth")])).toBe("Create 2 tags");
+    expect(say({ ...change({ title: "Oat milk" }), newTags: ["Food"] } as Held)).toBe(
+      "Change “Milk” | New title: “Oat milk” | New tag: Food",
+    );
+  });
+
+  it("names a mix of tasks and events as items", () => {
+    const remove = (type: "task" | "event"): Held => ({ type, action: "delete", id: "1", title: "x" });
+    expect(approveLabel([remove("event")])).toBe("Delete event");
+    expect(approveLabel([remove("event"), remove("task")])).toBe("Delete 2 items");
   });
 
   it("says which approved changes couldn't be made", () => {

@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { decide, finishMessage, holdChanges, MESSAGES_PER_DAY, startMessage } from "@/server/data/chat";
-import { createTask, updateTask } from "@/server/data/tasks";
+import { listTags } from "@/server/data/tags";
+import { createTask, listTasks, updateTask } from "@/server/data/tasks";
 import type { Viewer } from "@/server/data/viewer";
 import { activityLog, chatMessages } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
@@ -51,7 +52,7 @@ async function heldDeletion() {
   const task = await createTask(a, alex, { title: "Old", visibility: "shared" });
   const message = await send(a);
   if (!task.ok || !message.ok) throw new Error("setup failed");
-  await holdChanges(a, alex, message.id, [{ action: "delete", taskId: task.task.id }]);
+  await holdChanges(a, alex, message.id, [{ type: "task", action: "delete", id: task.task.id }]);
   await finishMessage(a, alex, message.id, outcome);
   const card = await a.query.chatConfirmations.findFirst({ where: (t, { eq }) => eq(t.messageId, message.id) });
   return { task: task.task, cardId: card!.id };
@@ -72,6 +73,26 @@ it.each(rounds)("approve and decline at once give one clear outcome (round %i)",
   const [approved, declined] = await Promise.all([decide(a, alex, cardId, true), decide(b, alex, cardId, false)]);
   expect([approved.ok, declined.ok].filter(Boolean)).toHaveLength(1);
   expect(await deletions(task.id)).toBe(approved.ok ? 1 : 0);
+});
+
+it.each(rounds)("two people approving the same new tag at once create it once (round %i)", async () => {
+  const [one, two] = await addHousehold(a, "One", "Two");
+  const cards = await Promise.all(
+    [one, two].map(async (viewer) => {
+      const task = await createTask(a, viewer, { title: "Weed", visibility: "shared" });
+      const message = await startMessage(a, viewer, { id: crypto.randomUUID(), text: "Hi" });
+      if (!task.ok || !message.ok) throw new Error("setup failed");
+      await holdChanges(a, viewer, message.id, [{ type: "task", action: "tag", id: task.task.id, newTags: ["Garden"] }]);
+      await finishMessage(a, viewer, message.id, outcome);
+      const card = await a.query.chatConfirmations.findFirst({ where: (t, { eq }) => eq(t.messageId, message.id) });
+      return { id: card!.id, taskId: task.task.id };
+    }),
+  );
+  const results = await Promise.all([decide(a, one, cards[0].id, true), decide(b, two, cards[1].id, true)]);
+  expect(results).toEqual(Array(2).fill({ ok: true, status: "approved", refused: [] }));
+  const [tag, ...others] = await listTags(a, one);
+  expect(others).toEqual([]);
+  expect((await listTasks(a, one)).map((task) => task.tagIds)).toEqual([[tag.id], [tag.id]]);
 });
 
 it("saving a task doesn't wait for that person's message to be saved", async () => {

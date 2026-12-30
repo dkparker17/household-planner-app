@@ -1,20 +1,10 @@
 import "server-only";
 import { and, count, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { chatConfirmations, chatMessages, householdMembers, tasks, type HeldChange } from "../db/schema";
+import { chatConfirmations, chatMessages, householdMembers } from "../db/schema";
 import type { Database } from "../db/types";
-import { accessibleTo } from "./access";
 import { listBatches, type Activity, type Origin } from "./activity";
-import {
-  createTask,
-  deleteTask,
-  lockTasks,
-  setTaskCompleted,
-  updateTask,
-  type NewTask,
-  type Result,
-  type TaskChanges,
-} from "./tasks";
+import { applyChange, lockHeld, readHeld, titlesOf, type HeldChange } from "./held";
 import type { Viewer } from "./viewer";
 
 // Chats belong to one person. Every query here filters by user, not household.
@@ -175,7 +165,7 @@ async function repliesTo(db: Database, viewer: Viewer, ids: string[]): Promise<M
 export type Confirmation = {
   id: string;
   status: "pending" | "approved" | "declined" | "expired";
-  /** `title` is the task's title now, or null if the viewer can no longer see it. */
+  /** `title` is the item's title now, or null if the viewer can no longer see it. */
   changes: (HeldChange & { title: string | null })[];
 };
 /** One message, its reply, and what it did. `changes` come from the activity log, not from the reply. */
@@ -234,9 +224,6 @@ export async function holdChanges(db: Database, viewer: Viewer, messageId: strin
     });
 }
 
-const taskIds = (changes: HeldChange[]) =>
-  [...new Set(changes.flatMap((change) => ("taskId" in change ? [change.taskId] : [])))].sort();
-
 async function confirmationsFor(db: Database, viewer: Viewer, messageIds: string[]) {
   if (messageIds.length === 0) return new Map<string, Confirmation>();
   const rows = await db
@@ -250,25 +237,17 @@ async function confirmationsFor(db: Database, viewer: Viewer, messageIds: string
     .from(chatConfirmations)
     .where(and(eq(chatConfirmations.userId, viewer.userId), inArray(chatConfirmations.messageId, messageIds)));
 
-  // Titles are read now, through the access filter, so a task hidden since then stays hidden.
-  const ids = taskIds(rows.flatMap((row) => row.changes));
-  const found =
-    ids.length === 0
-      ? []
-      : await db
-          .select({ id: tasks.id, title: tasks.title })
-          .from(tasks)
-          .where(and(inArray(tasks.id, ids), accessibleTo(viewer, tasks)));
-  const titles = new Map(found.map((task) => [task.id, task.title]));
+  const held = rows.map((row) => ({ ...row, changes: row.changes.map(readHeld) }));
+  const titles = await titlesOf(db, viewer, held.flatMap((row) => row.changes));
   return new Map(
-    rows.map((row): [string, Confirmation] => [
+    held.map((row): [string, Confirmation] => [
       row.messageId,
       {
         id: row.id,
         status: row.status === "pending" && row.expired ? "expired" : row.status,
         changes: row.changes.map((change) => ({
           ...change,
-          title: change.action === "create" ? String(change.input.title) : (titles.get(change.taskId) ?? null),
+          title: change.action === "create" ? String(change.input.title) : (titles.get(change.id) ?? null),
         })),
       },
     ]),
@@ -315,38 +294,22 @@ export async function decide(db: Database, viewer: Viewer, id: string, approve: 
       .where(eq(chatConfirmations.id, id));
     if (!approve) return { ok: true, status, refused: [] };
 
-    await lockTasks(tx, viewer, taskIds(held.changes));
+    const changes = held.changes.map(readHeld);
+    await lockHeld(tx, viewer, changes);
     const origin: Origin = { source: "claude", batchId: held.messageId };
     const refused: { index: number; reason: string }[] = [];
-    // Two approved changes to one task: the second should expect the version the first made.
+    // Two approved changes to one item: the second should expect the version the first made.
     const moved = new Map<string, { from: number; to: number }>();
-    for (const [index, change] of held.changes.entries()) {
-      const result = await apply(tx, viewer, change, origin, moved);
+    for (const [index, change] of changes.entries()) {
+      const earlier = "id" in change ? moved.get(change.id) : undefined;
+      const expected =
+        change.action === "update" && earlier?.from === change.version ? { ...change, version: earlier.to } : change;
+      const result = await applyChange(tx, viewer, expected, origin);
       if (!result.ok) refused.push({ index, reason: result.reason });
+      else if (result.before !== null) {
+        moved.set(result.item.id, { from: earlier?.from ?? result.before, to: result.item.version });
+      }
     }
     return { ok: true, status, refused };
   });
-}
-
-async function apply(
-  tx: Database,
-  viewer: Viewer,
-  change: HeldChange,
-  origin: Origin,
-  moved: Map<string, { from: number; to: number }>,
-): Promise<Result> {
-  if (change.action === "create") return createTask(tx, viewer, change.input as NewTask, origin);
-  if (change.action === "delete") return deleteTask(tx, viewer, change.taskId, origin);
-  const earlier = moved.get(change.taskId);
-  if (change.action === "complete") {
-    const result = await setTaskCompleted(tx, viewer, change.taskId, change.completed, origin);
-    if (result.ok && result.changed) {
-      moved.set(change.taskId, { from: earlier?.from ?? result.task.version - 1, to: result.task.version });
-    }
-    return result;
-  }
-  const version = earlier?.from === change.version ? earlier.to : change.version;
-  const result = await updateTask(tx, viewer, change.taskId, version, change.changes as TaskChanges, origin);
-  if (result.ok) moved.set(change.taskId, { from: change.version, to: result.task.version });
-  return result;
 }

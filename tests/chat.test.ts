@@ -4,7 +4,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerMessage, MAX_ROUNDS, type ChatEvent } from "@/server/chat/answer";
 import type { Ask } from "@/server/chat/claude";
 import { describeDates } from "@/server/chat/prompt";
-import { MAX_CALLS, toolDefinitions } from "@/server/chat/tools";
+import { toolDefinitions } from "@/server/chat/schemas";
+import { MAX_CALLS } from "@/server/chat/tools";
 import { decide, listExchanges, MESSAGES_PER_DAY, startMessage } from "@/server/data/chat";
 import { createTag } from "@/server/data/tags";
 import {
@@ -139,8 +140,13 @@ describe("answering", () => {
   it("gives tools only schemas the API accepts, and none that take a user or household", () => {
     const text = JSON.stringify(toolDefinitions);
     for (const tool of toolDefinitions) {
-      expect(tool).toMatchObject({ strict: true, input_schema: { type: "object", additionalProperties: false } });
+      expect(tool).toMatchObject({ input_schema: { type: "object", additionalProperties: false } });
     }
+    // Older models refuse more than 24 optional fields in strict tools, so changing the model can't break chat.
+    const optional = toolDefinitions.flatMap(({ strict, input_schema: { properties, required } }) =>
+      strict ? Object.keys(properties as object).filter((name) => !(required as string[] | undefined)?.includes(name)) : [],
+    );
+    expect(optional.length).toBeLessThanOrEqual(24);
     for (const unsupported of ["oneOf", "nullable", "minimum", "maximum", "maxItems", "$schema", '"not"']) {
       expect(text).not.toContain(unsupported);
     }
@@ -289,7 +295,7 @@ describe("changing tasks", () => {
     expect(shared).toMatch(/has to be shared/);
     expect(blank).toMatch(/wasn't valid/);
     expect(date).toMatch(/wasn't valid/);
-    expect(owner).toMatch(/Only the task's owner/);
+    expect(owner).toMatch(/Only the item's owner/);
     expect(nothing).toMatch(/Say what to change/);
     expect(await titles()).toEqual(["Buy milk"]);
   });
@@ -414,7 +420,7 @@ describe("waiting for approval", () => {
       ["delete_task", { id: theirs.id }],
       ["update_task", { id: theirs.id, visibility: "private" }],
     ]);
-    expect(errors(asked[2])[1]).toMatch(/Only the task's owner/);
+    expect(errors(asked[2])[1]).toMatch(/Only the item's owner/);
     expect(card.changes).toMatchObject([{ action: "delete" }]);
   });
 
