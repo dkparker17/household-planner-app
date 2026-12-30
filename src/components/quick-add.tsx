@@ -2,31 +2,38 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import type { Assignee, Task } from "@/server/data";
+import type { Assignee, Dashboard, Task } from "@/server/data";
 import { EVERY } from "@/lib/calendar";
+import { explainDashboard } from "@/lib/dashboard-client";
 import { formatDay, localDate } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
 import { explainEvent } from "@/lib/event-client";
 import { newTimes, toWhen, type EventDraft } from "@/lib/event-draft";
 import { explainNote } from "@/lib/note-client";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
+import { useCreateDashboard } from "@/lib/use-dashboards";
 import { useCreateEvent } from "@/lib/use-events";
 import { useCreateNote } from "@/lib/use-notes";
 import { useTags } from "@/lib/use-tags";
 import { useCreateTask } from "@/lib/use-tasks";
 import { firstName } from "./avatar";
 import { Button } from "./button";
+import { DashboardField, useHome } from "./dashboard-field";
 import { Dialog } from "./dialog";
 import { EventFields } from "./event-fields";
 import { Icon } from "./icon";
+import { IconPicker } from "./icon-picker";
 import { useMembers } from "./planner-provider";
 import { Switch } from "./switch";
 import { TagPicker } from "./tag-picker";
-import { AssigneeField, DueDateField, VisibilityField } from "./task-fields";
+import { AssigneeField, DueDateField, GoalField, VisibilityField } from "./task-fields";
 import { useToast } from "./toasts";
 
-const KINDS = { task: "Task", event: "Event", note: "Note" };
+const KINDS = { task: "Task", event: "Event", note: "Note", dashboard: "Dashboard" };
 export type Kind = keyof typeof KINDS;
+
+/** The dashboard to add to. Something for a private one starts out private. */
+type Home = Pick<Dashboard, "id" | "visibility">;
 
 type FormProps = {
   /** Kept when switching between types. */
@@ -34,11 +41,18 @@ type FormProps = {
   setTitle: (title: string) => void;
   day: string | null;
   hour?: number;
+  home?: Home;
   onDone?: () => void;
   onCancel?: () => void;
 };
-type NewDraft = Pick<Task, "dueDate" | "assigneeId" | "visibility" | "tagIds">;
-const EMPTY: NewDraft = { dueDate: null, assigneeId: null, visibility: "shared", tagIds: [] };
+type NewDraft = Pick<Task, "dueDate" | "assigneeId" | "visibility" | "tagIds" | "dashboardId">;
+const newTask = (day: string | null, home?: Home): NewDraft => ({
+  dueDate: day,
+  assigneeId: null,
+  visibility: home?.visibility ?? "shared",
+  tagIds: [],
+  dashboardId: home?.id ?? null,
+});
 
 function TitleField({ kind, value, onChange }: { kind: Kind; value: string; onChange: (title: string) => void }) {
   return (
@@ -55,12 +69,13 @@ function TitleField({ kind, value, onChange }: { kind: Kind; value: string; onCh
   );
 }
 
-function AddTaskForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
+function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps) {
   const { assigned } = useMembers();
   const toast = useToast();
   const create = useCreateTask();
   const tags = useTags();
-  const [draft, setDraft] = useState({ ...EMPTY, dueDate: day });
+  const [draft, setDraft] = useState(() => newTask(day, home));
+  const place = useHome("dashboardId", draft, (values) => setDraft((current) => ({ ...current, ...values })));
   const [switched, setSwitched] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -70,7 +85,7 @@ function AddTaskForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
 
   function assign(assigneeId: Assignee) {
     const mustSwitch = draft.visibility === "private" && otherIn(assigneeId) !== undefined;
-    setDraft({ ...draft, assigneeId, visibility: mustSwitch ? "shared" : draft.visibility });
+    place.set({ assigneeId, ...(mustSwitch && { visibility: "shared" }) });
     setSwitched(mustSwitch);
   }
 
@@ -84,7 +99,7 @@ function AddTaskForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
       const who = answer.task.assigneeId === "both" ? "both of you" : other && firstName(other);
       toast(`Added “${answer.task.title}”${who ? ` for ${who}` : ""}`);
       setTitle("");
-      setDraft(EMPTY);
+      place.set(newTask(null));
       setSwitched(false);
       onDone?.();
     } catch {
@@ -102,11 +117,17 @@ function AddTaskForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
           <VisibilityField
             value={draft.visibility}
             mustShare={other !== undefined}
-            onChange={(visibility) => setDraft({ ...draft, visibility })}
+            onChange={(visibility) => place.set({ visibility })}
           />
         </div>
       </div>
       <TagPicker value={draft.tagIds} onChange={(tagIds) => setDraft((current) => ({ ...current, tagIds }))} />
+      <DashboardField
+        value={draft.dashboardId}
+        onChange={(dashboardId) => place.set({ dashboardId })}
+        visibility={draft.visibility}
+        takenOutOf={place.takenOutOf}
+      />
       <div className="flex flex-wrap items-center justify-end gap-3">
         <p role="status" className="mr-auto text-sm text-muted">
           {switched && other && `Switched to shared so ${firstName(other)} can see it.`}
@@ -125,22 +146,23 @@ function AddTaskForm({ title, setTitle, day, onDone, onCancel }: FormProps) {
   );
 }
 
-/** Shared, for both and an hour long, unless changed. */
-const newEvent = (day: string | null, hour?: number): Omit<EventDraft, "title" | "page"> => ({
+/** Shared, for both and an hour long, unless changed. A private one can only be for whoever adds it. */
+const newEvent = (day: string | null, hour: number | undefined, home: Home | undefined, viewerId: string): Omit<EventDraft, "title" | "page"> => ({
   when: newTimes(day, new Date(), hour),
-  person: "both",
-  visibility: "shared",
+  person: home?.visibility === "private" ? viewerId : "both",
+  visibility: home?.visibility ?? "shared",
   location: "",
   tagIds: [],
   repeats: null,
+  dashboardId: home?.id ?? null,
 });
 
-function AddEventForm({ title, setTitle, day, hour, onDone, onCancel }: FormProps) {
+function AddEventForm({ title, setTitle, day, hour, home, onDone, onCancel }: FormProps) {
   const { viewer } = useMembers();
   const toast = useToast();
   const create = useCreateEvent();
   const tags = useTags();
-  const [draft, setDraft] = useState(() => newEvent(day, hour));
+  const [draft, setDraft] = useState(() => newEvent(day, hour, home, viewer?.id ?? ""));
   const [problem, setProblem] = useState("");
 
   async function submit(event: React.FormEvent) {
@@ -155,7 +177,7 @@ function AddEventForm({ title, setTitle, day, hour, onDone, onCancel }: FormProp
       // It may be on a day that isn't on screen, so say which.
       toast(`Added “${answer.event.title}” on ${formatDay(when.start.slice(0, 10), localDate(new Date()))}${repeats}`);
       setTitle("");
-      setDraft(newEvent(day, hour));
+      setDraft(newEvent(day, hour, home, viewer?.id ?? ""));
       onDone?.();
     } catch {
       setProblem(NO_CONNECTION);
@@ -232,38 +254,98 @@ function AddNoteForm({ title, setTitle, onDone, onCancel }: FormProps) {
   );
 }
 
-const FORMS = { task: AddTaskForm, event: AddEventForm, note: AddNoteForm };
+/** Like a note, it opens on its own page, where the rest is filled in. */
+function AddDashboardForm({ title, setTitle, home, onDone, onCancel }: FormProps) {
+  const router = useRouter();
+  const create = useCreateDashboard();
+  const [draft, setDraft] = useState<Pick<Dashboard, "icon" | "goal" | "visibility" | "parentId">>({
+    icon: "board",
+    goal: "",
+    visibility: home?.visibility ?? "shared",
+    parentId: home?.id ?? null,
+  });
+  const set = (values: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...values }));
+  const place = useHome("parentId", draft, set);
+  const [problem, setProblem] = useState("");
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (create.isPending || !title.trim()) return;
+    setProblem("");
+    try {
+      const answer = await create.mutateAsync({ ...draft, title });
+      if (!answer.ok) return setProblem(explainDashboard(answer));
+      setTitle("");
+      onDone?.();
+      router.push(`/dashboards/${answer.dashboard.id}`);
+    } catch {
+      setProblem(NO_CONNECTION);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <TitleField kind="dashboard" value={title} onChange={setTitle} />
+      <GoalField value={draft.goal} onChange={(goal) => set({ goal })} />
+      <IconPicker value={draft.icon} onChange={(icon) => set({ icon })} />
+      <VisibilityField value={draft.visibility} mustShare={false} onChange={(visibility) => place.set({ visibility })} />
+      <DashboardField
+        label="Inside another dashboard"
+        value={draft.parentId}
+        onChange={(parentId) => place.set({ parentId })}
+        visibility={draft.visibility}
+        takenOutOf={place.takenOutOf}
+      />
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+        <Button type="submit" look="primary" busy={create.isPending}>
+          {draft.visibility === "shared" ? "Add shared dashboard" : "Add private dashboard"}
+        </Button>
+      </div>
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+    </form>
+  );
+}
+
+const FORMS = { task: AddTaskForm, event: AddEventForm, note: AddNoteForm, dashboard: AddDashboardForm };
+/** A note isn't in a dashboard. It can be linked to one. */
+const KINDS_INSIDE: Partial<typeof KINDS> = { task: KINDS.task, event: KINDS.event, dashboard: KINDS.dashboard };
 
 type AddProps = {
   initialKind?: Kind;
   day?: string | null;
   hour?: number;
+  home?: Home;
   onDone?: () => void;
   onCancel?: () => void;
 };
 
-function AddForm({ initialKind = "task", day = null, hour, onDone, onCancel }: AddProps) {
+function AddForm({ initialKind = "task", day = null, hour, home, onDone, onCancel }: AddProps) {
   const [chosen, setChosen] = useState<Kind | null>(null);
   const kind = chosen ?? initialKind; // Follows the screen until someone chooses.
   const Form = FORMS[kind];
   const [title, setTitle] = useState("");
-  const props = { title, setTitle, day, hour, onDone, onCancel };
+  const props = { title, setTitle, day, hour, home, onDone, onCancel };
   return (
     <div className="grid gap-4">
       <div className="flex">
-        <Switch label="What to add" options={KINDS} value={kind} onChange={setChosen} />
+        <Switch label="What to add" options={home ? (KINDS_INSIDE as typeof KINDS) : KINDS} compact value={kind} onChange={setChosen} />
       </div>
       <Form {...props} />
     </div>
   );
 }
 
-type DialogProps = { from: Element; initialKind: Kind; day?: string | null; hour?: number; onClose: () => void };
+type DialogProps = { from: Element; initialKind: Kind; day?: string | null; hour?: number; home?: Home; onClose: () => void };
 
-export function AddDialog({ from, initialKind, day, hour, onClose }: DialogProps) {
+export function AddDialog({ from, initialKind, day, hour, home, onClose }: DialogProps) {
   return (
-    <Dialog label="Add a task, event or note" from={from} focusFirstField onClose={onClose}>
-      <AddForm initialKind={initialKind} day={day} hour={hour} onDone={onClose} onCancel={onClose} />
+    <Dialog label={home ? "Add to this dashboard" : "Add something"} from={from} focusFirstField onClose={onClose}>
+      <AddForm initialKind={initialKind} day={day} hour={hour} home={home} onDone={onClose} onCancel={onClose} />
     </Dialog>
   );
 }
@@ -273,8 +355,8 @@ export function QuickAdd() {
   const [from, setFrom] = useState<Element | null>(null); // Set while the dialog is open.
   const pathname = usePathname();
   const onCalendar = pathname === "/calendar"; // It needs the room, and has its own Add button.
-  const initialKind = onCalendar ? "event" : pathname === "/notes" ? "note" : "task";
-  if (pathname.startsWith("/notes/")) return null; // It would cover what is being written.
+  const initialKind = onCalendar ? "event" : pathname === "/pages" ? "note" : "task";
+  if (/^\/(notes|dashboards)\//.test(pathname)) return null; // It would cover what is being written.
   return (
     <>
       {!onCalendar && (
@@ -284,7 +366,7 @@ export function QuickAdd() {
       )}
       <button
         type="button"
-        aria-label="Add a task, event or note"
+        aria-label="Add a task, event, note or dashboard"
         onClick={(event) => setFrom(event.currentTarget)}
         className="fixed right-gutter bottom-[calc(var(--spacing-tabbar)+var(--spacing-gutter)+env(safe-area-inset-bottom))] z-10 grid size-tabbar cursor-pointer place-items-center rounded-pill bg-accent text-on-accent shadow-accent transition-transform duration-(--motion-quick) motion-safe:active:scale-90 lg:hidden"
       >

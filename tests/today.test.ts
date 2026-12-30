@@ -104,6 +104,7 @@ describe("unsaved edits after a conflict", () => {
     assigneeId: null,
     visibility: "shared",
     tagIds: [],
+    dashboardId: null,
   };
 
   it("sends only what the person changed", () => {

@@ -7,6 +7,7 @@ import { moveStart, type EventDraft, type EventTimes } from "@/lib/event-draft";
 import type { Repeats } from "@/lib/repeats";
 import { originalTime } from "@/lib/time-zone";
 import { assigneeName, firstName } from "./avatar";
+import { DashboardField, useHome } from "./dashboard-field";
 import { useMembers } from "./planner-provider";
 import { TagPicker } from "./tag-picker";
 import { Field, OwnerVisibility } from "./task-fields";
@@ -146,18 +147,19 @@ type Props = {
 export function EventFields({ draft, set, ownerId, saved }: Props) {
   const { members, viewer } = useMembers();
   const [switched, setSwitched] = useState("");
+  const home = useHome("dashboardId", draft, set);
   const other = members.find((member) => !member.isViewer);
   const planned = saved && !saved.allDay ? originalTime(saved.startsAt, saved.timeZone) : "";
 
   // A private event can only be for its owner, so changing one may change the other.
   function choosePerson(person: Person) {
     const mustShare = draft.visibility === "private" && person !== viewer?.id;
-    set({ person, ...(mustShare && { visibility: "shared" }) });
+    home.set({ person, ...(mustShare && { visibility: "shared" }) });
     setSwitched(mustShare ? `Switched to shared so ${other ? firstName(other) : "the other person"} can see it.` : "");
   }
   function chooseVisibility(visibility: EventDraft["visibility"]) {
     const onlyMe = visibility === "private" && viewer && draft.person !== viewer.id;
-    set({ visibility, ...(onlyMe && { person: viewer.id }) });
+    home.set({ visibility, ...(onlyMe && { person: viewer.id }) });
     setSwitched(onlyMe ? "A private event is just for you, so it’s now for you only." : "");
   }
 
@@ -200,6 +202,12 @@ export function EventFields({ draft, set, ownerId, saved }: Props) {
         )}
       </Field>
       <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
+      <DashboardField
+        value={draft.dashboardId}
+        onChange={(dashboardId) => home.set({ dashboardId })}
+        visibility={draft.visibility}
+        takenOutOf={home.takenOutOf}
+      />
     </>
   );
 }

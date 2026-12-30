@@ -8,13 +8,15 @@ import { Slide } from "./slide";
 const LINKS = [
   { href: "/", label: "Today", icon: "M5 12.5 10 17.5 19 7" },
   { href: "/calendar", label: "Calendar", icon: "M4 9h16M8 3v4M16 3v4M4 6h16v14H4z" },
-  { href: "/notes", label: "Notes", icon: "M6 3h12v18H6zM9.5 8h5M9.5 12h5M9.5 16h3" },
+  { href: "/pages", label: "Pages", icon: "M8 3h11v14H8zM5 7v14h11M11.5 7.5h4M11.5 11h4" },
   { href: "/chat", label: "Chat", icon: "M4 5h16v11H11l-4 4v-4H4z" },
 ];
 
-/** A note is part of the Notes tab. */
-const tabAt = (pathname: string) =>
-  LINKS.findIndex(({ href }) => href === pathname || (href !== "/" && pathname.startsWith(`${href}/`)));
+/** Notes and dashboards are part of the Pages tab. */
+const tabAt = (pathname: string) => {
+  const inPages = /^\/(notes|dashboards)(\/|$)/.test(pathname);
+  return LINKS.findIndex(({ href }) => href === (inPages ? "/pages" : pathname));
+};
 export const tabLabel = (pathname: string) => LINKS[tabAt(pathname)]?.label ?? "";
 
 /** Brings each tab's page in from the side its tab is on. */

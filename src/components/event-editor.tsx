@@ -8,6 +8,7 @@ import { explainEvent } from "@/lib/event-client";
 import { toEventDraft, toWhen, type EventDraft, type EventTimes } from "@/lib/event-draft";
 import { plainText } from "@/lib/page";
 import { NO_CONNECTION } from "@/lib/task-client";
+import { useDashboardNames } from "@/lib/use-dashboards";
 import { useDeleteEvent, useEvent, useUpdateEvent } from "@/lib/use-events";
 import { useTagNames } from "@/lib/use-tags";
 import { assigneeName } from "./avatar";
@@ -44,6 +45,7 @@ export function EventEditor({ id, date, today, from, onClose, onOpen }: Props) {
   const update = useUpdateEvent();
   const remove = useDeleteEvent();
   const tagNames = useTagNames();
+  const dashboardName = useDashboardNames();
 
   return (
     <ItemEditor<PlannerEvent, EventDraft>
@@ -65,11 +67,12 @@ export function EventEditor({ id, date, today, from, onClose, onOpen }: Props) {
         repeats: (v) => (v.repeats ? repeatText(v.repeats, today) : "Doesn’t repeat"),
         location: (v) => v.location || "No place",
         tagIds: (v) => tagNames(v.tagIds),
+        dashboardId: (v) => dashboardName(v.dashboardId),
         page: (v) => plainText(v.page) || "No notes",
       }}
       dates={(event, changes) => {
         if (!event.repeats) return null;
-        const everyDate = !event.date || "visibility" in changes || "repeats" in changes;
+        const everyDate = !event.date || ["visibility", "repeats", "dashboardId"].some((field) => field in changes);
         return everyDate ? ["all"] : ["one", "all"];
       }}
       news={(before, latest) => {
@@ -125,6 +128,7 @@ const LABELS: Record<keyof EventDraft, string> = {
   visibility: "Who can see it",
   location: "Place",
   tagIds: "Tags",
+  dashboardId: "Dashboard",
   page: "Notes",
   repeats: "Repeats",
 };

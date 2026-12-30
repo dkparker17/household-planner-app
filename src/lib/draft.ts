@@ -1,11 +1,11 @@
 import type { Tag, Task } from "@/server/data";
 
 /** The parts of a task a person can edit. */
-export type Draft = Pick<Task, "title" | "page" | "dueDate" | "priority" | "assigneeId" | "visibility" | "tagIds">;
+export type Draft = Pick<Task, "title" | "page" | "dueDate" | "priority" | "assigneeId" | "visibility" | "tagIds" | "dashboardId">;
 
 export function toDraft(task: Task): Draft {
-  const { title, page, dueDate, priority, assigneeId, visibility, tagIds } = task;
-  return { title, page, dueDate, priority, assigneeId, visibility, tagIds };
+  const { title, page, dueDate, priority, assigneeId, visibility, tagIds, dashboardId } = task;
+  return { title, page, dueDate, priority, assigneeId, visibility, tagIds, dashboardId };
 }
 
 const isId = (value: unknown) => typeof value === "string";

@@ -4,10 +4,12 @@ import type { ItemRef, Task } from "@/server/data";
 import { formatDay } from "@/lib/dates";
 import { toDraft, type Draft } from "@/lib/draft";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
+import { useDashboardNames } from "@/lib/use-dashboards";
 import { useTagNames } from "@/lib/use-tags";
 import { useDeleteTask, useTask, useUpdateTask } from "@/lib/use-tasks";
 import { plainText } from "@/lib/page";
 import { assigneeName } from "./avatar";
+import { DashboardField, useHome } from "./dashboard-field";
 import { ItemEditor } from "./item-editor";
 import { PageField } from "./page-field";
 import { useMembers } from "./planner-provider";
@@ -29,6 +31,7 @@ export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
   const update = useUpdateTask();
   const remove = useDeleteTask();
   const tagNames = useTagNames();
+  const dashboardName = useDashboardNames();
 
   return (
     <ItemEditor<Task, Draft>
@@ -50,6 +53,7 @@ export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
         assigneeId: (v) => assigneeName(v.assigneeId, members),
         visibility: (v) => (v.visibility === "shared" ? "Shared" : "Private"),
         tagIds: (v) => tagNames(v.tagIds),
+        dashboardId: (v) => dashboardName(v.dashboardId),
       }}
       save={async ({ id, version }, changes) => {
         const answer = await update.mutateAsync({ id, version, changes });
@@ -72,6 +76,7 @@ type FieldsProps = { draft: Draft; set: (values: Partial<Draft>) => void; task: 
 
 function TaskFields({ draft, set, task }: FieldsProps) {
   const { assigned } = useMembers();
+  const home = useHome("dashboardId", draft, set);
   const mustShare = assigned(draft.assigneeId).some((person) => !person.isViewer);
   return (
     <>
@@ -120,7 +125,13 @@ function TaskFields({ draft, set, task }: FieldsProps) {
         ownerId={task.ownerId}
         value={draft.visibility}
         mustShare={mustShare}
-        onChange={(visibility) => set({ visibility })}
+        onChange={(visibility) => home.set({ visibility })}
+      />
+      <DashboardField
+        value={draft.dashboardId}
+        onChange={(dashboardId) => home.set({ dashboardId })}
+        visibility={draft.visibility}
+        takenOutOf={home.takenOutOf}
       />
     </>
   );
@@ -134,4 +145,5 @@ const LABELS: Record<keyof Draft, string> = {
   assigneeId: "Assigned to",
   visibility: "Who can see it",
   tagIds: "Tags",
+  dashboardId: "Dashboard",
 };

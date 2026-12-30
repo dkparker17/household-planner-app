@@ -37,6 +37,23 @@ export function DueDateField({ value, onChange }: { value: string | null; onChan
   );
 }
 
+export function GoalField({ value, onChange }: { value: string; onChange: (goal: string) => void }) {
+  return (
+    <Field label="Goal (optional)">
+      {(id) => (
+        <textarea
+          id={id}
+          rows={2}
+          maxLength={500}
+          className="field field-sizing-content"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </Field>
+  );
+}
+
 type AssigneeProps = {
   value: Assignee;
   onChange: (to: Assignee) => void;

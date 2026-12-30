@@ -8,7 +8,7 @@ export type EventTimes = { allDay: boolean; start: string; end: string };
 /** The parts of an event a person can edit. */
 export type EventDraft = Pick<
   PlannerEvent,
-  "title" | "page" | "location" | "person" | "visibility" | "tagIds" | "repeats"
+  "title" | "page" | "location" | "person" | "visibility" | "tagIds" | "repeats" | "dashboardId"
 > & { when: EventTimes };
 
 const HOUR = 3_600_000;
@@ -57,6 +57,6 @@ export function toWhen({ allDay, start, end }: EventTimes, before?: EventWhen): 
 }
 
 export function toEventDraft(event: PlannerEvent): EventDraft {
-  const { title, page, location, person, visibility, tagIds, repeats } = event;
-  return { title, page, location, person, visibility, tagIds, repeats, when: toTimes(event.when) };
+  const { title, page, location, person, visibility, tagIds, repeats, dashboardId } = event;
+  return { title, page, location, person, visibility, tagIds, repeats, dashboardId, when: toTimes(event.when) };
 }
