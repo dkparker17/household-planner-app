@@ -5,6 +5,7 @@ import type { Block, StyledText } from "../../lib/page";
 import { clockIn } from "../../lib/time-zone";
 import type { Database } from "../db/types";
 import { toMarkdownText } from "../page/markdown";
+import { getDashboard, type Dashboard } from "./dashboards";
 import { getEvent, type EventWhen, type PlannerEvent } from "./events";
 import { listMembers, type Member } from "./household";
 import { listLinks, type ItemRef } from "./links";
@@ -45,7 +46,7 @@ function peopleOf(who: string | null, members: Member[]): string {
 }
 
 /** The details that have a value, in the order the file lists them. */
-function detailsOf(item: Task | PlannerEvent | Note, members: Member[]): [string, string][] {
+function detailsOf(item: Task | PlannerEvent | Note | Dashboard, members: Member[]): [string, string][] {
   if ("when" in item) {
     return [
       ["When", timeOf(item.when)],
@@ -62,7 +63,7 @@ function detailsOf(item: Task | PlannerEvent | Note, members: Member[]): [string
       ["Done", item.completedAt ? "Yes" : ""],
     ];
   }
-  return [];
+  return "goal" in item ? [["Goal", item.goal.replace(/\s+/g, " ")]] : [];
 }
 
 /** The title without anything a file system refuses. */
@@ -86,6 +87,10 @@ async function open(db: Database, viewer: Viewer, { type, id }: ItemRef, date?: 
   if (type === "note") {
     const found = await getNote(db, viewer, id);
     return found.ok ? { ok: true as const, item: found.note } : found;
+  }
+  if (type === "dashboard") {
+    const found = await getDashboard(db, viewer, id);
+    return found.ok ? { ok: true as const, item: found.dashboard } : found;
   }
   if (type !== "task") return { ok: false as const, reason: "invalid" as const };
   const found = await getTask(db, viewer, id);

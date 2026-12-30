@@ -10,7 +10,7 @@ import { TaskEditor } from "./task-editor";
 export type OpenItem = { type: "task" | "event"; id: string;  date?: string | null };
 type Props = { item: OpenItem; today: string; from: Element | null; onClose: () => void };
 
-/** The editor for a task or event. Choosing one of its links opens that item instead. A note has its own page. */
+/** The editor for a task or event. Choosing one of its links opens that item instead. A note or dashboard has its own page. */
 export function OpenedItem({ item, today, from, onClose }: Props) {
   const [current, setCurrent] = useState({ item, from });
   const router = useRouter();
@@ -21,9 +21,9 @@ export function OpenedItem({ item, today, from, onClose }: Props) {
     from: current.from,
     onClose,
     onOpen: ({ type, id }: ItemRef) => {
-      if (type !== "note") return setCurrent({ item: { type, id }, from: null });
+      if (type === "task" || type === "event") return setCurrent({ item: { type, id }, from: null });
       onClose();
-      router.push(`/notes/${id}`);
+      router.push(`/${type}s/${id}`);
     },
   };
   return type === "event" ? <EventEditor key={id} date={date} {...props} /> : <TaskEditor key={id} {...props} />;

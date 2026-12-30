@@ -1,7 +1,7 @@
-import type { EventRefusal, Refusal, TagRefusal } from "@/server/data";
+import type { DashboardRefusal, EventRefusal, Refusal, TagRefusal } from "@/server/data";
 
 type ChatReason = "already_sent" | "busy" | "daily_limit" | "chat_off" | "decided" | "expired";
-type Reason = Refusal["reason"] | EventRefusal["reason"] | TagRefusal["reason"] | ChatReason | "signed_out";
+type Reason = Refusal["reason"] | DashboardRefusal["reason"] | EventRefusal["reason"] | TagRefusal["reason"] | ChatReason | "signed_out";
 type Result = { ok: true } | { ok: false; reason: Reason };
 
 const STATUS: Record<Reason, number> = {
@@ -18,6 +18,10 @@ const STATUS: Record<Reason, number> = {
   too_long_to_repeat: 422,
   resets_dates: 409,
   must_be_shared: 422,
+  unknown_dashboard: 422,
+  private_dashboard: 422,
+  inside_itself: 422,
+  takes_out_shared: 409,
   unknown_assignee: 422,
   unknown_person: 422,
   unknown_tag: 422,

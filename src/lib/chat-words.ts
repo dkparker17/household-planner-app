@@ -57,12 +57,16 @@ const FIELDS: Record<string, string> = {
   endDate: "time",
   repeats: "how it repeats",
   repeatUntil: "how it repeats",
+  dashboardId: "dashboard",
+  parentId: "dashboard it is in",
+  icon: "icon",
+  goal: "goal",
 };
 /** Moving an event can change several fields at once, so each word is used only once. */
 const fields = (names: string[], type: Activity["itemType"]) => {
   const words = names.map((name) => FIELDS[name] ?? "").filter(Boolean);
-  // A note's page is its text, not notes about something else.
-  return listed([...new Set(words.map((word) => (type === "note" && word === "notes" ? "text" : word)))]) || "details";
+  // A note's or dashboard's page is its text, not notes about something else.
+  return listed([...new Set(words.map((word) => ((type === "note" || type === "dashboard") && word === "notes" ? "text" : word)))]) || "details";
 };
 
 /** Whether it changed single dates of a repeating event. A change to all dates can reset some, which needs no mention. */

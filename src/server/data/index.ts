@@ -12,6 +12,7 @@ import * as activity from "./activity";
 import { FROM_USER } from "./activity";
 import * as chat from "./chat";
 import { convertOldPages } from "./convert";
+import * as dashboards from "./dashboards";
 import * as events from "./events";
 import { exportItem } from "./export";
 import * as household from "./household";
@@ -167,6 +168,26 @@ export const noteApi = {
   restore: (id: string, version: unknown) => asViewer((v) => notes.restoreNote(getDb(), v, id, version as number)),
 };
 
+export const dashboardApi = {
+  list: () =>
+    asViewer(async (v) => {
+      const [dashboardList, tagList] = await Promise.all([dashboards.listDashboards(getDb(), v), tags.listTags(getDb(), v)]);
+      return { ok: true as const, dashboards: dashboardList, tags: tagList };
+    }),
+  get: (id: string) => asViewer((v) => dashboards.getDashboard(getDb(), v, id)),
+  contents: (id: string, inside: boolean) => asViewer((v) => dashboards.listContents(getDb(), v, id, { inside })),
+  create: (input: unknown) => asViewer((v) => dashboards.createDashboard(getDb(), v, input as dashboards.NewDashboard)),
+  /** `takeOut` says the person knows that making it private takes its shared items out. */
+  update: (id: string, version: unknown, changes: unknown, takeOut: unknown) =>
+    asViewer((v) =>
+      dashboards.updateDashboard(getDb(), v, id, version as number, changes as dashboards.DashboardChanges, FROM_USER, {
+        takeOut: takeOut as boolean | undefined,
+      }),
+    ),
+  remove: (id: string) => asViewer((v) => dashboards.deleteDashboard(getDb(), v, id)),
+  restore: (id: string, version: unknown) => asViewer((v) => dashboards.restoreDashboard(getDb(), v, id, version as number)),
+};
+
 export const exportApi = {
   get: (item: links.ItemRef, date?: string) => asViewer((v) => exportItem(getDb(), v, item, date)),
 };
@@ -218,6 +239,7 @@ export const chatApi = {
 export type { ChatEvent } from "../chat/answer";
 export type { Activity } from "./activity";
 export type { Confirmation, Decision, Exchange, Problem, SendRefusal } from "./chat";
+export type { Contents, Dashboard, DashboardChanges, DashboardRefusal, DashboardSummary, NewDashboard, Progress } from "./dashboards";
 export type {
   EventChanges,
   EventRefusal,

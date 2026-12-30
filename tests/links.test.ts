@@ -106,7 +106,7 @@ describe("linking", () => {
 
   it("refuses anything malformed", async () => {
     const t = await task("T");
-    for (const bad of [{ type: "dashboard", id: t.id }, { type: "task", id: "1" }, { ...ref(t), ownerId: "x" }, null]) {
+    for (const bad of [{ type: "photo", id: t.id }, { type: "task", id: "1" }, { ...ref(t), ownerId: "x" }, null]) {
       expect(await setLinked(db, alex, ref(t), bad as ItemRef, true)).toEqual({ ok: false, reason: "invalid" });
       expect(await listLinks(db, alex, bad as ItemRef)).toEqual({ ok: false, reason: "invalid" });
     }
@@ -226,7 +226,7 @@ it("keeps the rules in the database too", async () => {
   expect(await refused(row(a, a))).toBe("links_ends_in_order");
   expect(await refused(row(a, b, { householdId: stranger.householdId }))).toMatch(/_in_household$/);
   expect(await refused(row({ ...a, type: b.type }, b))).toMatch(/_in_household$/);
-  expect(await refused(row({ ...a, type: "dashboard" as "task" }, b))).toBe("links_types_known");
+  expect(await refused(row({ ...a, type: "photo" as "task" }, b))).toBe("links_types_known");
   await db.insert(links).values(row(a, b));
   expect(await refused(row(a, b))).toBe("links_pair_unique");
   await expect(db.execute(sql`update links set a_task_id = null`)).rejects.toThrow();

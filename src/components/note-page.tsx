@@ -86,7 +86,7 @@ export function NotePage({ id }: { id: string }) {
   };
 
   function open({ type, id }: ItemRef) {
-    if (type === "note") router.push(`/notes/${id}`);
+    if (type === "note" || type === "dashboard") router.push(`/${type}s/${id}`);
     else setOpened({ type, id });
   }
 

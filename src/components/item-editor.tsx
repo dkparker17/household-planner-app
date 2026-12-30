@@ -403,7 +403,7 @@ export function EditorForm<T extends Item, D extends Fields>({
       <LinksField
         item={{ type: noun, id: saved.id }}
         today={today}
-        onOpen={(link) => (page && link.type !== "note" ? onOpen(link) : leave(() => onOpen(link)))}
+        onOpen={(link) => (page && (link.type === "task" || link.type === "event") ? onOpen(link) : leave(() => onOpen(link)))}
       />
       <button
         type="button"
