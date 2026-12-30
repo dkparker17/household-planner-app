@@ -6,14 +6,16 @@ import { formatDay } from "@/lib/dates";
 import { changedFields } from "@/lib/draft";
 import { explainEvent } from "@/lib/event-client";
 import { toEventDraft, toWhen, type EventDraft, type EventTimes } from "@/lib/event-draft";
+import { plainText } from "@/lib/page";
 import { NO_CONNECTION } from "@/lib/task-client";
 import { useDeleteEvent, useEvent, useUpdateEvent } from "@/lib/use-events";
 import { useTagNames } from "@/lib/use-tags";
 import { assigneeName } from "./avatar";
 import { EventFields } from "./event-fields";
 import { ItemEditor, type Dates } from "./item-editor";
+import { PageField } from "./page-field";
 import { useMembers } from "./planner-provider";
-import { Field, NotesField } from "./task-fields";
+import { Field } from "./task-fields";
 
 type Props = {
   id: string;
@@ -62,7 +64,7 @@ export function EventEditor({ id, date, today, from, onClose, onOpen }: Props) {
         repeats: (v) => (v.repeats ? repeatText(v.repeats, today) : "Doesn’t repeat"),
         location: (v) => v.location || "No place",
         tagIds: (v) => tagNames(v.tagIds),
-        page: (v) => v.page || "No notes",
+        page: (v) => plainText(v.page) || "No notes",
       }}
       dates={(event, changes) => {
         if (!event.repeats) return null;
@@ -108,7 +110,7 @@ export function EventEditor({ id, date, today, from, onClose, onOpen }: Props) {
             <p className="text-sm text-muted">This event repeats. The times are for its first date.</p>
           )}
           <EventFields draft={draft} set={set} ownerId={event.ownerId} saved={event.when} />
-          <NotesField value={draft.page} onChange={(page) => set({ page })} />
+          <PageField value={draft.page} onChange={(page) => set({ page })} item={event} />
         </>
       )}
     />

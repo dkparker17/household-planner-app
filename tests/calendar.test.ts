@@ -65,7 +65,7 @@ const task = (id: string, dueDate: string | null, completedAt: string | null = n
   priority: "normal",
   version: 1,
   completedAt,
-  hasNotes: false,
+  hasPage: false,
   tagIds: [],
 });
 const ids = (entries: { key: string }[]) => entries.map((entry) => entry.key);

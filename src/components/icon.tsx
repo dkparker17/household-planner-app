@@ -12,6 +12,13 @@ const PATHS = {
   circle: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14",
   repeat: "M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4",
   send: "M12 19V5M6 11l6-6 6 6",
+  link: "M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6",
+  indent: "M4 5h16M11 10h9M11 14h9M4 19h16M4 9.5l3 2.5-3 2.5",
+  outdent: "M4 5h16M11 10h9M11 14h9M4 19h16M7 9.5 4 12l3 2.5",
+  table: "M4 5h16v14H4zM4 10h16M4 14.5h16M12 5v14",
+  divider: "M4 12h16M8 6h8M8 18h8",
+  undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
 };
 
 /** One icon that changes with a state, such as private to shared. The two cross over. */

@@ -7,10 +7,10 @@ import { Icon, StateIcon } from "./icon";
 import { useMembers } from "./planner-provider";
 import { TagLabel } from "./tag-chip";
 
-type Props = { visibility: TaskSummary["visibility"]; hasNotes: boolean; tagIds: string[] };
+type Props = { visibility: TaskSummary["visibility"]; hasPage: boolean; tagIds: string[] };
 
 /** The details that tasks and events both show in a list. */
-export function ItemDetails({ visibility, hasNotes, tagIds }: Props) {
+export function ItemDetails({ visibility, hasPage, tagIds }: Props) {
   const tags = useTags().filter((tag) => tagIds.includes(tag.id));
   return (
     <>
@@ -18,7 +18,7 @@ export function ItemDetails({ visibility, hasNotes, tagIds }: Props) {
         <StateIcon options={["shared", "private"]} value={visibility} />
         {visibility === "shared" ? "Shared" : "Private"}
       </span>
-      {hasNotes && (
+      {hasPage && (
         <span className="flex items-center gap-1">
           <Icon name="notes" />
           Notes

@@ -6,11 +6,13 @@ import { toDraft, type Draft } from "@/lib/draft";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
 import { useTagNames } from "@/lib/use-tags";
 import { useDeleteTask, useTask, useUpdateTask } from "@/lib/use-tasks";
+import { plainText } from "@/lib/page";
 import { assigneeName } from "./avatar";
 import { ItemEditor } from "./item-editor";
+import { PageField } from "./page-field";
 import { useMembers } from "./planner-provider";
 import { TagPicker } from "./tag-picker";
-import { AssigneeField, DueDateField, Field, NotesField, OwnerVisibility } from "./task-fields";
+import { AssigneeField, DueDateField, Field, OwnerVisibility } from "./task-fields";
 
 type Props = {
   id: string;
@@ -41,7 +43,7 @@ export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
       labels={LABELS}
       describe={{
         title: (v) => v.title,
-        notes: (v) => v.notes || "No notes",
+        page: (v) => plainText(v.page) || "No notes",
         dueDate: (v) => (v.dueDate ? formatDay(v.dueDate, today) : "No date"),
         priority: (v) => (v.priority === "high" ? "High" : "Normal"),
         assigneeId: (v) => assigneeName(v.assigneeId, members),
@@ -60,14 +62,14 @@ export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
       removing={remove.isPending}
       explain={(refusal) => explain(refusal as Parameters<typeof explain>[0])}
       news={(before, latest) => (latest.completedAt && !before.completedAt ? " It’s also been marked done." : "")}
-      fields={(draft, set, task) => <TaskFields draft={draft} set={set} ownerId={task.ownerId} />}
+      fields={(draft, set, task) => <TaskFields draft={draft} set={set} task={task} />}
     />
   );
 }
 
-type FieldsProps = { draft: Draft; set: (values: Partial<Draft>) => void; ownerId: string };
+type FieldsProps = { draft: Draft; set: (values: Partial<Draft>) => void; task: Task };
 
-function TaskFields({ draft, set, ownerId }: FieldsProps) {
+function TaskFields({ draft, set, task }: FieldsProps) {
   const { assigned } = useMembers();
   const mustShare = assigned(draft.assigneeId).some((person) => !person.isViewer);
   return (
@@ -85,7 +87,7 @@ function TaskFields({ draft, set, ownerId }: FieldsProps) {
           />
         )}
       </Field>
-      <NotesField value={draft.notes} onChange={(notes) => set({ notes })} />
+      <PageField value={draft.page} onChange={(page) => set({ page })} item={task} />
       <TagPicker value={draft.tagIds} onChange={(tagIds) => set({ tagIds })} />
       <div className="grid gap-4 sm:grid-cols-2">
         <DueDateField value={draft.dueDate} onChange={(dueDate) => set({ dueDate })} />
@@ -114,7 +116,7 @@ function TaskFields({ draft, set, ownerId }: FieldsProps) {
         )}
       </div>
       <OwnerVisibility
-        ownerId={ownerId}
+        ownerId={task.ownerId}
         value={draft.visibility}
         mustShare={mustShare}
         onChange={(visibility) => set({ visibility })}
@@ -125,7 +127,7 @@ function TaskFields({ draft, set, ownerId }: FieldsProps) {
 
 const LABELS: Record<keyof Draft, string> = {
   title: "Task",
-  notes: "Notes",
+  page: "Notes",
   dueDate: "Due",
   priority: "Priority",
   assigneeId: "Assigned to",

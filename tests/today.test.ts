@@ -4,6 +4,7 @@ import { changedFields, unsavedEdits, type Draft } from "@/lib/draft";
 import { createIdleWatcher } from "@/lib/idle";
 import { groupTasks, hasAnyTag, inView } from "@/lib/today";
 import type { TaskSummary } from "@/server/data/tasks";
+import { page } from "./helpers/page";
 
 const task = (values: Partial<TaskSummary> = {}): TaskSummary => ({
   id: crypto.randomUUID(),
@@ -15,7 +16,7 @@ const task = (values: Partial<TaskSummary> = {}): TaskSummary => ({
   priority: "normal",
   version: 1,
   completedAt: null,
-  hasNotes: false,
+  hasPage: false,
   tagIds: [],
   ...values,
 });
@@ -96,7 +97,7 @@ describe("filtering by tag", () => {
 describe("unsaved edits after a conflict", () => {
   const base: Draft = {
     title: "Milk",
-    notes: "",
+    page: [],
     dueDate: null,
     priority: "normal",
     assigneeId: null,
@@ -117,10 +118,18 @@ describe("unsaved edits after a conflict", () => {
 
   it("keeps the person's text, and ignores fields only the other person changed", () => {
     const latest = { ...base, title: "Oat milk", priority: "high" } as const;
-    expect(unsavedEdits(base, { ...base, title: "Milk x2", notes: "Two" }, latest)).toEqual({
+    expect(unsavedEdits(base, { ...base, title: "Milk x2", page: page("Two") }, latest)).toEqual({
       title: "Milk x2",
-      notes: "Two",
+      page: page("Two"),
     });
+  });
+
+  it("doesn't count the database's order of a block's fields as a change", () => {
+    const [block] = page("Milk");
+    const reordered = Object.fromEntries(Object.entries(block).reverse()) as typeof block;
+    expect(changedFields({ ...base, page: [block] }, { ...base, page: [reordered] })).toEqual({});
+    const two = page("Milk\n\nEggs");
+    expect(changedFields({ ...base, page: two }, { ...base, page: two.toReversed() })).toHaveProperty("page");
   });
 
   it("drops an edit both people made the same way", () => {
@@ -128,10 +137,10 @@ describe("unsaved edits after a conflict", () => {
   });
 
   it("keeps text through a second conflict, unless it was typed over", () => {
-    const kept = { title: "Mine", notes: "Old text" };
-    expect(unsavedEdits(base, { ...base, notes: "New text" }, { ...base, title: "Theirs" }, kept)).toEqual({
+    const kept = { title: "Mine", page: page("Old text") };
+    expect(unsavedEdits(base, { ...base, page: page("New text") }, { ...base, title: "Theirs" }, kept)).toEqual({
       title: "Mine",
-      notes: "New text",
+      page: page("New text"),
     });
   });
 });

@@ -80,8 +80,8 @@ function changeEvents(client: QueryClient, change: (events: EventSummary[]) => E
   );
 }
 
-function putEvent(client: QueryClient, { page, ...rest }: PlannerEvent) {
-  const summary = { ...rest, hasPage: page !== "" };
+function putEvent(client: QueryClient, { page, pageFormat: _format, original: _original, ...rest }: PlannerEvent) {
+  const summary = { ...rest, hasPage: page.length > 0 };
   changeEvents(client, (events) =>
     events.some((event) => itemKey(event) === itemKey(summary))
       ? events.map((event) => (itemKey(event) === itemKey(summary) ? summary : event))

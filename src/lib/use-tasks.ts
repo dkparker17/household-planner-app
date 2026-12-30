@@ -56,8 +56,8 @@ export function useTask(id: string) {
   });
 }
 
-function toSummary({ notes, ...rest }: Task): TaskSummary {
-  return { ...rest, hasNotes: notes !== "" };
+function toSummary({ page, pageFormat: _format, original: _original, ...rest }: Task): TaskSummary {
+  return { ...rest, hasPage: page.length > 0 };
 }
 
 /** The calendar has its own copy of finished tasks. */

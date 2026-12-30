@@ -1,17 +1,27 @@
 import type { Tag, Task } from "@/server/data";
 
 /** The parts of a task a person can edit. */
-export type Draft = Pick<Task, "title" | "notes" | "dueDate" | "priority" | "assigneeId" | "visibility" | "tagIds">;
+export type Draft = Pick<Task, "title" | "page" | "dueDate" | "priority" | "assigneeId" | "visibility" | "tagIds">;
 
 export function toDraft(task: Task): Draft {
-  const { title, notes, dueDate, priority, assigneeId, visibility, tagIds } = task;
-  return { title, notes, dueDate, priority, assigneeId, visibility, tagIds };
+  const { title, page, dueDate, priority, assigneeId, visibility, tagIds } = task;
+  return { title, page, dueDate, priority, assigneeId, visibility, tagIds };
 }
 
-/** Tags are a set, so the order they were chosen in is not a change. */
-function same(a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((id) => b.includes(id));
-  return a === b || JSON.stringify(a) === JSON.stringify(b);
+const isId = (value: unknown) => typeof value === "string";
+
+/** Whether two values mean the same. The order of an object's keys doesn't count: the database changes it. */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    // Tags are a set, so the order they were chosen in is not a change.
+    return a.every(isId) ? a.every((id) => b.includes(id)) : a.every((value, i) => same(value, b[i]));
+  }
+  const [one, two] = [a, b] as Record<string, unknown>[];
+  return [...new Set([...Object.keys(one), ...Object.keys(two)])].every((key) => same(one[key], two[key]));
 }
 
 /** Only the fields that differ, so saving never sends something the person didn't touch. */

@@ -115,20 +115,3 @@ export function OwnerVisibility({ ownerId, ...props }: VisibilityProps & { owner
     </p>
   );
 }
-
-export function NotesField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <Field label="Notes">
-      {(id) => (
-        <textarea
-          id={id}
-          rows={6}
-          maxLength={100_000}
-          className="field resize-y"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      )}
-    </Field>
-  );
-}

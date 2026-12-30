@@ -164,7 +164,7 @@ function AddEventForm({ title, setTitle, day, hour, onDone, onCancel }: FormProp
     <form onSubmit={submit} className="grid gap-4">
       <TitleField kind="event" value={title} onChange={setTitle} />
       <EventFields
-        draft={{ ...draft, title, page: "" }}
+        draft={{ ...draft, title, page: [] }}
         set={(values) => setDraft((current) => ({ ...current, ...values }))}
         ownerId={viewer?.id ?? ""}
       />

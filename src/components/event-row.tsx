@@ -42,7 +42,7 @@ export function EventRow({ event, today, fresh, onSeen, onOpen }: Props) {
               </span>
             )}
             {event.location && <span className="wrap-anywhere">{event.location}</span>}
-            <ItemDetails visibility={event.visibility} hasNotes={event.hasPage} tagIds={event.tagIds} />
+            <ItemDetails visibility={event.visibility} hasPage={event.hasPage} tagIds={event.tagIds} />
           </p>
         </div>
         <ItemPeople to={event.person} />
