@@ -764,6 +764,38 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** one extra request in the rare case where something would be taken out.
 
+## 81. Live blocks are drawn by our own components inside the editor
+
+**Chosen:** the editor makes an empty place for each live block, and React fills it with the same rows, calendar and cards as the other screens. The editor ignores clicks and keys inside a block, so ticking off a task there is the same action as on Today, and saves right away. The block's settings belong to the text, and are saved with it.
+
+**Rejected:** BlockNote's own React package. It adds menus we don't use, only to reach a function that takes about 60 lines here. Saving a list of tasks into the text, which would be a second copy that goes stale.
+
+**Cost:** those 60 lines depend on how BlockNote draws a block, so an update of it has to pass the browser tests. A block has no cursor in it, so "Add text above", "Move up" and "Move down" are buttons.
+
+## 82. A live block can name a tag or a person, but never an item or a dashboard
+
+**Chosen:** "This dashboard" is saved as the word `here`. The choices are this dashboard, this one with everything inside, or the whole planner. Each viewer's items are looked up for that viewer, so two people can see different tasks in the same shared block.
+
+**Rejected:** choosing any dashboard for a block. A dashboard is an item, so a shared page would hold the ID of one that may be private, and would then have to say "unavailable", which gives it away.
+
+**Cost:** a block about another dashboard has to go on that dashboard. A deleted tag, or a person who left, shows an error in that block. Ignoring the lost filter would quietly show too much. Live blocks only work on dashboards. One pasted anywhere else says so. An exported file says only what kind of block was there.
+
+## 83. A page gets the oldest format that can hold it
+
+**Chosen:** live blocks came with format 2, but only pages that have one are saved as format 2. All others stay format 1.
+
+**Why:** a tab that was open during the update can keep showing every page it understands, and says "Reload to see this" only where it has to.
+
+**Rejected:** the newest number on every save, which would ask for a reload on pages that never changed. No migration is needed either way.
+
+## 84. The text replaces a fixed list only when it shows everything in it
+
+**Chosen:** a dashboard lists its tasks, events and inner dashboards above its text. Each of those lists goes away once a block in the text shows the same things without a filter, and comes back when that block is removed or filtered.
+
+**Rejected:** hiding the lists as soon as there is any block. A task that no block shows would then be impossible to find on its own dashboard. Always showing both, which lists everything twice.
+
+**Cost:** the page above the text changes while blocks are being added.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
