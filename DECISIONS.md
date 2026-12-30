@@ -682,6 +682,26 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** a file can't be imported back. Links are only titles there.
 
+## 72. One search over notes, tasks and events
+
+**Chosen:** `search_notes` looks for words in the titles and text of all three. People don't remember whether they wrote something in a note or inside a task. Every word has to be there, in any order. The database compares plain text, so parts of words work too. It returns up to 20 items, each with the part around the word, and Claude opens one to read the rest.
+
+**Rejected:** Postgres full-text search, which needs a language, misses parts of words and codes, and is made for far more text than two people write. Searching by meaning, which needs a second AI service that would see every note. Giving Claude every note up front, which costs more with each note.
+
+**Privacy:** the search uses the same access rule as every other query, so the other person's private items are never read.
+
+**Cost:** it reads every item's text each time, which is fine for thousands of notes, not millions. It doesn't match synonyms, so Claude is told to try another word. It doesn't cover text written for only one date of a repeating event.
+
+## 73. Notes follow the same chat rules as tasks and events
+
+**Chosen:** notes go through the same code for approvals, undo and the limit of 5 changes. Deleting a note or sharing a private one waits for a button. Claude can rename or tag a note straight from a search, but has to open it before changing its text, and then changes single blocks.
+
+**An open note follows the chat.** On a computer the chat sits beside the note. When Claude changes that note, the page shows it at once if nothing is unsaved. Otherwise the typed text stays, and saving shows both versions.
+
+**The new tools go without the API's strict mode.** The API refuses every message if the strict formats are too complex together. The server checks each call either way.
+
+**Cost:** five more tools to describe in every message, which are cached.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
