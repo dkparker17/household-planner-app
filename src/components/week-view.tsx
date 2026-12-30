@@ -74,7 +74,7 @@ export function WeekView({ week, today, entries, loading, onDay, onHour, ...acti
             </button>
           ))}
           {placed.map((place) => (
-            <LaneItem key={place.entry.id} {...place} week={week} today={today} {...actions} />
+            <LaneItem key={place.entry.key} {...place} week={week} today={today} {...actions} />
           ))}
           {hidden.map(
             (count, column) =>
@@ -135,7 +135,7 @@ export function WeekView({ week, today, entries, loading, onDay, onHour, ...acti
                 className="absolute inset-0 cursor-pointer -outline-offset-2"
               />
               {placeHours(entries, day).map((block) => (
-                <HourItem key={block.entry.id} {...block} today={today} {...actions} />
+                <HourItem key={block.entry.key} {...block} today={today} {...actions} />
               ))}
             </div>
           ))}
@@ -168,7 +168,7 @@ function HourItem({ entry, top, height, column, columns, today, fresh, onSeen, o
       // The border in the panel's color keeps neighbors apart.
       className="absolute isolate flex cursor-pointer flex-col overflow-hidden rounded-control border border-surface bg-accent-soft px-1 text-left text-xs hover:underline"
     >
-      {fresh.includes(event.id) && <Pulse key={event.version} onSeen={() => onSeen(event.id)} />}
+      {fresh.includes(entry.key) && <Pulse key={event.version} onSeen={() => onSeen(entry.key)} />}
       <span className="flex w-full min-w-0 items-center gap-1 leading-5.5 font-medium">
         {event.visibility === "private" && <Icon name="private" className="size-3.5" />}
         <span className={height >= (alone ? 90 : 60) ? "line-clamp-2 wrap-anywhere" : "truncate"}>{event.title}</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { ItemRef, TaskSummary } from "@/server/data";
+import type { TaskSummary } from "@/server/data";
 import { useCalendarFilter, useCalendarView, useToday } from "@/lib/browser-state";
 import {
   datedTasks,
@@ -26,7 +26,7 @@ import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { Icon } from "./icon";
 import { MonthView } from "./month-view";
-import { OpenedItem } from "./opened-item";
+import { OpenedItem, type OpenItem } from "./opened-item";
 import { useMembers } from "./planner-provider";
 import { AddDialog } from "./quick-add";
 import { LoadProblem } from "./screen";
@@ -104,16 +104,22 @@ function CalendarView({ today, initialTasks }: { today: string; initialTasks: Ta
 
   // What was pressed to open each dialog, so it can grow out of it.
   const [openDay, setOpenDay] = useState<{ day: string; from: Element } | null>(null);
-  const [opened, setOpened] = useState<{ item: ItemRef; from: Element | null } | null>(null);
+  const [opened, setOpened] = useState<{ item: OpenItem; from: Element | null } | null>(null);
   const [adding, setAdding] = useState<{ day: string | null; hour?: number; from: Element } | null>(null);
 
   const actions = {
     fresh: [...freshEvents, ...freshTasks],
-    onSeen: (id: string) => {
-      eventSeen(id);
-      taskSeen(id);
+    onSeen: (key: string) => {
+      eventSeen(key);
+      taskSeen(key);
     },
-    onOpen: (entry: Entry, from: Element | null) => setOpened({ item: { type: entry.kind, id: entry.id }, from }),
+    onOpen: (entry: Entry, from: Element | null) => {
+      const item: OpenItem =
+        entry.kind === "event"
+          ? { type: "event", id: entry.event.id, date: entry.event.date }
+          : { type: "task", id: entry.task.id };
+      setOpened({ item, from });
+    },
   };
   const shared = { today, entries, loading: calendar.isPending, ...actions };
   const showDay = (day: string, from: Element) => setOpenDay({ day, from });

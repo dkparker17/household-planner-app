@@ -1,7 +1,7 @@
 "use client";
 
 import type { EventSummary } from "@/server/data";
-import { eventTime } from "@/lib/calendar";
+import { EVERY, eventTime } from "@/lib/calendar";
 import { originalTime } from "@/lib/time-zone";
 import { Icon } from "./icon";
 import { ItemDetails, ItemPeople, Pulse } from "./item-details";
@@ -35,6 +35,12 @@ export function EventRow({ event, today, fresh, onSeen, onOpen }: Props) {
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <span className="font-medium text-ink">{eventTime(event, today)}</span>
             {planned && <span>{planned}</span>}
+            {event.repeats && (
+              <span className="flex items-center gap-1">
+                <Icon name="repeat" />
+                {EVERY[event.repeats.every]}
+              </span>
+            )}
             {event.location && <span className="wrap-anywhere">{event.location}</span>}
             <ItemDetails visibility={event.visibility} hasNotes={event.hasPage} tagIds={event.tagIds} />
           </p>

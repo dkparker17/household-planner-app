@@ -53,7 +53,7 @@ export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
         return answer.ok ? undefined : answer;
       }}
       saving={update.isPending}
-      remove={async (id) => {
+      remove={async ({ id }) => {
         const answer = await remove.mutateAsync(id);
         return answer.ok ? undefined : answer;
       }}

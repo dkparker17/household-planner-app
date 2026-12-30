@@ -1,7 +1,9 @@
 "use client";
 
-import type { ItemRef, PlannerEvent } from "@/server/data";
+import type { ItemRef, PlannerEvent, Which } from "@/server/data";
+import { repeatText } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
+import { changedFields } from "@/lib/draft";
 import { explainEvent } from "@/lib/event-client";
 import { toEventDraft, toWhen, type EventDraft, type EventTimes } from "@/lib/event-draft";
 import { NO_CONNECTION } from "@/lib/task-client";
@@ -9,12 +11,14 @@ import { useDeleteEvent, useEvent, useUpdateEvent } from "@/lib/use-events";
 import { useTagNames } from "@/lib/use-tags";
 import { assigneeName } from "./avatar";
 import { EventFields } from "./event-fields";
-import { ItemEditor } from "./item-editor";
+import { ItemEditor, type Dates } from "./item-editor";
 import { useMembers } from "./planner-provider";
 import { Field, NotesField } from "./task-fields";
 
 type Props = {
   id: string;
+  /** The date pressed, or null for an event that happens once or was opened as a whole. */
+  date: string | null;
   today: string;
   from: Element | null;
   onClose: () => void;
@@ -32,9 +36,9 @@ function describeTimes({ allDay, start, end }: EventTimes, today: string): strin
   return `${allDay ? "All day, " : ""}${say(start)} – ${say(end)}`;
 }
 
-export function EventEditor({ id, today, from, onClose, onOpen }: Props) {
+export function EventEditor({ id, date, today, from, onClose, onOpen }: Props) {
   const { members } = useMembers();
-  const { data: answer, isError } = useEvent(id);
+  const { data: answer, isError } = useEvent(id, date);
   const update = useUpdateEvent();
   const remove = useDeleteEvent();
   const tagNames = useTagNames();
@@ -55,21 +59,32 @@ export function EventEditor({ id, today, from, onClose, onOpen }: Props) {
         when: (v) => describeTimes(v.when, today),
         person: (v) => assigneeName(v.person, members),
         visibility: (v) => (v.visibility === "shared" ? "Shared" : "Private"),
+        repeats: (v) => (v.repeats ? repeatText(v.repeats, today) : "Doesn’t repeat"),
         location: (v) => v.location || "No place",
         tagIds: (v) => tagNames(v.tagIds),
         page: (v) => v.page || "No notes",
       }}
-      save={async (event, { when, ...changes }) => {
+      dates={(event, changes) => {
+        if (!event.repeats) return null;
+        const everyDate = !event.date || "visibility" in changes || "repeats" in changes;
+        return everyDate ? ["all"] : ["one", "all"];
+      }}
+      news={(before, latest) => {
+        const same = Object.keys(changedFields(toEventDraft(before), toEventDraft(latest))).length === 0;
+        return latest.date && same ? " The change was to another date." : "";
+      }}
+      save={async (event, { when, ...changes }, dates) => {
         const answer = await update.mutateAsync({
           id: event.id,
           version: event.version,
           changes: { ...changes, ...(when && { when: toWhen(when, event.when) }) },
+          dates: toWhich(event, dates),
         });
         return answer.ok ? undefined : answer;
       }}
       saving={update.isPending}
-      remove={async (id) => {
-        const answer = await remove.mutateAsync(id);
+      remove={async (event, dates) => {
+        const answer = await remove.mutateAsync({ id: event.id, dates: toWhich(event, dates) });
         return answer.ok ? undefined : answer;
       }}
       removing={remove.isPending}
@@ -89,6 +104,9 @@ export function EventEditor({ id, today, from, onClose, onOpen }: Props) {
               />
             )}
           </Field>
+          {event.repeats && !event.date && (
+            <p className="text-sm text-muted">This event repeats. The times are for its first date.</p>
+          )}
           <EventFields draft={draft} set={set} ownerId={event.ownerId} saved={event.when} />
           <NotesField value={draft.page} onChange={(page) => set({ page })} />
         </>
@@ -105,4 +123,12 @@ const LABELS: Record<keyof EventDraft, string> = {
   location: "Place",
   tagIds: "Tags",
   page: "Notes",
+  repeats: "Repeats",
 };
+
+/** Says which dates to change. "All" includes the date that was open, because the times typed are for that one. */
+function toWhich({ date }: PlannerEvent, dates: Dates | undefined): Which | undefined {
+  if (!dates) return undefined;
+  if (dates.scope === "one") return { scope: "one", date: date! };
+  return { scope: "all", date: date ?? undefined, reset: dates.reset };
+}

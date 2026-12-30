@@ -6,6 +6,7 @@ import type {
   NewEvent,
   PlannerEvent,
   TaskSummary,
+  Which,
 } from "@/server/data";
 import { send, type SignedOut } from "./task-client";
 
@@ -14,13 +15,16 @@ export type CalendarItems = { events: EventSummary[]; finished: TaskSummary[] };
 
 export const eventClient = {
   calendar: ({ from, to }: Days) => send<CalendarItems, EventRefusal>("GET", `/calendar?from=${from}&to=${to}`),
-  get: (id: string) => send<{ event: PlannerEvent }, EventRefusal>("GET", `/events/${id}`),
+  /** With a date, a repeating event as it is on that date. */
+  get: (id: string, date: string | null) =>
+    send<{ event: PlannerEvent }, EventRefusal>("GET", `/events/${id}${date ? `?date=${date}` : ""}`),
   create: (event: NewEvent) => send<{ event: PlannerEvent }, EventRefusal>("POST", "/events", event),
-  update: (id: string, version: number, changes: EventChanges) =>
-    send<{ event: PlannerEvent }, EventRefusal>("PATCH", `/events/${id}`, { version, changes }),
-  remove: (id: string) => send<{ event: PlannerEvent }, EventRefusal>("DELETE", `/events/${id}`, {}),
-  restore: (id: string, version: number) =>
-    send<{ event: PlannerEvent }, EventRefusal>("POST", `/events/${id}/undo`, { version }),
+  update: (id: string, version: number, changes: EventChanges, dates?: Which) =>
+    send<{ event: PlannerEvent }, EventRefusal>("PATCH", `/events/${id}`, { version, changes, dates }),
+  remove: (id: string, dates?: Which) =>
+    send<{ event: PlannerEvent }, EventRefusal>("DELETE", `/events/${id}`, { dates }),
+  restore: (id: string, version: number, date?: string) =>
+    send<{ event: PlannerEvent }, EventRefusal>("POST", `/events/${id}/undo`, { version, date }),
 };
 
 const EXPLANATIONS: Record<(EventRefusal | SignedOut)["reason"], string> = {
@@ -28,10 +32,10 @@ const EXPLANATIONS: Record<(EventRefusal | SignedOut)["reason"], string> = {
   conflict: "This event has changed since you last saw it.",
   invalid: "That couldn’t be saved. Check what you entered.",
   owner_only: "Only the person who added this event can change who sees it.",
-  must_be_shared: "Only an event just for you can be private.",
+  must_be_shared: "Only an event just for you can be private. If it repeats, that means on every date.",
   unknown_person: "That person isn’t in this household.",
   unknown_tag: "One of those tags has been deleted. Check the tags and save again.",
-  ends_before_start: "The end has to be after the start.",
+  ends_before_start: "Check the dates: it can’t end before it starts.",
   which_dates: "This event repeats. Reload the page to choose which dates to change.",
   all_dates_only: "Who can see it, and how it repeats, are the same for every date.",
   too_long_to_repeat: "Each one has to be over before the next begins.",

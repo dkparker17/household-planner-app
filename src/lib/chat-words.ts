@@ -50,10 +50,13 @@ const FIELDS: Record<string, string> = {
   timeZone: "time",
   startDate: "time",
   endDate: "time",
+  repeats: "how it repeats",
+  repeatUntil: "how it repeats",
 };
 /** Moving an event can change several fields at once, so each word is used only once. */
 const fields = (names: string[]) =>
-  listed([...new Set(names.map((name) => FIELDS[name] ?? "").filter(Boolean))]) || "details";
+  // Changes to all dates can reset some, which needs no mention.
+  names.length === 1 && names[0] === "dates" ? "one date" : listed([...new Set(names.map((name) => FIELDS[name] ?? "").filter(Boolean))]) || "details";
 
 export type ChangeLine = { id: string; what: string; title: string; undone: boolean };
 

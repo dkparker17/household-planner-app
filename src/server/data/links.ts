@@ -1,11 +1,12 @@
 import "server-only";
 import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import type { Repeats } from "../../lib/repeats";
 import { activityLog, events, LINKABLE, links, tasks } from "../db/schema";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
 import { FROM_USER, record, type Origin, type Tx } from "./activity";
-import { toWhen, type EventWhen } from "./events";
+import { toRepeats, toWhen, type EventWhen } from "./events";
 import { isUntouched, sinceUndo } from "./items";
 import { bothEndsAccessibleTo, ends, joinEnd } from "./link-ends";
 import type { Viewer } from "./viewer";
@@ -19,7 +20,8 @@ type LinkRow = typeof links.$inferSelect;
 /** What a list of links shows about the item at the other end. */
 export type LinkedItem = { id: string; title: string; visibility: "private" | "shared" } & (
   | { type: "task"; dueDate: string | null; completed: boolean }
-  | { type: "event"; when: EventWhen }
+  /** A repeating event is linked as a whole, so `when` is its first date. */
+  | { type: "event"; when: EventWhen; repeats: Repeats | null }
 );
 export type LinkRefusal = { ok: false; reason: "invalid" | "not_found" };
 /** `changed` is false when it was already that way, and so there is nothing to undo. */
@@ -46,6 +48,7 @@ const fromEvent = (event: typeof events.$inferSelect): LinkedItem => ({
   title: event.title,
   visibility: event.visibility,
   when: toWhen(event),
+  repeats: toRepeats(event),
 });
 
 /** The IDs of what an item is linked to, before anyone's access is checked. Never send these out. */

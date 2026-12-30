@@ -1,6 +1,6 @@
 "use client";
 
-import { useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { ItemRef } from "@/server/data";
 import { changedFields, knownTags, unsavedEdits } from "@/lib/draft";
 import { NO_CONNECTION } from "@/lib/task-client";
@@ -12,7 +12,9 @@ import { SkeletonForm } from "./skeleton";
 
 type Item = { id: string; version: number };
 type Fields = { tagIds: string[] };
-type Refused = { ok: false; reason: string };
+type Refused = { ok: false; reason: string; count?: number };
+/** Which dates of a repeating event. `reset` accepts that dates changed on their own go back to normal. */
+export type Dates = { scope: "one" | "all"; reset?: boolean };
 
 /** What differs between a task and an event. Everything about saving safely is the same. */
 type Kind<T extends Item, D extends Fields> = {
@@ -21,10 +23,12 @@ type Kind<T extends Item, D extends Fields> = {
   labels: Record<keyof D, string>;
   describe: { [Field in keyof D]: (draft: D) => string };
   /** Undefined if the save worked. Otherwise the latest version, or why it was refused. */
-  save: (item: T, changes: Partial<D>) => Promise<{ latest: T } | Refused | undefined>;
+  save: (item: T, changes: Partial<D>, dates?: Dates) => Promise<{ latest: T } | Refused | undefined>;
   saving: boolean;
-  remove: (id: string) => Promise<Refused | undefined>;
+  remove: (item: T, dates?: Dates) => Promise<Refused | undefined>;
   removing: boolean;
+  /** For a repeating event, which dates these changes can be for. The person is always asked. */
+  dates?: (item: T, changes: Partial<D>) => Dates["scope"][] | null;
   explain: (refusal: Refused) => string;
   /** Anything else worth saying when it changed while open. */
   news?: (before: T, latest: T) => string;
@@ -79,6 +83,44 @@ function Message({ children, onClose }: { children: React.ReactNode; onClose: ()
   );
 }
 
+/** Takes the place of the buttons, and of the focus on the one just pressed. */
+function Question({ text, children }: { text: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current?.focus({ preventScroll: true }), [text]);
+  return (
+    <div
+      ref={ref}
+      role="group"
+      aria-label={text}
+      tabIndex={-1}
+      // Stays at the bottom of the dialog, because it can be taller than the buttons it replaces.
+      className="arrive sticky -bottom-gutter -mx-gutter -mb-gutter grid gap-3 border-t border-line bg-surface p-gutter outline-none"
+    >
+      <p>{text}</p>
+      <div className="flex flex-wrap items-center justify-end gap-3">{children}</div>
+    </div>
+  );
+}
+
+/** What is waiting for an answer. `reset` counts the dates that would go back to normal. */
+type Asking = { act: "save" | "delete"; scopes: Dates["scope"][]; reset?: number };
+
+function askWhich({ act, scopes, reset }: Asking): string {
+  if (reset) {
+    return `${reset === 1 ? "1 date" : `${reset} dates`} changed or deleted separately will be reset.`;
+  }
+  if (scopes.includes("one")) return `${act === "save" ? "Change" : "Delete"} only this one, or all dates, including past ones?`;
+  return act === "save"
+    ? "This changes all dates, including past ones."
+    : "This deletes all dates, including past ones.";
+}
+
+function answerLabel({ act, scopes, reset }: Asking, scope: Dates["scope"]): string {
+  if (reset) return "Reset and save";
+  if (scopes.length > 1) return scope === "one" ? "Only this one" : "All dates";
+  return act === "save" ? "Change all" : "Delete all";
+}
+
 type FormProps<T extends Item, D extends Fields> = {
   ref: React.Ref<Closer>;
   item: T;
@@ -107,30 +149,57 @@ function EditorForm<T extends Item, D extends Fields>({
   /** Where to go once unsaved changes are discarded. */
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
 
-  const set = (values: Partial<D>) => setDraft((current) => ({ ...current, ...values }));
+  const form = useRef<HTMLFormElement>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [answered, setAnswered] = useState<Dates["scope"] | null>(null);
+
+  function set(values: Partial<D>) {
+    setDraft((current) => ({ ...current, ...values }));
+    setAsking(null); // The question was about what was typed before.
+  }
   const changes = changedFields(toDraft(saved), draft);
   const hasChanges = Object.keys(changes).length > 0;
   const hasKept = Object.keys(kept).length > 0;
   const busy = kind.saving || kind.removing;
 
   function leave(go: () => void) {
+    setAsking(null);
     if ((hasChanges || hasKept) && !leaving && !unavailable) setLeaving({ go });
     else go();
   }
   const requestClose = () => leave(onClose);
   useImperativeHandle(ref, () => ({ requestClose }));
 
-  async function save(event: React.FormEvent) {
+  function submit(event: React.FormEvent) {
     event.preventDefault();
-    const dialog = (event.currentTarget as HTMLElement).closest("dialog");
     if (busy) return;
     if (!hasChanges) return onClose();
+    const scopes = kind.dates?.(saved, changes);
+    if (scopes) setAsking({ act: "save", scopes });
+    else void save();
+  }
+
+  function pressDelete() {
+    const scopes = kind.dates?.(saved, {});
+    if (scopes) setAsking({ act: "delete", scopes });
+    else void deleteItem();
+  }
+
+  function answer(scope: Dates["scope"]) {
+    setAnswered(scope);
+    if (asking?.act === "delete") void deleteItem({ scope });
+    else void save({ scope, reset: asking?.reset !== undefined });
+  }
+
+  async function save(dates?: Dates) {
     setProblem("");
     const sent = changes.tagIds ? { ...changes, tagIds: knownTags(changes.tagIds, tags) } : changes;
     try {
-      const answer = await kind.save(saved, sent);
+      const answer = await kind.save(saved, sent, dates);
       if (!answer) return onClose();
+      setAsking(null);
       if (!("latest" in answer)) {
+        if (answer.count) return setAsking({ act: "save", scopes: ["all"], reset: answer.count });
         return answer.reason === "not_found" ? setUnavailable(true) : setProblem(kind.explain(answer));
       }
 
@@ -140,20 +209,23 @@ function EditorForm<T extends Item, D extends Fields>({
       setKept(unsavedEdits(toDraft(saved), draft, toDraft(latest), kept));
       setSaved(latest);
       setDraft(toDraft(latest));
-      dialog?.scrollTo({ top: 0 }); // Save is at the bottom, and the explanation is at the top.
+      form.current?.closest("dialog")?.scrollTo({ top: 0 }); // Save is at the bottom, and the explanation is at the top.
     } catch {
+      setAsking(null);
       setProblem(`${NO_CONNECTION} Your text is still here.`);
     }
   }
 
-  async function deleteItem() {
+  async function deleteItem(dates?: Dates) {
     setProblem("");
     try {
-      const refusal = await kind.remove(saved.id);
-      if (!refusal) onClose();
-      else if (refusal.reason === "not_found") setUnavailable(true);
+      const refusal = await kind.remove(saved, dates);
+      if (!refusal) return onClose();
+      setAsking(null);
+      if (refusal.reason === "not_found") setUnavailable(true);
       else setProblem(kind.explain(refusal));
     } catch {
+      setAsking(null);
       setProblem(NO_CONNECTION);
     }
   }
@@ -170,7 +242,7 @@ function EditorForm<T extends Item, D extends Fields>({
   }
 
   return (
-    <form onSubmit={save} className="arrive grid gap-4">
+    <form ref={form} onSubmit={submit} className="arrive grid gap-4">
       {conflict && (
         <div role="alert" className="grid gap-3 rounded-panel bg-accent-soft p-panel text-sm">
           <p>{conflict}</p>
@@ -216,9 +288,26 @@ function EditorForm<T extends Item, D extends Fields>({
             Keep editing
           </Button>
         </div>
+      ) : asking ? (
+        <Question text={askWhich(asking)}>
+          <Button className="mr-auto" disabled={busy} onClick={() => setAsking(null)}>
+            Back
+          </Button>
+          {asking.scopes.map((scope, index) => (
+            <Button
+              key={scope}
+              look={asking.act === "delete" ? "danger" : index === 0 ? "primary" : "secondary"}
+              busy={busy && answered === scope}
+              disabled={busy}
+              onClick={() => answer(scope)}
+            >
+              {answerLabel(asking, scope)}
+            </Button>
+          ))}
+        </Question>
       ) : (
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={deleteItem}>
+          <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={pressDelete}>
             Delete
           </Button>
           <Button onClick={requestClose}>Cancel</Button>

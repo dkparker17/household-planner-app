@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import type { Assignee, Task } from "@/server/data";
+import { EVERY } from "@/lib/calendar";
 import { formatDay, localDate } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
 import { explainEvent } from "@/lib/event-client";
@@ -129,6 +130,7 @@ const newEvent = (day: string | null, hour?: number): Omit<EventDraft, "title" |
   visibility: "shared",
   location: "",
   tagIds: [],
+  repeats: null,
 });
 
 function AddEventForm({ title, setTitle, day, hour, onDone, onCancel }: FormProps) {
@@ -147,8 +149,9 @@ function AddEventForm({ title, setTitle, day, hour, onDone, onCancel }: FormProp
     try {
       const answer = await create.mutateAsync({ ...rest, title, when: toWhen(when), tagIds: knownTags(tagIds, tags) });
       if (!answer.ok) return setProblem(explainEvent(answer));
+      const repeats = rest.repeats ? `, then ${EVERY[rest.repeats.every].toLowerCase()}` : "";
       // It may be on a day that isn't on screen, so say which.
-      toast(`Added “${answer.event.title}” on ${formatDay(when.start.slice(0, 10), localDate(new Date()))}`);
+      toast(`Added “${answer.event.title}” on ${formatDay(when.start.slice(0, 10), localDate(new Date()))}${repeats}`);
       setTitle("");
       setDraft(newEvent(day, hour));
       onDone?.();

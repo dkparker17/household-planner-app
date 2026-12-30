@@ -20,15 +20,15 @@ export function DayList({ entries, day, today, fresh, onSeen, onOpen }: ListProp
       {entries.map((entry) => {
         const props = {
           today,
-          fresh: fresh.includes(entry.id),
-          onSeen: () => onSeen(entry.id),
+          fresh: fresh.includes(entry.key),
+          onSeen: () => onSeen(entry.key),
           onOpen: (from: Element | null) => onOpen(entry, from),
         };
         return entry.kind === "event" ? (
-          <EventRow key={entry.id} event={entry.event} {...props} />
+          <EventRow key={entry.key} event={entry.event} {...props} />
         ) : (
           // Finished tasks stay here, crossed out, so nothing folds away.
-          <TaskRow key={entry.id} task={entry.task} day={day} leaving={false} onDone={() => {}} {...props} />
+          <TaskRow key={entry.key} task={entry.task} day={day} leaving={false} onDone={() => {}} {...props} />
         );
       })}
     </ul>

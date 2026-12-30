@@ -310,3 +310,10 @@ it("keeps links when an item is edited", async () => {
   expect(await linked(e)).toEqual(["T2"]);
   expect(await getEvent(db, sam, e.id)).toMatchObject({ event: { version: 1 } });
 });
+
+it("links a repeating event as a whole, and says how it repeats", async () => {
+  const repeats = { every: "week", until: null } as const;
+  const [t, e] = [await task("T"), await event("Piano", { repeats })];
+  await set(t, e);
+  expect(await listLinks(db, sam, { type: t.type, id: t.id })).toMatchObject({ links: [{ id: e.id, repeats }] });
+});

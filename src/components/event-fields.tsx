@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import type { EventWhen, Person } from "@/server/data";
+import { EVERY } from "@/lib/calendar";
 import { moveStart, type EventDraft, type EventTimes } from "@/lib/event-draft";
+import type { Repeats } from "@/lib/repeats";
 import { originalTime } from "@/lib/time-zone";
 import { assigneeName, firstName } from "./avatar";
 import { useMembers } from "./planner-provider";
@@ -81,6 +83,57 @@ function WhenFields({ value, onChange }: { value: EventTimes; onChange: (value: 
   );
 }
 
+type RepeatProps = { value: Repeats | null; start: string; onChange: (value: Repeats | null) => void };
+
+function RepeatFields({ value, start, onChange }: RepeatProps) {
+  const [month, day] = [start.slice(5, 7), Number(start.slice(8, 10))];
+  const endsMonth = (value?.every === "month" && day > 28) || (value?.every === "year" && month === "02" && day === 29);
+  return (
+    <div>
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <Field label="Repeats">
+          {(id) => (
+            <select
+              id={id}
+              className="field"
+              value={value?.every ?? ""}
+              onChange={(event) => {
+                const every = event.target.value as Repeats["every"] | "";
+                onChange(every ? { every, until: value?.until ?? null } : null);
+              }}
+            >
+              <option value="">Doesn’t repeat</option>
+              {Object.entries(EVERY).map(([every, name]) => (
+                <option key={every} value={every}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        {value && (
+          <div className="arrive">
+            <Field label="Last date (optional)">
+              {(id) => (
+                <input
+                  id={id}
+                  type="date"
+                  min="2000-01-01"
+                  max="2100-12-31"
+                  className="field"
+                  value={value.until ?? ""}
+                  onChange={(event) => onChange({ ...value, until: event.target.value || null })}
+                />
+              )}
+            </Field>
+          </div>
+        )}
+      </div>
+      {endsMonth && <p className="mt-1 text-sm text-muted">In a shorter month, it falls on the last day.</p>}
+    </div>
+  );
+}
+
 type Props = {
   draft: EventDraft;
   set: (values: Partial<EventDraft>) => void;
@@ -116,6 +169,7 @@ export function EventFields({ draft, set, ownerId, saved }: Props) {
           <p className="mt-1 text-sm text-muted">These times are where you are now. It starts at {planned}.</p>
         )}
       </div>
+      <RepeatFields value={draft.repeats} start={draft.when.start} onChange={(repeats) => set({ repeats })} />
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field label="Who it’s for">
           {(id) => (

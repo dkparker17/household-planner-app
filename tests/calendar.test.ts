@@ -15,6 +15,7 @@ import {
   periodOf,
   placeHours,
   placeWeek,
+  repeatText,
   toEntries,
   weekOf,
 } from "@/lib/calendar";
@@ -67,7 +68,7 @@ const task = (id: string, dueDate: string | null, completedAt: string | null = n
   hasNotes: false,
   tagIds: [],
 });
-const ids = (entries: { id: string }[]) => entries.map((entry) => entry.id);
+const ids = (entries: { key: string }[]) => entries.map((entry) => entry.key);
 
 describe("months", () => {
   it("covers every day of any month in whole weeks from Sunday", () => {
@@ -217,7 +218,7 @@ describe("placing a day's hours", () => {
   const at = (from: string, to: string) => timed(`${from}:00-06:00`, `${to}:00-06:00`);
   const today = (id: string, from: string, to: string) => event(id, at(`${day}T${from}`, `${day}T${to}`));
   const place = (events: EventSummary[], on = day) =>
-    placeHours(toEntries(events, []), on).map(({ entry, ...block }) => ({ id: entry.id, ...block }));
+    placeHours(toEntries(events, []), on).map(({ entry, ...block }) => ({ id: entry.key, ...block }));
 
   it("gives an event alone the full width, and lets events that only touch keep it", () => {
     expect(place([today("a", "09:00", "10:00"), today("b", "10:00", "11:30")])).toEqual([
@@ -272,7 +273,7 @@ describe("placing a day's hours", () => {
       [task("rent", day)],
     );
     expect(ids(entries.filter(inHours))).toEqual(["call"]);
-    expect(placeHours(entries, day).map((block) => block.entry.id)).toEqual(["call"]);
+    expect(placeHours(entries, day).map((block) => block.entry.key)).toEqual(["call"]);
   });
 });
 
@@ -363,5 +364,32 @@ describe("events on Today", () => {
   it("points out a new event", () => {
     const first = event("a", allDay("2027-01-14"));
     expect(changedSince([first], [first, event("b", allDay("2027-01-14"))])).toEqual(["b"]);
+  });
+});
+
+describe("dates of a repeating event", () => {
+  const weekly = { every: "week", until: null } as const;
+  const on = (day: string, more: Partial<EventSummary> = {}) =>
+    event("piano", allDay(day), { date: day, repeats: weekly, ...more });
+
+  it("tells them apart, even when one was moved onto another", () => {
+    const entries = toEntries([on("2027-01-05"), { ...on("2027-01-12"), when: allDay("2027-01-05") }], []);
+    expect(new Set(ids(onDay(entries, "2027-01-05"))).size).toBe(2);
+  });
+
+  it("points out only the date that changed, though they share a version", () => {
+    const before = [on("2027-01-05"), on("2027-01-12")];
+    const now = [on("2027-01-05", { version: 2 }), on("2027-01-12", { version: 2, title: "Exam" })];
+    expect(changedSince(before, now)).toEqual(["piano 2027-01-12"]);
+  });
+
+  it("points out every date when all of them changed", () => {
+    const now = ["2027-01-05", "2027-01-12"].map((day) => on(day, { version: 2, location: "Hall" }));
+    expect(changedSince([on("2027-01-05"), on("2027-01-12")], now)).toHaveLength(2);
+  });
+
+  it("says how it repeats", () => {
+    expect(repeatText(weekly, "2027-01-01")).toBe("Every week");
+    expect(repeatText({ every: "year", until: "2027-03-03" }, "2027-01-01")).toMatch(/^Every year until .*Mar 3/);
   });
 });

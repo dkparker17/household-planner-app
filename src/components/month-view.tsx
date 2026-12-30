@@ -1,6 +1,6 @@
 "use client";
 
-import { eventTime, monthWeeks, onDay, placeWeek, shortTime, type Entry, type Placed } from "@/lib/calendar";
+import { EVERY, eventTime, monthWeeks, onDay, placeWeek, shortTime, type Entry, type Placed } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
 import type { Member } from "@/server/data";
 import { Avatar, assigneeName } from "./avatar";
@@ -12,7 +12,7 @@ const LANES = 3; // Also the number of rows in the grid below, between the dates
 
 export type EntryActions = {
   fresh: string[];
-  onSeen: (id: string) => void;
+  onSeen: (key: string) => void;
   onOpen: (entry: Entry, from: Element | null) => void;
 };
 type Props = EntryActions & {
@@ -65,7 +65,7 @@ export function MonthView({ month, today, entries, loading, onDay: openDay, ...a
               </div>
               <div className="pointer-events-none relative grid grid-cols-7 grid-rows-[2.25rem_repeat(3,1.5rem)_1.5rem] gap-y-0.5 pb-1">
                 {placed.map((place) => (
-                  <LaneItem key={place.entry.id} {...place} week={week} today={today} {...actions} />
+                  <LaneItem key={place.entry.key} {...place} week={week} today={today} {...actions} />
                 ))}
                 {hidden.map(
                   (count, column) =>
@@ -103,7 +103,8 @@ export function describeEntry(entry: Entry, today: string, members: Member[]): s
   const item = entry.kind === "event" ? entry.event : entry.task;
   const to = entry.kind === "event" ? entry.event.person : entry.task.assigneeId;
   const kind = entry.kind === "event" ? eventTime(entry.event, today) : entry.task.completedAt ? "finished task" : "task";
-  return [item.title, kind, to && `for ${assigneeName(to, members)}`, item.visibility].filter(Boolean).join(", ");
+  const repeats = entry.kind === "event" && entry.event.repeats;
+  return [item.title, kind, repeats && EVERY[repeats.every].toLowerCase(), to && `for ${assigneeName(to, members)}`, item.visibility].filter(Boolean).join(", ");
 }
 
 type ItemProps = Placed & EntryActions & { week: string[]; today: string };
@@ -127,7 +128,7 @@ export function LaneItem({ entry, column, span, lane, week, today, fresh, onSeen
       style={{ gridColumn: `${column + 1} / span ${span}`, gridRow: lane + 2 }}
       className={`pointer-events-auto relative isolate flex min-w-0 cursor-pointer items-center gap-1 rounded-control px-1.5 text-left text-xs hover:bg-accent-soft ${ends} ${bar ? "bg-accent-soft font-medium hover:underline" : ""} ${done ? "text-muted" : ""}`}
     >
-      {fresh.includes(entry.id) && <Pulse key={item.version} onSeen={() => onSeen(entry.id)} />}
+      {fresh.includes(entry.key) && <Pulse key={item.version} onSeen={() => onSeen(entry.key)} />}
       {entry.kind === "task" && <Icon name={done ? "check" : "circle"} className="size-3.5" />}
       {item.visibility === "private" && <Icon name="private" className="size-3.5" />}
       {timed && <span className="hidden shrink-0 text-muted @min-[45rem]:inline">{shortTime(timed.startsAt)}</span>}

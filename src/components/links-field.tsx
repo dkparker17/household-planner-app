@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ItemRef, LinkedItem } from "@/server/data";
-import { dayAndTime } from "@/lib/calendar";
+import { dayAndTime, repeatText } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
 import { NO_CONNECTION } from "@/lib/task-client";
 import { explainLink, useFindToLink, useLinks, useSetLinked } from "@/lib/use-links";
@@ -169,7 +169,9 @@ function Choice({ item, today, disabled, onChoose }: ChoiceProps) {
   const done = item.type === "task" && item.completed;
   const about =
     item.type === "event"
-      ? dayAndTime(item.when, today)
+      ? item.repeats
+        ? repeatText(item.repeats, today)
+        : dayAndTime(item.when, today)
       : done
         ? "Done"
         : item.dueDate

@@ -11,8 +11,10 @@ import {
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useToast } from "@/components/toasts";
-import type { Days, EventChanges, EventSummary, NewEvent, PlannerEvent } from "@/server/data";
+import type { Days, EventChanges, EventSummary, NewEvent, PlannerEvent, Which } from "@/server/data";
 import { useInUse } from "./browser-state";
+import { itemKey } from "./calendar";
+import { formatDay, localDate } from "./dates";
 import { eventClient, explainEvent, type CalendarItems } from "./event-client";
 import { CALENDAR, saveOptions, SAVING } from "./refresh";
 import { NO_CONNECTION, SignedOutError } from "./task-client";
@@ -59,11 +61,11 @@ export function useCalendarAhead(ranges: Days[]) {
   }, [client, key]);
 }
 
-/** One event with its notes. Never refreshed while open, so it can't disturb typing. */
-export function useEvent(id: string) {
+/** One event with its notes, or one date of a repeating event. Never refreshed while open, so it can't disturb typing. */
+export function useEvent(id: string, date: string | null) {
   return useQuery({
-    queryKey: ["event", id],
-    queryFn: () => eventClient.get(id),
+    queryKey: ["event", id, date],
+    queryFn: () => eventClient.get(id, date),
     staleTime: Infinity,
     gcTime: 0,
     refetchOnReconnect: false,
@@ -81,22 +83,33 @@ function changeEvents(client: QueryClient, change: (events: EventSummary[]) => E
 function putEvent(client: QueryClient, { page, ...rest }: PlannerEvent) {
   const summary = { ...rest, hasPage: page !== "" };
   changeEvents(client, (events) =>
-    events.some((event) => event.id === summary.id)
-      ? events.map((event) => (event.id === summary.id ? summary : event))
+    events.some((event) => itemKey(event) === itemKey(summary))
+      ? events.map((event) => (itemKey(event) === itemKey(summary) ? summary : event))
       : [...events, summary],
   );
 }
 
-const dropEvent = (client: QueryClient, id: string) =>
-  changeEvents(client, (events) => events.filter((event) => event.id !== id));
+/** Shows a saved event. Only the server works out dates, so when all of them may have changed, this waits for them. */
+async function showSaved(client: QueryClient, event: PlannerEvent) {
+  const shown = client.getQueriesData<CalendarItems>({ queryKey: CALENDAR }).flatMap(([, items]) => items?.events ?? []);
+  const repeated = shown.some((other) => other.id === event.id && other.date !== null);
+  if (event.date === null && (event.repeats || repeated)) await client.invalidateQueries({ queryKey: CALENDAR });
+  else putEvent(client, event);
+}
+
+/** Without a date, every date goes. */
+const dropEvent = (client: QueryClient, id: string, date: string | null = null) =>
+  changeEvents(client, (events) => events.filter((event) => event.id !== id || (date !== null && event.date !== date)));
+
+const oneDate = (dates?: Which) => (dates?.scope === "one" ? dates.date : null);
 
 export function useCreateEvent() {
   const client = useQueryClient();
   return useMutation({
     ...saveOptions(client),
     mutationFn: (event: NewEvent) => eventClient.create(event),
-    onSuccess: (answer) => {
-      if (answer.ok) putEvent(client, answer.event);
+    onSuccess: async (answer) => {
+      if (answer.ok) await showSaved(client, answer.event);
       else if (answer.reason === "unknown_tag") void client.invalidateQueries({ queryKey: TAGS });
     },
   });
@@ -106,14 +119,21 @@ export function useUpdateEvent() {
   const client = useQueryClient();
   return useMutation({
     ...saveOptions(client),
-    mutationFn: (save: { id: string; version: number; changes: EventChanges }) =>
-      eventClient.update(save.id, save.version, save.changes),
-    onSuccess: (answer, { id }) => {
-      if (answer.ok) putEvent(client, answer.event);
-      else if (answer.reason === "not_found") dropEvent(client, id);
+    mutationFn: (save: { id: string; version: number; changes: EventChanges; dates?: Which }) =>
+      eventClient.update(save.id, save.version, save.changes, save.dates),
+    onSuccess: async (answer, { id, dates }) => {
+      if (answer.ok) await showSaved(client, answer.event);
+      else if (answer.reason === "not_found") dropEvent(client, id, oneDate(dates));
       else if (answer.reason === "unknown_tag") void client.invalidateQueries({ queryKey: TAGS });
     },
   });
+}
+
+function describeDeleted({ title, date, when, repeats }: PlannerEvent): string {
+  if (!repeats) return `Deleted “${title}”`;
+  if (date === null) return `Deleted every “${title}”`;
+  const day = when.allDay ? when.startDate : localDate(new Date(when.startsAt));
+  return `Deleted “${title}” on ${formatDay(day, localDate(new Date()))}`;
 }
 
 export function useDeleteEvent() {
@@ -121,9 +141,9 @@ export function useDeleteEvent() {
   const toast = useToast();
   const { mutate: restore } = useMutation({
     ...saveOptions(client),
-    mutationFn: (event: PlannerEvent) => eventClient.restore(event.id, event.version),
-    onSuccess: (answer, event) => {
-      if (answer.ok) putEvent(client, answer.event);
+    mutationFn: (event: PlannerEvent) => eventClient.restore(event.id, event.version, event.date ?? undefined),
+    onSuccess: async (answer, event) => {
+      if (answer.ok) await showSaved(client, answer.event);
       else if (answer.reason === "conflict") toast(`Can’t undo: “${event.title}” has changed since.`);
       else toast(explainEvent(answer));
     },
@@ -131,10 +151,10 @@ export function useDeleteEvent() {
   });
   return useMutation({
     ...saveOptions(client),
-    mutationFn: (id: string) => eventClient.remove(id),
-    onSuccess: (answer, id) => {
-      if (answer.ok) toast(`Deleted “${answer.event.title}”`, () => restore(answer.event));
-      if (answer.ok || answer.reason === "not_found") dropEvent(client, id);
+    mutationFn: ({ id, dates }: { id: string; dates?: Which }) => eventClient.remove(id, dates),
+    onSuccess: (answer, { id, dates }) => {
+      if (answer.ok) toast(describeDeleted(answer.event), () => restore(answer.event));
+      if (answer.ok || answer.reason === "not_found") dropEvent(client, id, oneDate(dates));
     },
   });
 }

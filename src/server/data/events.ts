@@ -155,7 +155,7 @@ export const toWhen = (row: Times): EventWhen =>
         timeZone: row.timeZone!,
       };
 
-const toRepeats = ({ repeats, repeatUntil }: Rule): Repeats | null =>
+export const toRepeats = ({ repeats, repeatUntil }: Rule): Repeats | null =>
   repeats && { every: repeats, until: repeatUntil };
 const fromRepeats = (repeats: Repeats | null): Rule => ({
   repeats: repeats?.every ?? null,

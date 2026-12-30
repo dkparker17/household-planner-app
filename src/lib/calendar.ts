@@ -1,5 +1,6 @@
 import type { Days, EventSummary, EventWhen, TaskSummary } from "@/server/data";
 import { addDays, formatDay, localDate } from "./dates";
+import type { Repeats } from "./repeats";
 import { eventInView, hasAnyTag, inView } from "./today";
 
 // Which day things belong on, and where they go. Days are "YYYY-MM-DD" text, months are their first day.
@@ -78,7 +79,11 @@ export function eventDays({ when }: Pick<EventSummary, "when">): { first: string
   return { first: localDate(new Date(when.startsAt)), last: localDate(new Date(Date.parse(when.endsAt) - 1)) };
 }
 
-export type Entry = { id: string; first: string; last: string } & (
+/** One date of a repeating event shares its ID with the others, so a screen tells them apart by date too. */
+export const itemKey = ({ id, date }: { id: string; date?: string | null }) => (date ? `${id} ${date}` : id);
+
+/** `key` is unique on screen. The item inside has the ID to open or save. */
+export type Entry = { key: string; first: string; last: string } & (
   | { kind: "event"; event: EventSummary }
   | { kind: "task"; task: TaskSummary }
 );
@@ -95,9 +100,9 @@ const startOf = (entry: Entry) =>
 /** Events and dated tasks in reading order: several days, all day, by time, then tasks. */
 export function toEntries(events: EventSummary[], tasks: TaskSummary[]): Entry[] {
   const entries: Entry[] = [
-    ...events.map((event) => ({ kind: "event" as const, id: event.id, event, ...eventDays(event) })),
+    ...events.map((event) => ({ kind: "event" as const, key: itemKey(event), event, ...eventDays(event) })),
     ...tasks.flatMap((task) =>
-      task.dueDate ? [{ kind: "task" as const, id: task.id, task, first: task.dueDate, last: task.dueDate }] : [],
+      task.dueDate ? [{ kind: "task" as const, key: task.id, task, first: task.dueDate, last: task.dueDate }] : [],
     ),
   ];
   return entries.sort((a, b) => {
@@ -251,3 +256,14 @@ export function dayAndTime(when: EventWhen, today: string): string {
   const time = eventTime({ when }, today);
   return first === last ? `${formatDay(first, today)}, ${when.allDay ? "all day" : time}` : time;
 }
+
+export const EVERY: Record<Repeats["every"], string> = {
+  day: "Every day",
+  week: "Every week",
+  month: "Every month",
+  year: "Every year",
+};
+
+/** "Every week" or "Every week until Mar 3". */
+export const repeatText = ({ every, until }: Repeats, today: string) =>
+  `${EVERY[every]}${until ? ` until ${formatDay(until, today)}` : ""}`;

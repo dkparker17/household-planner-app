@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { EventSummary, ItemRef, TaskSummary } from "@/server/data";
+import type { EventSummary, TaskSummary } from "@/server/data";
 import { useToday, useTodayView } from "@/lib/browser-state";
-import { onDay, toEntries } from "@/lib/calendar";
+import { itemKey, onDay, toEntries } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
 import { eventInView, groupTasks, hasAnyTag, inView, type Section } from "@/lib/today";
@@ -12,7 +12,7 @@ import { useFresh } from "@/lib/use-fresh";
 import { useTags } from "@/lib/use-tags";
 import { useTaskList } from "@/lib/use-tasks";
 import { EventRow } from "./event-row";
-import { OpenedItem } from "./opened-item";
+import { OpenedItem, type OpenItem } from "./opened-item";
 import { useMembers } from "./planner-provider";
 import { EmptyState, LoadProblem } from "./screen";
 import { SkeletonList } from "./skeleton";
@@ -47,7 +47,7 @@ export function Today({ initialTasks, initialEvents }: Props) {
   const [chosen, setChosen] = useState<string[]>([]);
   // What was pressed to open each dialog, so it can grow out of it.
   const [managing, setManaging] = useState<{ from: Element } | null>(null);
-  const [opened, setOpened] = useState<{ item: ItemRef; from: Element | null } | null>(null);
+  const [opened, setOpened] = useState<{ item: OpenItem; from: Element | null } | null>(null);
   const [leaving, setLeaving] = useState<string[]>([]);
   const [fresh, seen] = useFresh(tasks);
   const [freshEvents, eventSeen] = useFresh(events, today ?? "");
@@ -103,12 +103,12 @@ export function Today({ initialTasks, initialEvents }: Props) {
             <ul className="panel overflow-hidden">
               {eventsToday.map((event) => (
                 <EventRow
-                  key={event.id}
+                  key={itemKey(event)}
                   event={event}
                   today={today}
-                  fresh={freshEvents.includes(event.id)}
-                  onSeen={() => eventSeen(event.id)}
-                  onOpen={(from) => setOpened({ item: { type: "event", id: event.id }, from })}
+                  fresh={freshEvents.includes(itemKey(event))}
+                  onSeen={() => eventSeen(itemKey(event))}
+                  onOpen={(from) => setOpened({ item: { type: "event", id: event.id, date: event.date }, from })}
                 />
               ))}
             </ul>

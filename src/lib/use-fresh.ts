@@ -1,11 +1,22 @@
 import { useState } from "react";
+import { itemKey } from "./calendar";
+import { changedFields } from "./draft";
 
-type Versioned = { id: string; version: number };
+type Versioned = { id: string; version: number; date?: string | null };
 
-/** IDs that are new or changed since the list was last drawn, whoever changed them. */
+/** Dates of a repeating event share one version, so only what a list shows can say which of them changed. */
+const looksChanged = <T extends Versioned>(before: T, now: T) =>
+  !now.date || Object.keys(changedFields({ ...before, version: 0 }, { ...now, version: 0 })).length > 0;
+
+/** Keys of items that are new or changed since the list was last drawn, whoever changed them. */
 export function changedSince<T extends Versioned>(before: T[], now: T[]): string[] {
-  const versions = new Map(before.map((item) => [item.id, item.version]));
-  return now.filter((item) => versions.get(item.id) !== item.version).map((item) => item.id);
+  const known = new Map(before.map((item) => [itemKey(item), item]));
+  return now
+    .filter((item) => {
+      const last = known.get(itemKey(item));
+      return !last || (last.version !== item.version && looksChanged(last, item));
+    })
+    .map(itemKey);
 }
 
 /**
@@ -19,7 +30,7 @@ export function useFresh<T extends Versioned>(items: T[], scope = "") {
   } else if (last.items !== items) {
     setLast({ items, scope, fresh: [...new Set([...last.fresh, ...changedSince(last.items, items)])] });
   }
-  const seen = (id: string) =>
-    setLast((current) => ({ ...current, fresh: current.fresh.filter((other) => other !== id) }));
+  const seen = (key: string) =>
+    setLast((current) => ({ ...current, fresh: current.fresh.filter((other) => other !== key) }));
   return [last.fresh, seen] as const;
 }
