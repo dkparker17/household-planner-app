@@ -34,10 +34,13 @@ export async function listTags(db: Database, viewer: Viewer): Promise<Tag[]> {
   return db.select(columns).from(tags).where(inHousehold(viewer)).orderBy(sql`lower(${tags.name})`, asc(tags.id));
 }
 
-/** The database decides whether a name is taken, so two people adding it at once can't both succeed. */
-async function unlessNameTaken(save: () => Promise<Tag[]>): Promise<TagResult> {
+/**
+ * The database decides whether a name is taken, so two people adding it at once can't both succeed.
+ * In a transaction of its own, because a refusal would end the one around it.
+ */
+async function unlessNameTaken(db: Database, save: (tx: Database) => Promise<Tag[]>): Promise<TagResult> {
   try {
-    const [tag] = await save();
+    const [tag] = await db.transaction(save);
     return tag ? { ok: true, tag } : { ok: false, reason: "not_found" };
   } catch (error) {
     const cause = error instanceof Error ? (error.cause as { constraint?: string } | undefined) : undefined;
@@ -49,8 +52,8 @@ async function unlessNameTaken(save: () => Promise<Tag[]>): Promise<TagResult> {
 export async function createTag(db: Database, viewer: Viewer, input: NewTag): Promise<TagResult> {
   const parsed = newTag.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid" };
-  return unlessNameTaken(() =>
-    db
+  return unlessNameTaken(db, (tx) =>
+    tx
       .insert(tags)
       .values({ ...parsed.data, householdId: viewer.householdId })
       .returning(columns),
@@ -86,8 +89,8 @@ export async function updateTag(
 ): Promise<TagResult> {
   const parsed = tagChanges.safeParse(input);
   if (!parsed.success || !tagId.safeParse(id).success) return { ok: false, reason: "invalid" };
-  return unlessNameTaken(() =>
-    db
+  return unlessNameTaken(db, (tx) =>
+    tx
       .update(tags)
       .set(parsed.data)
       .where(and(eq(tags.id, id), inHousehold(viewer)))

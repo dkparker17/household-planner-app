@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { itemKey } from "../../lib/calendar";
 import { dashboards, eventDates, events, notes, tasks, type HeldChange, type OldHeldChange } from "../db/schema";
+import { inOrder } from "../db/in-order";
 import type { Database } from "../db/types";
 import { fromMarkdownText } from "../page/markdown";
 import { accessibleTo } from "./access";
@@ -242,12 +243,12 @@ export async function titlesOf(
           .from(eventDates)
           .innerJoin(events, eq(events.id, eventDates.eventId))
           .where(and(inArray(events.id, onDates), accessibleTo(viewer, events), sql`${eventDates.changes} ? 'title'`));
-  const found = await Promise.all([
-    read(tasks, idsFor("task")),
-    read(events, idsFor("event")),
-    read(notes, idsFor("note")),
-    read(dashboards, idsFor("dashboard")),
-    readDates(),
+  const found = await inOrder([
+    () => read(tasks, idsFor("task")),
+    () => read(events, idsFor("event")),
+    () => read(notes, idsFor("note")),
+    () => read(dashboards, idsFor("dashboard")),
+    readDates,
   ]);
   return new Map(found.flat().map((item) => [itemKey(item), item.title]));
 }

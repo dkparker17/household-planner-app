@@ -13,7 +13,9 @@ import { searchText } from "../data/search";
 import { listTags, type Tag } from "../data/tags";
 import { getTask, listTasks, type Task, type TaskSummary } from "../data/tasks";
 import type { Viewer } from "../data/viewer";
+import { inOrder } from "../db/in-order";
 import type { Database } from "../db/types";
+import { withViewer } from "../data/access";
 import { itemKey } from "../../lib/calendar";
 import { clockIn } from "../../lib/time-zone";
 import { isLive, type LiveBlock } from "../../lib/live-blocks";
@@ -101,7 +103,9 @@ const savedDates = (item: Item) =>
 type Setting = { db: Database; viewer: Viewer; members: Member[]; messageId: string; timeZone: string; today: string };
 
 /** Everything the server remembers while answering one message. Nothing here comes from Claude's say-so. */
-export function createToolbox({ db, viewer, members, messageId, timeZone, today }: Setting) {
+export function createToolbox({ db: database, viewer, members, messageId, timeZone, today }: Setting) {
+  /** Each use is one short transaction, so nothing is held while Claude thinks. */
+  const ask = <T>(run: (db: Database) => Promise<T>) => withViewer(database, viewer, run);
   const origin: Origin = { source: "claude", batchId: messageId };
   const other = members.find((m) => !m.isViewer);
   let tags: Tag[] = [];
@@ -215,14 +219,14 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
   }
 
   async function listTasksFor(titleContains?: string): Promise<Outcome> {
-    const [all, currentTags] = await Promise.all([listTasks(db, viewer), listTags(db, viewer)]);
+    const [all, currentTags] = await ask((db) => inOrder([() => listTasks(db, viewer), () => listTags(db, viewer)]));
     tags = currentTags;
     const { items, rest } = showList(all.filter((task) => matches(task.title, titleContains)));
     return { content: { tasks: items, ...rest } };
   }
 
   async function listEventsFor(from: string, to: string, titleContains?: string): Promise<Outcome> {
-    const [all, currentTags] = await Promise.all([listEvents(db, viewer, { from, to }), listTags(db, viewer)]);
+    const [all, currentTags] = await ask((db) => inOrder([() => listEvents(db, viewer, { from, to }), () => listTags(db, viewer)]));
     if (!all.ok) return problem("Give from and to as YYYY-MM-DD, in order, at most 100 days apart.");
     tags = currentTags;
     const found = all.events.filter((event) => {
@@ -235,13 +239,13 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
 
   /** Notes can be changed straight from here, except their text. Tasks and events have to be opened first. */
   async function searchNotes(words = ""): Promise<Outcome> {
-    const [all, currentTags] = await Promise.all([listNotes(db, viewer), listTags(db, viewer)]);
+    const [all, currentTags] = await ask((db) => inOrder([() => listNotes(db, viewer), () => listTags(db, viewer)]));
     tags = currentTags;
     if (!words.trim()) {
       const { items, rest } = showList(all, NOTES_LISTED);
       return { content: { notes: items, ...rest } };
     }
-    const result = await searchText(db, viewer, words, { types: ["note", "task", "event"] });
+    const result = await ask((db) => searchText(db, viewer, words, { types: ["note", "task", "event"] }));
     if (!result.ok) return problem("Search for one to ten words, at most 200 characters.");
     const found = result.found.map(({ type, id, title, part, updatedAt }) => {
       const note = type === "note" && all.find((one) => one.id === id);
@@ -265,7 +269,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
   /** Splits tag names into ones to use now and ones that need a button press first. */
   async function resolveTags({ input }: Create | Update, current: string[]) {
     if (!input.tags && !input.newTags) return {};
-    tags = await listTags(db, viewer);
+    tags = await ask((db) => listTags(db, viewer));
     const find = (name: string) => tags.find((tag) => sameName(tag.name, name));
     const missing = (input.tags ?? []).filter((name) => !find(name));
     if (missing.length > 0) {
@@ -392,7 +396,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
   async function offer(type: ItemType, id: string, names: string[], on: ReturnType<typeof aboutDates>) {
     const keys = names.map((name) => `${id} ${JSON.stringify(on.dates)} ${name.toLowerCase()}`);
     const newTags = names.filter((_, i) => !offered.has(keys[i]));
-    if (newTags.length > 0) await holdChanges(db, viewer, messageId, [{ type, action: "tag", id, newTags, ...on }]);
+    if (newTags.length > 0) await ask((db) => holdChanges(db, viewer, messageId, [{ type, action: "tag", id, newTags, ...on }]));
     keys.forEach((key) => offered.add(key));
     const which = names.length > 1 ? `The tags ${names.join(", ")} don't` : `The tag ${names[0]} doesn't`;
     return `${which} exist yet. The person has to press a button to create and add ${names.length > 1 ? "them" : "it"}.`;
@@ -414,17 +418,18 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     const newTags = "newTags" in planned ? planned.newTags : undefined;
 
     // New tags always wait, so check them together with the rest before any of it is saved.
-    const checked = hold || newTags ? await applyChange(db, viewer, planned, origin, { rehearse: true }) : null;
+    const rehearse = (change: HeldChange) => ask((db) => applyChange(db, viewer, change, origin, { rehearse: true }));
+    const checked = hold || newTags ? await rehearse(planned) : null;
     let result = checked;
     if (!hold && planned.action !== "tag" && checked?.ok !== false) {
       const { newTags: _, ...now } = planned as Extract<HeldChange, { action: "create" | "update" }>;
-      result = await applyChange(db, viewer, now, origin, { today });
+      result = await ask((db) => applyChange(db, viewer, now, origin, { today }));
     }
     if (planned.action === "update" && planned.dates?.scope === "all" && !result!.ok && result!.reason === "resets_dates") {
       // Nothing was saved. The card says how many, and the button is the person's yes.
       planned = { ...planned, dates: { ...planned.dates, reset: true }, resets: result!.count };
       hold = true;
-      result = await applyChange(db, viewer, planned, origin, { rehearse: true });
+      result = await rehearse(planned);
     }
     if (!result!.ok) {
       const { reason, latest } = result!;
@@ -434,7 +439,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
       return problem(PROBLEMS[reason]);
     }
     if (hold) {
-      await holdChanges(db, viewer, messageId, [planned]);
+      await ask((db) => holdChanges(db, viewer, messageId, [planned]));
       if (id) waiting.add(id);
       return { content: { waiting: "Nothing has changed yet. The person has to press a button to approve this." } };
     }
@@ -451,7 +456,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
   }
 
   async function linksOf(type: ItemRef["type"], id: string) {
-    const found = await listLinks(db, viewer, { type, id });
+    const found = await ask((db) => listLinks(db, viewer, { type, id }));
     if (!found.ok) return [];
     found.links.forEach((link) => types.set(link.id, link.type));
     return found.links.map((link) => ({ id: link.id, type: link.type, title: link.title }));
@@ -466,7 +471,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
         `One message can't change more than ${MAX_CHANGED} items, so this wasn't done and isn't waiting. Say so, and offer to do it in their next message.`,
       );
     }
-    const result = await setLinked(db, viewer, { type, id }, { type: otherType, id: otherId }, linked, origin);
+    const result = await ask((db) => setLinked(db, viewer, { type, id }, { type: otherType, id: otherId }, linked, origin));
     if (!result.ok) return problem(result.reason === "invalid" ? "An item can't be linked to itself." : PROBLEMS.not_found);
     return { content: { [result.changed ? "saved" : "alreadyThatWay"]: linked ? "linked" : "not linked" } };
   }
@@ -497,7 +502,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
   }
 
   async function listAllDashboards(nameContains?: string): Promise<Outcome> {
-    const [list, currentTags] = await Promise.all([listDashboards(db, viewer), listTags(db, viewer)]);
+    const [list, currentTags] = await ask((db) => inOrder([() => listDashboards(db, viewer), () => listTags(db, viewer)]));
     tags = currentTags;
     const found = list.filter(({ title }) => matches(title, nameContains));
     showDashboards(found);
@@ -505,12 +510,14 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
   }
 
   async function openDashboard(id: string): Promise<Outcome> {
-    const [found, contents, list, currentTags] = await Promise.all([
-      getDashboard(db, viewer, id),
-      listContents(db, viewer, id, { inside: true }),
-      listDashboards(db, viewer),
-      listTags(db, viewer),
-    ]);
+    const [found, contents, list, currentTags] = await ask((db) =>
+      inOrder([
+        () => getDashboard(db, viewer, id),
+        () => listContents(db, viewer, id, { inside: true }),
+        () => listDashboards(db, viewer),
+        () => listTags(db, viewer),
+      ]),
+    );
     if (!found.ok || !contents.ok) return problem(PROBLEMS.not_found);
     tags = currentTags;
     const { dashboard } = found;
@@ -564,19 +571,19 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     if (drafted && replaces !== drafted) {
       return problem(`This answer already has a draft. To change it, send the whole new version with replaces "${drafted}".`);
     }
-    tags = await listTags(db, viewer);
+    tags = await ask((db) => listTags(db, viewer));
     const plan = toHeld(call);
     if (typeof plan === "string") return problem(plan);
     const existing = plan.action === "rework" ? [...plan.plan.changed, ...plan.plan.deleted].map(({ id }) => id) : [];
     const clash = existing.find((id) => waiting.has(id));
     if (clash) return problem(`Another change to ${clash} is waiting for approval already. Leave it out, and say so.`);
-    const checked = await applyPlan(db, viewer, plan, origin, { rehearse: true });
+    const checked = await ask((db) => applyPlan(db, viewer, plan, origin, { rehearse: true }));
     if (!checked.ok) {
       const { id = "", title = seen.get(id)?.title ?? dashboards.get(id)?.title ?? id, reason } = checked;
       const why = reason === "conflict" ? "It changed since you looked. Open the dashboard again and decide again." : PROBLEMS[reason];
       return problem(`“${title}”: ${why}`);
     }
-    const held = await holdPlan(db, viewer, messageId, plan, replaces);
+    const held = await ask((db) => holdPlan(db, viewer, messageId, plan, replaces));
     if (!held.ok) {
       return problem("That draft isn't waiting any more. The person may have approved it already. Tell them, and ask what they would like.");
     }
@@ -609,12 +616,12 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
       case "get_task":
       case "get_note":
       case "get_event": {
-        if (tags.length === 0) tags = await listTags(db, viewer);
+        if (tags.length === 0) tags = await ask((db) => listTags(db, viewer));
         const found = await (call.name === "get_task"
-          ? getTask(db, viewer, call.input.id)
+          ? ask((db) => getTask(db, viewer, call.input.id))
           : call.name === "get_note"
-            ? getNote(db, viewer, call.input.id)
-            : getEvent(db, viewer, call.input.id, call.input.date));
+            ? ask((db) => getNote(db, viewer, call.input.id))
+            : ask((db) => getEvent(db, viewer, call.input.id, call.input.date)));
         // A malformed ID gets the same answer as an unknown one.
         if (!found.ok) return problem(PROBLEMS.not_found);
         const item = "task" in found ? found.task : "note" in found ? found.note : found.event;
@@ -630,7 +637,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
       case "rework_dashboard":
         return draft(call);
       case "get_dashboard_drafts": {
-        const waitingNow = await waitingPlans(db, viewer);
+        const waitingNow = await ask((db) => waitingPlans(db, viewer));
         if (waitingNow.length === 0) return { content: { drafts: [], note: "None is waiting. It may have been approved, declined or left for over a day." } };
         const nameBlock = (itemId: string, id: string) => nameOf(itemId, { id });
         return {

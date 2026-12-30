@@ -13,8 +13,10 @@ import {
   type Usage,
 } from "../data/chat";
 import { clockIn, isTimeZone } from "../../lib/time-zone";
+import { withViewer } from "../data/access";
 import { listMembers } from "../data/household";
 import type { Viewer } from "../data/viewer";
+import { inOrder } from "../db/in-order";
 import type { Database } from "../db/types";
 import type { Claude } from "./claude";
 import { buildSystem } from "./prompt";
@@ -51,7 +53,7 @@ export async function answerMessage(
   emit: (event: ChatEvent) => void,
 ): Promise<{ ok: true; finished: Promise<void> } | SendRefusal> {
   if (!isTimeZone(timeZone)) return { ok: false, reason: "invalid" };
-  const message = await startMessage(deps.db, viewer, input);
+  const message = await withViewer(deps.db, viewer, (db) => startMessage(db, viewer, input));
   if (!message.ok) return message;
   return { ok: true, finished: finish(deps, viewer, message, timeZone, emit) };
 }
@@ -72,8 +74,10 @@ async function finish(
     } catch (error) {
       outcome = { problem: explain(error) };
     }
-    await finishMessage(db, viewer, message.id, { ...outcome, model: claude.model, usage });
-    const [exchange] = await listExchanges(db, viewer, message.id);
+    const [exchange] = await withViewer(db, viewer, async (db) => {
+      await finishMessage(db, viewer, message.id, { ...outcome, model: claude.model, usage });
+      return listExchanges(db, viewer, message.id);
+    });
     emit({ type: "done", exchange: exchange ?? null });
   } catch (error) {
     // Left as "working", which reads as interrupted after a few minutes.
@@ -92,11 +96,13 @@ async function converse(
   usage: Usage,
 ): Promise<string> {
   const signal = AbortSignal.timeout(timeLimit);
-  const [members, earlier, drafts] = await Promise.all([
-    listMembers(db, viewer),
-    recentWords(db, viewer, message.id),
-    waitingPlans(db, viewer),
-  ]);
+  const [members, earlier, drafts] = await withViewer(db, viewer, (db) =>
+    inOrder([
+      () => listMembers(db, viewer),
+      () => recentWords(db, viewer, message.id),
+      () => waitingPlans(db, viewer),
+    ]),
+  );
   const system = buildSystem(members, timeZone, now, drafts.length);
   const today = clockIn(now.toISOString(), timeZone).slice(0, 10);
   const toolbox = createToolbox({ db, viewer, members, messageId: message.id, timeZone, today });

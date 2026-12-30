@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { DashboardIcon } from "../../lib/dashboard-icons";
 import type { Repeats } from "../../lib/repeats";
 import { activityLog, dashboards, events, LINKABLE, links, notes, tasks } from "../db/schema";
+import { inOrder } from "../db/in-order";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
 import { FROM_USER, record, type Origin, type Tx } from "./activity";
@@ -105,11 +106,11 @@ export async function showItems(db: Database, viewer: Viewer, ids: string[]): Pr
   if (ids.length === 0) return [];
   const visible = (table: Table) =>
     and(inArray(table.id, ids), accessibleTo(viewer, table), isNull(table.deletedAt));
-  const [foundTasks, foundEvents, foundNotes, foundDashboards] = await Promise.all([
-    db.select(taskFields).from(tasks).where(visible(tasks)),
-    db.select(eventFields).from(events).where(visible(events)),
-    db.select(noteFields).from(notes).where(visible(notes)),
-    db.select(dashboardFields).from(dashboards).where(visible(dashboards)),
+  const [foundTasks, foundEvents, foundNotes, foundDashboards] = await inOrder([
+    () => db.select(taskFields).from(tasks).where(visible(tasks)),
+    () => db.select(eventFields).from(events).where(visible(events)),
+    () => db.select(noteFields).from(notes).where(visible(notes)),
+    () => db.select(dashboardFields).from(dashboards).where(visible(dashboards)),
   ]);
   const found = [
     ...foundTasks.map(fromTask),
@@ -140,14 +141,14 @@ export async function findToLink(
       notInArray(table.id, leaveOut),
       sql`strpos(lower(${table.title}), lower(${wanted.data}::text)) > 0`,
     );
-  const [foundTasks, foundEvents, foundNotes, foundDashboards] = await Promise.all([
-    db
+  const [foundTasks, foundEvents, foundNotes, foundDashboards] = await inOrder([
+    () => db
       .select(taskFields)
       .from(tasks)
       .where(suits(tasks))
       .orderBy(sql`${tasks.completedAt} is not null, ${tasks.updatedAt} desc, ${tasks.id}`)
       .limit(limit),
-    db
+    () => db
       .select(eventFields)
       .from(events)
       .where(suits(events))
@@ -155,8 +156,8 @@ export async function findToLink(
         sql`abs(extract(epoch from coalesce(${events.startsAt}, ${events.startDate}::timestamp at time zone 'UTC') - now())), ${events.id}`,
       )
       .limit(limit),
-    db.select(noteFields).from(notes).where(suits(notes)).orderBy(desc(notes.updatedAt), asc(notes.id)).limit(limit),
-    db
+    () => db.select(noteFields).from(notes).where(suits(notes)).orderBy(desc(notes.updatedAt), asc(notes.id)).limit(limit),
+    () => db
       .select(dashboardFields)
       .from(dashboards)
       .where(suits(dashboards))

@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, isNull, sql, type SQL } from "drizzle-orm";
 import { searchWords } from "../../lib/search";
 import { dashboards, events, notes, tasks } from "../db/schema";
+import { inOrder } from "../db/in-order";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
 import { showItems, type LinkedItem } from "./links";
@@ -62,12 +63,12 @@ export async function searchText(
   };
 
   const all = (
-    await Promise.all([
-      search("note", notes, sql`${notes.blocksText}`),
+    await inOrder([
+      () => search("note", notes, sql`${notes.blocksText}`),
       // Text from before pages had blocks is searched as it was typed, until it is converted.
-      search("task", tasks, sql`coalesce(${tasks.blocksText}, ${tasks.notes})`),
-      search("event", events, sql`coalesce(${events.blocksText}, ${events.page})`),
-      search("dashboard", dashboards, sql`${dashboards.goal} || chr(10) || ${dashboards.blocksText}`),
+      () => search("task", tasks, sql`coalesce(${tasks.blocksText}, ${tasks.notes})`),
+      () => search("event", events, sql`coalesce(${events.blocksText}, ${events.page})`),
+      () => search("dashboard", dashboards, sql`${dashboards.goal} || chr(10) || ${dashboards.blocksText}`),
     ])
   )
     .flat()

@@ -183,9 +183,10 @@ async function list(db: Database, viewer: Viewer, which: SQL | undefined): Promi
 }
 
 /** Open tasks, plus recently finished ones. The device decides which of those were today. */
-export const listTasks = (db: Database, viewer: Viewer) =>
+export async function listTasks(db: Database, viewer: Viewer) {
   // Two days covers "today" in every time zone.
-  list(db, viewer, or(isNull(tasks.completedAt), gt(tasks.completedAt, sql`now() - interval '2 days'`)));
+  return list(db, viewer, or(isNull(tasks.completedAt), gt(tasks.completedAt, sql`now() - interval '2 days'`)));
+}
 
 /** Finished tasks that were due on these days, however long ago. The calendar keeps showing them. */
 export async function listFinishedTasks(
@@ -200,8 +201,9 @@ export async function listFinishedTasks(
 }
 
 /** Every task in these dashboards, finished ones too. Expects dashboards the viewer may see. */
-export const listTasksIn = (db: Database, viewer: Viewer, dashboardIds: string[]) =>
-  list(db, viewer, inArray(tasks.dashboardId, dashboardIds));
+export async function listTasksIn(db: Database, viewer: Viewer, dashboardIds: string[]) {
+  return list(db, viewer, inArray(tasks.dashboardId, dashboardIds));
+}
 
 /** One task with its page, for opening it. */
 export async function getTask(db: Database, viewer: Viewer, id: string): Promise<Result> {
@@ -326,16 +328,15 @@ function dateFor(today: unknown): string {
   return given.success && Math.abs(Date.parse(given.data) - Date.parse(here)) <= 86_400_000 ? given.data : here;
 }
 
-/** The next one that finishing this task made, locked. Null if there is none, or it was deleted since. */
-async function lockNext(tx: Tx, viewer: Viewer, row: Row): Promise<Row | null> {
-  if (!row.nextTaskId) return null;
-  // Without the access filter: the owner may have made it private, and there must still be only one.
-  const [next] = await tx
-    .select()
-    .from(tasks)
-    .where(and(eq(tasks.id, row.nextTaskId), eq(tasks.householdId, viewer.householdId), isNull(tasks.deletedAt)))
-    .for("update");
-  return next ?? null;
+/**
+ * Whether finishing this task made a next one that is still there, and locks it. Also true if its owner
+ * has made it private, because there must still be only one. The database's rules would hide that one,
+ * so this asks a function that may look past them and answers only yes or no.
+ */
+async function lockNext(tx: Tx, { nextTaskId }: Row): Promise<boolean> {
+  if (!nextTaskId) return false;
+  const [{ found }] = await tx.select({ found: sql<boolean>`lock_next_task(${nextTaskId})` }).from(sql`(select 1) one`);
+  return found;
 }
 
 /**
@@ -345,7 +346,7 @@ async function lockNext(tx: Tx, viewer: Viewer, row: Row): Promise<Row | null> {
 async function makeNext(tx: Tx, viewer: Viewer, row: TaggedRow, today: string, origin: Origin): Promise<{ id: string; dueDate: string } | null> {
   const repeats = toRepeats(row);
   const dueDate = repeats && nextDueDate(repeats, row.repeatDay, row.dueDate!, today);
-  if (!dueDate || (await lockNext(tx, viewer, row))) return null;
+  if (!dueDate || (await lockNext(tx, row))) return null;
   const { visibility, title, dueTime, priority, assigneeId, forBoth, dashboardId, repeatInterval, repeatDay, repeatUntil } = row;
   const page = storedPage(row, row.notes);
   const next = await taskStore.insert(
@@ -366,7 +367,9 @@ async function makeNext(tx: Tx, viewer: Viewer, row: TaggedRow, today: string, o
 
 /** When a finished task is opened again, its next one goes, unless someone has done anything with it. */
 async function removeNext(tx: Tx, viewer: Viewer, row: Row, origin: Origin) {
-  const next = await lockNext(tx, viewer, row);
+  if (!(await lockNext(tx, row))) return;
+  const [next] = await taskStore.lockAll(tx, viewer, [row.nextTaskId!]);
+  // Not there means its owner hid it, which counts as having done something with it.
   if (!next || next.version !== 1 || (await hasNewLinks(tx, next))) return;
   const [tagged] = await taskStore.withTags(tx, viewer, [next]);
   await taskStore.save(tx, tagged, { deletedAt: new Date() }, { viewer, origin, action: "delete" });

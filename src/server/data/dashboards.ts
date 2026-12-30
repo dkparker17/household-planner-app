@@ -3,6 +3,7 @@ import { and, count, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DASHBOARD_ICONS } from "../../lib/dashboard-icons";
 import { dashboards, dashboardPins, dashboardTags, events as eventTable, tasks } from "../db/schema";
+import { inOrder } from "../db/in-order";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
 import { FROM_USER, type Origin, type Tx } from "./activity";
@@ -107,19 +108,19 @@ const add = (a: Progress, b: Progress): Progress => ({ done: a.done + b.done, to
 /** Every dashboard the viewer may see, by name, with where it is and how far along its tasks are. */
 export async function listDashboards(db: Database, viewer: Viewer): Promise<DashboardSummary[]> {
   const { blocks: _blocks, blocksText: _text, blocksFormat: _format, ...columns } = getTableColumns(dashboards);
-  const [rows, places, counts, pins] = await Promise.all([
-    db
+  const [rows, places, counts, pins] = await inOrder([
+    () => db
       .select({ ...columns, tagIds: tagIdsColumn })
       .from(dashboards)
       .where(and(accessibleTo(viewer, dashboards), isNull(dashboards.deletedAt)))
       .orderBy(sql`lower(${dashboards.title})`, dashboards.id),
-    readPlaces(db, viewer),
-    db
+    () => readPlaces(db, viewer),
+    () => db
       .select({ id: tasks.dashboardId, total: count(), done: count(tasks.completedAt) })
       .from(tasks)
       .where(and(accessibleTo(viewer, tasks), isNull(tasks.deletedAt)))
       .groupBy(tasks.dashboardId),
-    db.select({ id: dashboardPins.dashboardId }).from(dashboardPins).where(eq(dashboardPins.userId, viewer.userId)),
+    () => db.select({ id: dashboardPins.dashboardId }).from(dashboardPins).where(eq(dashboardPins.userId, viewer.userId)),
   ]);
   const list = rows.map((row) => {
     const { id, ownerId, visibility, title, icon, goal, version, tagIds } = row;
@@ -148,12 +149,12 @@ function idsInside(list: Pick<Dashboard, "id" | "parentId">[], id: string): Set<
 /** One dashboard with its page, for opening it. */
 export async function getDashboard(db: Database, viewer: Viewer, id: string): Promise<DashboardResult> {
   if (!dashboardId.safeParse(id).success) return { ok: false, reason: "invalid" };
-  const [[row], places] = await Promise.all([
-    db
+  const [[row], places] = await inOrder([
+    () => db
       .select({ ...getTableColumns(dashboards), tagIds: tagIdsColumn })
       .from(dashboards)
       .where(and(eq(dashboards.id, id), accessibleTo(viewer, dashboards), isNull(dashboards.deletedAt))),
-    readPlaces(db, viewer),
+    () => readPlaces(db, viewer),
   ]);
   if (!row) return { ok: false, reason: "not_found" };
   return { ok: true, dashboard: toDashboard({ ...row, home: homeOf(places, "parentId", row.parentId) }) };
@@ -178,7 +179,7 @@ export async function listContents(
   const list = await listDashboards(db, viewer);
   if (!list.some((each) => each.id === wanted)) return { ok: false, reason: "not_found" };
   const ids = inside ? [...idsInside(list, wanted)] : [wanted];
-  const [taskList, eventList] = await Promise.all([listTasksIn(db, viewer, ids), listEventsIn(db, viewer, ids)]);
+  const [taskList, eventList] = await inOrder([() => listTasksIn(db, viewer, ids), () => listEventsIn(db, viewer, ids)]);
   return { ok: true, tasks: taskList, events: eventList, dashboards: list.filter((each) => each.parentId === wanted) };
 }
 

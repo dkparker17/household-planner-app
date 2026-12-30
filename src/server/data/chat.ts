@@ -2,6 +2,7 @@ import "server-only";
 import { and, count, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { chatConfirmations, chatMessages, householdMembers } from "../db/schema";
+import { inOrder } from "../db/in-order";
 import type { Database } from "../db/types";
 import { itemKey } from "../../lib/calendar";
 import { listBatches, type Activity, type Origin } from "./activity";
@@ -69,10 +70,10 @@ export async function startMessage(
       .for("no key update");
 
     const [existing] = await tx
-      .select({ userId: chatMessages.userId })
+      .select({ id: chatMessages.id })
       .from(chatMessages)
-      .where(eq(chatMessages.id, id));
-    if (existing) return { ok: false, reason: existing.userId === viewer.userId ? "already_sent" : "invalid" };
+      .where(and(own(viewer), eq(chatMessages.id, id)));
+    if (existing) return { ok: false, reason: "already_sent" };
 
     const [working] = await tx
       .select({ id: chatMessages.id })
@@ -93,15 +94,19 @@ export async function startMessage(
       .where(and(sent(viewer), gt(chatMessages.createdAt, sql`now() - ${ONE_DAY}`)));
     if (today >= MESSAGES_PER_DAY) return { ok: false, reason: "daily_limit" };
 
-    await tx.insert(chatMessages).values({
-      id,
-      householdId: viewer.householdId,
-      userId: viewer.userId,
-      role: "user",
-      content: text,
-      status: "working",
-    });
-    return { ok: true, id, text };
+    const [saved] = await tx
+      .insert(chatMessages)
+      .values({
+        id,
+        householdId: viewer.householdId,
+        userId: viewer.userId,
+        role: "user",
+        content: text,
+        status: "working",
+      })
+      .onConflictDoNothing() // Someone else's message has this ID. It can't be seen from here, only bumped into.
+      .returning({ id: chatMessages.id });
+    return saved ? { ok: true, id, text } : { ok: false, reason: "invalid" };
   });
 }
 
@@ -204,10 +209,10 @@ export async function listExchanges(db: Database, viewer: Viewer, only?: string)
     .orderBy(desc(chatMessages.createdAt), desc(chatMessages.id))
     .limit(50);
   const ids = rows.map((row) => row.id);
-  const [replies, batches, confirmations] = await Promise.all([
-    repliesTo(db, viewer, ids),
-    listBatches(db, viewer, ids),
-    confirmationsFor(db, viewer, ids),
+  const [replies, batches, confirmations] = await inOrder([
+    () => repliesTo(db, viewer, ids),
+    () => listBatches(db, viewer, ids),
+    () => confirmationsFor(db, viewer, ids),
   ]);
   return rows.reverse().map(({ stuck, ...row }) => ({
     ...row,

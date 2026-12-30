@@ -27,5 +27,12 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // One request is one transaction on one connection, which can't run queries side by side.
+    files: ["src/server/data/**/*.ts", "src/server/chat/**/*.ts"],
+    rules: {
+      "no-restricted-properties": ["error", { object: "Promise", property: "all", message: "Use inOrder from db/in-order." }],
+    },
+  },
   globalIgnores([".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts"]),
 ]);

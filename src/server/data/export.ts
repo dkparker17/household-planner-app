@@ -3,6 +3,7 @@ import { repeatText } from "../../lib/calendar";
 import { formatDay, formatDue } from "../../lib/dates";
 import type { Block, StyledText } from "../../lib/page";
 import { clockIn } from "../../lib/time-zone";
+import { inOrder } from "../db/in-order";
 import type { Database } from "../db/types";
 import { toMarkdownText } from "../page/markdown";
 import { getDashboard, type Dashboard } from "./dashboards";
@@ -111,10 +112,10 @@ export async function exportItem(
   const found = await open(db, viewer, ref, date);
   if (!found.ok) return { ok: false, reason: found.reason === "invalid" ? "invalid" : "not_found" };
   const { item } = found;
-  const [members, tags, linked] = await Promise.all([
-    listMembers(db, viewer),
-    listTags(db, viewer),
-    listLinks(db, viewer, { type: ref.type, id: ref.id }),
+  const [members, tags, linked] = await inOrder([
+    () => listMembers(db, viewer),
+    () => listTags(db, viewer),
+    () => listLinks(db, viewer, { type: ref.type, id: ref.id }),
   ]);
   const links = linked.ok ? linked.links.filter((link) => item.visibility === "private" || link.visibility === "shared") : [];
   const details = [
