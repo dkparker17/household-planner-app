@@ -314,7 +314,7 @@ describe("the preview", () => {
     const words = describePlan(held.plan, { members: members(), tags: [], today: TODAY });
     expect(words).toMatchObject({ visibility: "shared", newTags: ["Exam"], counts: { dashboards: 3, tasks: 4, events: 1 } });
     const [main, plan, week] = words.dashboards;
-    expect(main.text).toEqual(["How it works", "Study four days a week.", "[Dashboards inside]", "[Calendar: with everything inside]"]);
+    expect(main.text).toEqual(["How it works", "Study four days a week.", "[Sub-dashboards]", "[Calendar: with everything inside]"]);
     expect(main.tasks).toEqual([{ title: "Book the exam", details: [] }, { title: "Quiz me", details: ["For Sam"] }]);
     expect(main.events[0].details.join(" | ")).toMatch(/Feb.*12.*9:00.* \| For you \| At 1 Example Street/);
     expect([plan.inside, week.inside]).toEqual([null, "Study plan"]);

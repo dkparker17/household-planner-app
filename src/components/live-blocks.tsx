@@ -88,7 +88,7 @@ function LiveBlock({ editor, place: { id, type, props } }: { editor: Editor; pla
         </div>
         <div className="flex gap-4">
           {page && adds && lost.length === 0 && showsAll(block) && (
-            <TextButton onClick={(event) => page.onAdd(adds, event.currentTarget)}>Add {adds}</TextButton>
+            <TextButton onClick={(event) => page.onAdd(adds, event.currentTarget)}>Add {adds === "dashboard" ? "sub-dashboard" : adds}</TextButton>
           )}
           <TextButton aria-expanded={changing} aria-label={`Change this block: ${name}`} onClick={() => setChanging(!changing)}>
             {changing ? "Close" : "Change"}
@@ -367,6 +367,6 @@ function Inside({ page }: { page: LivePage }) {
   const { data: list, error } = useDashboardList();
   if (!list) return error ? <LoadProblem error={error} /> : <SkeletonList label="Loading dashboards…" />;
   const inside = list.filter((each) => each.parentId === page.id);
-  if (inside.length === 0) return <p className="text-sm text-muted">No dashboards inside this one yet.</p>;
+  if (inside.length === 0) return <p className="text-sm text-muted">No sub-dashboards yet.</p>;
   return <DashboardCards dashboards={inside} list={list} onVisit={page.onVisit} />;
 }

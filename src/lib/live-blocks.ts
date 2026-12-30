@@ -36,7 +36,7 @@ export const LIVE_NAMES: Record<LiveType, string> = {
   taskList: "Tasks",
   calendar: "Calendar",
   linkedItems: "Linked items",
-  subDashboards: "Dashboards inside",
+  subDashboards: "Sub-dashboards",
 };
 
 export const isLive = <Any extends { type: string }>(block: Any): block is Any & { type: LiveType } =>

@@ -26,7 +26,7 @@ type Props = {
   onVisit: (dashboard: DashboardSummary) => void;
 };
 
-/** Progress, tasks, events and the dashboards inside. They are the same items as everywhere else, never copies. */
+/** Progress, tasks, events and sub-dashboards. They are the same items as everywhere else, never copies. */
 export function DashboardContents({ dashboard: { id }, today, shown, onOpen, onAdd, onVisit }: Props) {
   const [scope, setScope] = useState<keyof typeof SCOPES>("own");
   const { data: list } = useDashboardList();
@@ -64,7 +64,7 @@ export function DashboardContents({ dashboard: { id }, today, shown, onOpen, onA
           {hasInside && <ProgressBar progress={progress.all} label="With everything inside: " />}
         </div>
       )}
-      <Section hidden={shown.dashboards} title="Dashboards inside" add="Add dashboard" onAdd={(from) => onAdd("dashboard", from)}>
+      <Section hidden={shown.dashboards} title="Sub-dashboards" add="Add sub-dashboard" onAdd={(from) => onAdd("dashboard", from)}>
         {hasInside && <DashboardCards dashboards={data.dashboards} list={list ?? NOTHING} onVisit={onVisit} />}
       </Section>
       {hasInside && !(shown.tasks && shown.events) && (

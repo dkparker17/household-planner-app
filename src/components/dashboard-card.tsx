@@ -60,7 +60,7 @@ export function DashboardCard({ dashboard, inside, unsaved = false, fresh, onSee
         <ProgressBar progress={dashboard.progress.all} />
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
           {unsaved && <span className="font-semibold text-accent">Unsaved text on this device</span>}
-          {inside > 0 && <span>{inside === 1 ? "1 dashboard inside" : `${inside} dashboards inside`}</span>}
+          {inside > 0 && <span>{inside === 1 ? "1 sub-dashboard" : `${inside} sub-dashboards`}</span>}
           <ItemDetails visibility={dashboard.visibility} hasPage={false} tagIds={dashboard.tagIds} />
         </p>
       </div>
@@ -75,7 +75,7 @@ type CardsProps = {
   onVisit: (dashboard: DashboardSummary) => void;
 };
 
-/** The dashboards inside another one. */
+/** The sub-dashboards of one dashboard. */
 export function DashboardCards({ dashboards, list, onVisit }: CardsProps) {
   const [fresh, seen] = useFresh(dashboards);
   return (
