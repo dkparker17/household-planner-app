@@ -1,14 +1,19 @@
 import type { Confirmation, EventChanges, NewEvent, NewNote, NewTask, NoteChanges, TaskChanges, Which } from "@/server/data";
+import { DASHBOARD_ICONS } from "./dashboard-icons";
+import { isLive, LIVE } from "./live-blocks";
+import type { Block } from "./page";
 import { REPEATS, type Repeats } from "./repeats";
 
 // A page left open during an update can be sent cards made by newer code. It may only offer to
 // approve what it can fully describe, so a card with anything unfamiliar in it isn't shown.
 // TypeScript requires every field here: before adding one, word it in `describeHeld`.
 
-type Held = Confirmation["changes"][number];
+type AnyHeld = Confirmation["changes"][number];
+type HeldPlan = Extract<AnyHeld, { action: "build" }>;
+type Held = Exclude<AnyHeld, HeldPlan>;
 type KeysOf<T> = T extends unknown ? keyof T : never;
 type Fields<T> = Record<KeysOf<T>, true>;
-/** Claude can't choose a dashboard yet. When it can, word it and take this away. */
+/** Claude can only place items in a dashboard it drafts, and not in one that exists. When it can, word it and take this away. */
 type NotYet<T> = Omit<Fields<T>, "dashboardId">;
 
 const CHANGES: { [Action in Held["action"]]: Fields<Extract<Held, { action: Action }>> } = {
@@ -51,6 +56,18 @@ const WHEN: Fields<NewEvent["when"]> = {
   startDate: true,
   endDate: true,
 };
+const TEXT_BLOCKS: Record<Exclude<Block["type"], keyof typeof LIVE>, true> = {
+  paragraph: true,
+  heading: true,
+  quote: true,
+  bulletListItem: true,
+  numberedListItem: true,
+  checkListItem: true,
+  codeBlock: true,
+  table: true,
+  divider: true,
+};
+const KNOWN_BLOCKS = [...Object.keys(TEXT_BLOCKS), ...Object.keys(LIVE)];
 const VALUES: Record<Held["type"], Record<string, true>> = { task: TASK, event: EVENT, note: NOTE };
 
 const onlyHas = (value: unknown, fields: Record<string, true> | undefined) =>
@@ -68,8 +85,38 @@ const hasKnownDates = (change: Held) =>
   change.dates === undefined ||
   (onlyHas(change.dates, DATES) && ["one", "all"].includes(change.dates.scope) && isKnownRepeat(change.about?.repeats));
 
+type Plan = HeldPlan["plan"];
+const BUILD: Fields<HeldPlan> = { type: true, action: true, title: true, plan: true };
+const PLAN: Fields<Plan> = { visibility: true, dashboards: true, tasks: true, events: true };
+const PLANNED: { [Part in "dashboards" | "tasks" | "events"]: Fields<Plan[Part][number]> } = {
+  dashboards: { title: true, icon: true, goal: true, inside: true, page: true, tags: true },
+  tasks: { title: true, inside: true, dueDate: true, priority: true, assigneeId: true, page: true, tags: true },
+  events: { title: true, inside: true, when: true, person: true, location: true, repeats: true, page: true, tags: true },
+};
+
+/** Live blocks are worded one setting at a time, so a new kind or setting counts as unfamiliar. */
+const isKnownBlock = (block: Block): boolean =>
+  KNOWN_BLOCKS.includes(block.type) &&
+  block.children.every(isKnownBlock) &&
+  (!isLive(block) || onlyHas(block.props, Object.fromEntries(Object.keys(LIVE[block.type]).map((name) => [name, true]))));
+
+function isKnownPlan(change: HeldPlan): boolean {
+  const { plan } = change;
+  if (change.type !== "dashboard" || !onlyHas(change, BUILD) || !onlyHas(plan, PLAN)) return false;
+  return (["dashboards", "tasks", "events"] as const).every((part) =>
+    plan[part].every(
+      (each) =>
+        onlyHas(each, PLANNED[part]) &&
+        each.page.every(isKnownBlock) &&
+        (!("icon" in each) || DASHBOARD_ICONS.includes(each.icon)) &&
+        (!("when" in each) || (onlyHas(each.when, WHEN) && isKnownRepeat(each.repeats))),
+    ),
+  );
+}
+
 /** Whether this page knows every part of a change, and so can say exactly what approving it does. */
-export function isKnownChange(change: Held): boolean {
+export function isKnownChange(change: AnyHeld): boolean {
+  if (change.action === "build") return isKnownPlan(change);
   if (!Object.hasOwn(VALUES, change.type) || !Object.hasOwn(CHANGES, change.action)) return false;
   if (!onlyHas(change, CHANGES[change.action])) return false;
   if (!hasKnownDates(change)) return false;

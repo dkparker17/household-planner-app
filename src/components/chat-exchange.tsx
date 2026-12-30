@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import type { Confirmation, Exchange } from "@/server/data";
 import { useToday } from "@/lib/browser-state";
@@ -10,6 +11,7 @@ import {
   explainRefused,
   explainSkipped,
   summarize,
+  type ChangeLine,
 } from "@/lib/chat-words";
 import { isKnownChange } from "@/lib/known-change";
 import { NO_CONNECTION } from "@/lib/task-client";
@@ -18,6 +20,8 @@ import { useTags } from "@/lib/use-tags";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { useMembers } from "./planner-provider";
+import { inPlanOrder } from "@/lib/plan-words";
+import { PlanPreview } from "./plan-preview";
 import { ReloadButton } from "./reload";
 
 type Props = { exchange: Exchange; onRetry?: () => void };
@@ -74,8 +78,26 @@ export function ChatExchange({ exchange, onRetry }: Props) {
 function Changes({ exchange, enter }: { exchange: Exchange; enter: string }) {
   const undo = useUndoMessage(exchange.id);
   const [note, setNote] = useState("");
-  const lines = summarize(exchange.changes, useToday() ?? "");
+  const lines = inPlanOrder(exchange, summarize(exchange.changes, useToday() ?? ""));
   const card = useRef<HTMLElement>(null);
+  // A dashboard made from a draft can come with dozens of items.
+  const [first, rest] = lines.length > 8 ? [lines.slice(0, 6), lines.slice(6)] : [lines, []];
+  const isDashboard = (id: string) => exchange.changes.some((change) => change.itemId === id && change.itemType === "dashboard");
+  const draw = ({ id, what, title, undone }: ChangeLine) => (
+    <li key={id} className="flex items-start gap-2">
+      <Icon name="check" className={`mt-0.5 size-4 ${undone ? "invisible" : "text-accent"}`} />
+      <span className="min-w-0 wrap-anywhere">
+        <span className="text-muted">{undone ? "Undone" : what}: </span>
+        {!undone && what !== "Deleted" && isDashboard(id) ? (
+          <Link href={`/dashboards/${id}`} className="font-medium text-accent underline underline-offset-4">
+            {title}
+          </Link>
+        ) : (
+          <span className={undone ? "text-muted line-through" : ""}>{title}</span>
+        )}
+      </span>
+    </li>
+  );
   const canUndo = exchange.status !== "working" && lines.some((line) => !line.undone);
 
   async function undoAll() {
@@ -91,17 +113,13 @@ function Changes({ exchange, enter }: { exchange: Exchange; enter: string }) {
 
   return (
     <section ref={card} tabIndex={-1} aria-label="Changes" className={`panel p-3 text-sm ${enter}`}>
-      <ul className="grid gap-2">
-        {lines.map(({ id, what, title, undone }) => (
-          <li key={id} className="flex items-start gap-2">
-            <Icon name="check" className={`mt-0.5 size-4 ${undone ? "invisible" : "text-accent"}`} />
-            <span className="min-w-0 wrap-anywhere">
-              <span className="text-muted">{undone ? "Undone" : what}: </span>
-              <span className={undone ? "text-muted line-through" : ""}>{title}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <ul className="grid gap-2">{first.map(draw)}</ul>
+      {rest.length > 0 && (
+        <details>
+          <summary className="min-h-target cursor-pointer content-center text-muted">and {rest.length} more</summary>
+          <ul className="grid gap-2">{rest.map(draw)}</ul>
+        </details>
+      )}
       {canUndo && (
         <Button className="mt-3 w-full" busy={undo.isPending} onClick={() => void undoAll()}>
           {lines.length > 1 ? "Undo all" : "Undo"}
@@ -117,6 +135,7 @@ function Changes({ exchange, enter }: { exchange: Exchange; enter: string }) {
 const DECIDED = {
   approved: "You approved this",
   declined: "You said no, so this wasn’t done",
+  replaced: "Replaced by a newer draft",
   expired: "Not approved within a day, so this wasn’t done",
 };
 
@@ -157,6 +176,13 @@ function Approval({ confirmation, working, enter }: ApprovalProps) {
   const list = (
     <ul className="mt-2 grid gap-2">
       {changes.map((change, index) => {
+        if (change.action === "build") {
+          return (
+            <li key={index}>
+              <PlanPreview held={change} today={today} />
+            </li>
+          );
+        }
         const { what, details } = describeHeld(change, { members, tags, today });
         return (
           <li key={index} className="wrap-anywhere">
@@ -177,7 +203,7 @@ function Approval({ confirmation, working, enter }: ApprovalProps) {
     >
       {status === "pending" ? (
         <>
-          <h3 className="font-semibold">Needs your approval</h3>
+          <h3 className="font-semibold">{changes.every((change) => change.action === "build") ? "Draft, not saved yet" : "Needs your approval"}</h3>
           {list}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button className="shrink-0 grow" busy={decide.isPending && !decide.variables} disabled={working || decide.isPending} onClick={() => void press(false)}>

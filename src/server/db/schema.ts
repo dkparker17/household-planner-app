@@ -797,6 +797,36 @@ export type HeldChange = { type: "task" | "event" | "note" } & (
   /** Creates these tags if they still don't exist, and adds them to the item. */
   | ({ action: "tag"; id: string; newTags: string[] } & OnDates)
 );
+/**
+ * A whole dashboard that Claude drafted, exactly as it would be saved. Nothing in it exists yet, so
+ * `inside` is a position in `dashboards`, and tags are names, also in the settings of live blocks.
+ */
+export type DashboardPlan = {
+  visibility: "private" | "shared";
+  /** The first is the main one. Each comes after the one it is inside. */
+  dashboards: { title: string; icon: DashboardIcon; goal: string; inside: number | null; page: Block[]; tags: string[] }[];
+  tasks: {
+    title: string;
+    inside: number;
+    dueDate: string | null;
+    priority: "normal" | "high";
+    assigneeId: string | null;
+    page: Block[];
+    tags: string[];
+  }[];
+  events: {
+    title: string;
+    inside: number;
+    when: { allDay: true; startDate: string; endDate: string } | { allDay: false; start: string; end: string; timeZone: string };
+    person: string;
+    location: string;
+    repeats: Repeats | null;
+    page: Block[];
+    tags: string[];
+  }[];
+};
+export type HeldPlan = { type: "dashboard"; action: "build"; plan: DashboardPlan };
+
 /** How changes were saved before events. Only tasks could be held. */
 export type OldHeldChange =
   | { action: "create"; input: Record<string, unknown> }
@@ -811,8 +841,8 @@ export const chatConfirmations = pgTable(
     householdId: uuid("household_id").notNull(),
     userId: uuid("user_id").notNull(),
     messageId: uuid("message_id").notNull(),
-    changes: jsonb("changes").$type<(HeldChange | OldHeldChange)[]>().notNull(),
-    status: text("status", { enum: ["pending", "approved", "declined"] }).notNull().default("pending"),
+    changes: jsonb("changes").$type<(HeldChange | OldHeldChange | HeldPlan)[]>().notNull(),
+    status: text("status", { enum: ["pending", "approved", "declined", "replaced"] }).notNull().default("pending"),
     createdAt: createdAt(),
     decidedAt: instant("decided_at"),
   },
@@ -829,6 +859,6 @@ export const chatConfirmations = pgTable(
     }).onDelete("cascade"),
     // One card per message, however many steps asked for one.
     unique("chat_confirmations_message_unique").on(t.messageId),
-    check("chat_confirmations_status_known", sql`${t.status} in ('pending', 'approved', 'declined')`),
+    check("chat_confirmations_status_known", sql`${t.status} in ('pending', 'approved', 'declined', 'replaced')`),
   ],
 );

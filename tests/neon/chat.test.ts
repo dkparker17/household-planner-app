@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
-import { decide, finishMessage, holdChanges, MESSAGES_PER_DAY, startMessage } from "@/server/data/chat";
+import { decide, finishMessage, holdChanges, holdPlan, MESSAGES_PER_DAY, startMessage } from "@/server/data/chat";
+import { listDashboards } from "@/server/data/dashboards";
 import { createEvent, deleteEvent, listEvents, updateEvent } from "@/server/data/events";
 import { listTags } from "@/server/data/tags";
 import { createTask, listTasks, updateTask } from "@/server/data/tasks";
@@ -139,4 +140,53 @@ it.each(rounds)("approving a reset never discards a date changed at the same mom
   const found = await listEvents(a, two, { from: "2027-01-01", to: "2027-01-31" });
   const titles = found.ok ? found.events.map((event) => event.title) : [];
   expect(titles).toEqual(reset ? Array(4).fill("Piano") : ["Piano", "Exam", "Piano"]);
+});
+
+const plan = (title: string) => ({
+  visibility: "shared" as const,
+  dashboards: [
+    { title, icon: "board" as const, goal: "", inside: null, page: [], tags: ["Exam"] },
+    { title: `${title} plan`, icon: "board" as const, goal: "", inside: 0, page: [], tags: [] },
+  ],
+  tasks: [{ title: "Read", inside: 1, dueDate: "2027-01-14", priority: "normal" as const, assigneeId: null, page: [], tags: ["Exam"] }],
+  events: [],
+});
+
+it.each(rounds)("a draft can be approved or replaced at the same moment, but never both (round %i)", async () => {
+  const [one] = await addHousehold(a, "One", "Two");
+  const say = async () => {
+    const message = await startMessage(a, one, { id: crypto.randomUUID(), text: "Hi" });
+    if (!message.ok) throw new Error(message.reason);
+    return message.id;
+  };
+  const first = await say();
+  const held = await holdPlan(a, one, first, plan("Old"));
+  if (!held.ok) throw new Error("setup failed");
+  await finishMessage(a, one, first, outcome);
+  const second = await say();
+  const [approved, replaced] = await Promise.all([
+    decide(a, one, held.id, true),
+    holdPlan(b, one, second, plan("New"), held.id),
+  ]);
+  expect([approved.ok, replaced.ok].filter(Boolean)).toHaveLength(1);
+  const saved = (await listDashboards(a, one)).map(({ title }) => title);
+  expect(saved).toEqual(approved.ok ? ["Old", "Old plan"] : []);
+});
+
+it.each(rounds)("two people approving drafts with the same new tag at once both get everything (round %i)", async () => {
+  const people = await addHousehold(a, "One", "Two");
+  const cards = await Promise.all(
+    people.map(async (viewer, i) => {
+      const message = await startMessage(a, viewer, { id: crypto.randomUUID(), text: "Hi" });
+      if (!message.ok) throw new Error(message.reason);
+      const held = await holdPlan(a, viewer, message.id, plan(`Draft ${i}`));
+      await finishMessage(a, viewer, message.id, outcome);
+      return held.ok ? held.id : "";
+    }),
+  );
+  const results = await Promise.all([decide(a, people[0], cards[0], true), decide(b, people[1], cards[1], true)]);
+  expect(results).toEqual(Array(2).fill({ ok: true, status: "approved", refused: [] }));
+  expect(await listTags(a, people[0])).toHaveLength(1);
+  expect(await listDashboards(a, people[0])).toHaveLength(4);
+  expect(await listTasks(a, people[0])).toHaveLength(2);
 });

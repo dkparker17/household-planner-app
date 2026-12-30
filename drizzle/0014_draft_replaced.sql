@@ -1,0 +1,2 @@
+ALTER TABLE "chat_confirmations" DROP CONSTRAINT "chat_confirmations_status_known";--> statement-breakpoint
+ALTER TABLE "chat_confirmations" ADD CONSTRAINT "chat_confirmations_status_known" CHECK ("chat_confirmations"."status" in ('pending', 'approved', 'declined', 'replaced'));

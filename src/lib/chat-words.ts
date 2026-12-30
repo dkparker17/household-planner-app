@@ -141,9 +141,11 @@ function describeWhen(input: NewEvent["when"], today: string): string {
 }
 
 type Held = Confirmation["changes"][number];
+/** A change to one item. A whole draft is worded in `plan-words.ts`. */
+type HeldItem = Exclude<Held, { action: "build" }>;
 
 /** Exactly which dates of a repeating event the button affects. Empty for anything that happens once. */
-function describeDates(change: Held, today: string): string[] {
+function describeDates(change: HeldItem, today: string): string[] {
   if (!("dates" in change) || !change.dates) return [];
   const { dates, about } = change;
   if (dates.scope === "one") return [about ? `Only ${dayAndTime(about.when, today)}` : "Only one date"];
@@ -172,7 +174,7 @@ function describeEdits(edits: BlockEdit[], where: string): string[] {
 type Known = { members: Member[]; tags: Tag[]; today: string };
 
 /** Spells out what the button will do, with the new values, so nobody approves something they can't see. */
-export function describeHeld(change: Held, { members, tags, today }: Known): { what: string; details: string[] } {
+export function describeHeld(change: HeldItem, { members, tags, today }: Known): { what: string; details: string[] } {
   const name = named(change.title, change.type);
   const other = members.find((member) => !member.isViewer);
   const others = other ? other.name.trim().split(/\s+/)[0] : "the other person";
@@ -238,6 +240,7 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
 
 /** Says what the button does instead of a bare "OK". */
 export function approveLabel(changes: Held[]): string {
+  if (changes.length === 1 && changes[0].action === "build") return "Create dashboard";
   const all = (test: (change: Held) => boolean) => changes.every(test);
   const many = changes.length > 1 ? ` ${changes.length}` : "";
   const [first] = changes;
