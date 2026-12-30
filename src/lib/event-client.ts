@@ -32,6 +32,10 @@ const EXPLANATIONS: Record<(EventRefusal | SignedOut)["reason"], string> = {
   unknown_person: "That person isn’t in this household.",
   unknown_tag: "One of those tags has been deleted. Check the tags and save again.",
   ends_before_start: "The end has to be after the start.",
+  which_dates: "This event repeats. Reload the page to choose which dates to change.",
+  all_dates_only: "Who can see it, and how it repeats, are the same for every date.",
+  too_long_to_repeat: "Each one has to be over before the next begins.",
+  resets_dates: "Dates you changed on their own would be reset.",
   signed_out: "You’ve been signed out. Sign in again in another tab, then retry.",
 };
 export const explainEvent = (refusal: EventRefusal | SignedOut) => EXPLANATIONS[refusal.reason];

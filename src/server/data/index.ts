@@ -8,6 +8,7 @@ import { connectToClaude } from "../chat/claude";
 import { getDb } from "../db/client";
 import { getEnv } from "../env";
 import * as activity from "./activity";
+import { FROM_USER } from "./activity";
 import * as chat from "./chat";
 import * as events from "./events";
 import * as household from "./household";
@@ -105,13 +106,26 @@ export const calendarApi = {
 };
 
 export const eventApi = {
-  get: (id: string) => asViewer((v) => events.getEvent(getDb(), v, id)),
+  /** With a date, a repeating event as it is on that date. */
+  get: (id: string, date?: string) => asViewer((v) => events.getEvent(getDb(), v, id, date)),
   create: (input: unknown) => asViewer((v) => events.createEvent(getDb(), v, input as events.NewEvent)),
-  update: (id: string, version: unknown, changes: unknown) =>
-    asViewer((v) => events.updateEvent(getDb(), v, id, version as number, changes as events.EventChanges)),
-  remove: (id: string) => asViewer((v) => events.deleteEvent(getDb(), v, id)),
-  restore: (id: string, version: unknown) =>
-    asViewer((v) => events.restoreEvent(getDb(), v, id, version as number)),
+  /** `dates` says which ones to change. A repeating event is refused without it. */
+  update: (id: string, version: unknown, changes: unknown, dates: unknown) =>
+    asViewer((v) =>
+      events.updateEvent(
+        getDb(),
+        v,
+        id,
+        version as number,
+        changes as events.EventChanges,
+        FROM_USER,
+        dates as events.Which,
+      ),
+    ),
+  remove: (id: string, dates: unknown) =>
+    asViewer((v) => events.deleteEvent(getDb(), v, id, FROM_USER, dates as events.Which)),
+  restore: (id: string, version: unknown, date: unknown) =>
+    asViewer((v) => events.restoreEvent(getDb(), v, id, version as number, date as string | undefined)),
 };
 
 export const linkApi = {
@@ -169,6 +183,7 @@ export type {
   NewEvent,
   Person,
   PlannerEvent,
+  Which,
 } from "./events";
 export type { Member } from "./household";
 export type { Days } from "./items";

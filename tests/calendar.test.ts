@@ -50,6 +50,8 @@ const event = (id: string, when: EventWhen, more: Partial<EventSummary> = {}): E
   hasPage: false,
   tagIds: [],
   when,
+  repeats: null,
+  date: null,
   ...more,
 });
 const task = (id: string, dueDate: string | null, completedAt: string | null = null): TaskSummary => ({

@@ -25,7 +25,8 @@ const TASK: Fields<NewTask> = {
   visibility: true,
   tagIds: true,
 };
-const EVENT: Fields<NewEvent> = {
+// No tool sends `repeats` yet. Add it here once `describeHeld` can word it.
+const EVENT: Fields<Omit<NewEvent, "repeats">> = {
   title: true,
   page: true,
   location: true,
