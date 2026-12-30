@@ -33,6 +33,7 @@ const PROBLEMS: Record<string, string> = {
   invalid:
     "Something in that wasn't valid. Titles are 1 to 200 characters, tag names 1 to 40, and an item can have 20 tags. Dates must be real.",
   owner_only: "Only the item's owner can change who sees it.",
+  private_dashboard: "It is in a private dashboard, which can't hold shared items. The person has to take it out of there first.",
   must_be_shared: "An item for the other person, or for both, has to be shared.",
   unknown_assignee: "That person isn't in this household.",
   unknown_person: "That person isn't in this household.",

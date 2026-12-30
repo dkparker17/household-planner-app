@@ -18,6 +18,7 @@ const task = (values: Partial<TaskSummary> = {}): TaskSummary => ({
   completedAt: null,
   hasPage: false,
   tagIds: [],
+  dashboardId: null,
   ...values,
 });
 

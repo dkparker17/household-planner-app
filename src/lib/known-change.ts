@@ -8,6 +8,8 @@ import { REPEATS, type Repeats } from "./repeats";
 type Held = Confirmation["changes"][number];
 type KeysOf<T> = T extends unknown ? keyof T : never;
 type Fields<T> = Record<KeysOf<T>, true>;
+/** Claude can't choose a dashboard yet. When it can, word it and take this away. */
+type NotYet<T> = Omit<Fields<T>, "dashboardId">;
 
 const CHANGES: { [Action in Held["action"]]: Fields<Extract<Held, { action: Action }>> } = {
   create: { type: true, action: true, title: true, input: true, newTags: true },
@@ -17,7 +19,7 @@ const CHANGES: { [Action in Held["action"]]: Fields<Extract<Held, { action: Acti
   tag: { type: true, action: true, title: true, id: true, newTags: true, dates: true, about: true },
 };
 
-const TASK: Fields<NewTask | TaskChanges> = {
+const TASK: NotYet<NewTask | TaskChanges> = {
   title: true,
   page: true,
   edits: true,
@@ -27,7 +29,7 @@ const TASK: Fields<NewTask | TaskChanges> = {
   visibility: true,
   tagIds: true,
 };
-const EVENT: Fields<NewEvent | EventChanges> = {
+const EVENT: NotYet<NewEvent | EventChanges> = {
   title: true,
   page: true,
   edits: true,

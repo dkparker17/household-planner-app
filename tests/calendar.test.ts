@@ -50,6 +50,7 @@ const event = (id: string, when: EventWhen, more: Partial<EventSummary> = {}): E
   version: 1,
   hasPage: false,
   tagIds: [],
+  dashboardId: null,
   when,
   repeats: null,
   date: null,
@@ -67,6 +68,7 @@ const task = (id: string, dueDate: string | null, completedAt: string | null = n
   completedAt,
   hasPage: false,
   tagIds: [],
+  dashboardId: null,
 });
 const ids = (entries: { key: string }[]) => entries.map((entry) => entry.key);
 

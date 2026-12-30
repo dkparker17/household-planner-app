@@ -29,6 +29,7 @@ import {
   type NoteChanges,
   type NoteResult,
 } from "./notes";
+import { lockPlaces } from "./places";
 import { findOrCreateTag } from "./tags";
 import {
   createTask,
@@ -201,6 +202,7 @@ const idsOf = (changes: HeldChange[], type: ItemType) =>
 
 /** Always tasks, events, then notes, as when undoing, so two people can't block each other. */
 export async function lockHeld(tx: Tx, viewer: Viewer, changes: HeldChange[]) {
+  await lockPlaces(tx, viewer);
   await lockTasks(tx, viewer, idsOf(changes, "task"));
   await eventStore.lockAll(tx, viewer, idsOf(changes, "event"));
   await noteStore.lockAll(tx, viewer, idsOf(changes, "note"));

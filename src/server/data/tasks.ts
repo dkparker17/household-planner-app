@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, between, desc, eq, getTableColumns, gt, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, between, desc, eq, getTableColumns, gt, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { tasks, taskTags } from "../db/schema";
 import type { Database } from "../db/types";
@@ -11,6 +11,7 @@ import {
   checkOwner,
   checkTags,
   dayRange,
+  homeField,
   isMember,
   itemFields,
   itemStore,
@@ -22,8 +23,10 @@ import {
   withEdits,
   type Days,
   type ItemRefusal,
+  type PlaceRefusal,
   type Tagged,
 } from "./items";
+import { checkPlace, homeColumn, lockPlaces } from "./places";
 import type { Viewer } from "./viewer";
 
 type Row = typeof tasks.$inferSelect;
@@ -34,12 +37,18 @@ export type Assignee = string | null;
 
 /** What leaves the server. Household and deletion details stay behind. */
 export type Task = Pick<Row, "id" | "ownerId" | "visibility" | "title" | "dueDate" | "priority" | "version"> &
-  ItemPage & { assigneeId: Assignee; completedAt: string | null; tagIds: string[] };
+  ItemPage & {
+    assigneeId: Assignee;
+    completedAt: string | null;
+    tagIds: string[];
+    /** Its home dashboard, if it has one that the viewer can open. */
+    dashboardId: string | null;
+  };
 
 /** A task in a list. Its page can be long, so it is loaded only when the task is opened. */
 export type TaskSummary = Omit<Task, keyof ItemPage> & { hasPage: boolean };
 
-export type Refusal = ItemRefusal<Task> | { ok: false; reason: "must_be_shared" | "unknown_assignee" };
+export type Refusal = ItemRefusal<Task> | PlaceRefusal | { ok: false; reason: "must_be_shared" | "unknown_assignee" };
 
 export type Result = { ok: true; task: Task } | Refusal;
 /** `changed` is false when there was nothing to do, and so nothing to undo. */
@@ -51,6 +60,7 @@ const fields = {
   dueDate: plainDate.nullable(),
   priority: z.enum(["normal", "high"]),
   assigneeId: z.union([z.literal("both"), z.uuid()]).nullable(),
+  dashboardId: homeField,
 };
 
 // Strict, so a caller that sends an owner or household is refused rather than ignored.
@@ -61,6 +71,7 @@ const newTask = z.strictObject({
   priority: fields.priority.default("normal"),
   assigneeId: fields.assigneeId.default(null),
   tagIds: fields.tagIds.default([]),
+  dashboardId: fields.dashboardId.default(null),
 });
 const taskChanges = z.strictObject({ ...fields, edits }).partial().transform(onlyGiven);
 const taskId = z.uuid();
@@ -74,7 +85,7 @@ const tagIdsColumn = sql<string[]>`(
   select coalesce(json_agg(tag_id order by tag_id), '[]'::json) from task_tags where task_id = "tasks"."id"
 )`;
 
-const summaryColumns = {
+const summaryColumns = (viewer: Viewer) => ({
   id: tasks.id,
   ownerId: tasks.ownerId,
   assigneeId: tasks.assigneeId,
@@ -87,7 +98,8 @@ const summaryColumns = {
   completedAt: tasks.completedAt,
   hasPage: sql<boolean>`case when ${tasks.blocks} is null then ${tasks.notes} <> '' else ${tasks.blocks} <> '[]' end`,
   tagIds: tagIdsColumn,
-};
+  dashboardId: homeColumn(viewer, tasks.dashboardId),
+});
 
 const toAssignee = (row: Pick<Row, "assigneeId" | "forBoth">): Assignee => (row.forBoth ? "both" : row.assigneeId);
 
@@ -106,12 +118,12 @@ function toTask(row: TaggedRow): Task {
   const completedAt = row.completedAt?.toISOString() ?? null;
   const assigneeId = toAssignee(row);
   const page = toItemPage(storedPage(row, row.notes), row.notes);
-  return { id, ownerId, assigneeId, visibility, title, ...page, dueDate, priority, version, tagIds, completedAt };
+  return { id, ownerId, assigneeId, visibility, title, ...page, dueDate, priority, version, tagIds, dashboardId: row.home ?? null, completedAt };
 }
 
 async function list(db: Database, viewer: Viewer, which: SQL | undefined): Promise<TaskSummary[]> {
   const rows = await db
-    .select(summaryColumns)
+    .select(summaryColumns(viewer))
     .from(tasks)
     .where(and(accessibleTo(viewer, tasks), isNull(tasks.deletedAt), which))
     .orderBy(
@@ -144,11 +156,15 @@ export async function listFinishedTasks(
   return { ok: true, tasks: await list(db, viewer, and(isNotNull(tasks.completedAt), between(tasks.dueDate, from, to))) };
 }
 
+/** Every task in these dashboards, finished ones too. Expects dashboards the viewer may see. */
+export const listTasksIn = (db: Database, viewer: Viewer, dashboardIds: string[]) =>
+  list(db, viewer, inArray(tasks.dashboardId, dashboardIds));
+
 /** One task with its page, for opening it. */
 export async function getTask(db: Database, viewer: Viewer, id: string): Promise<Result> {
   if (!taskId.safeParse(id).success) return { ok: false, reason: "invalid" };
   const [row] = await db
-    .select({ ...getTableColumns(tasks), tagIds: tagIdsColumn })
+    .select({ ...getTableColumns(tasks), tagIds: tagIdsColumn, home: homeColumn(viewer, tasks.dashboardId) })
     .from(tasks)
     .where(and(eq(tasks.id, id), accessibleTo(viewer, tasks), isNull(tasks.deletedAt)));
   return row ? { ok: true, task: toTask(row) } : { ok: false, reason: "not_found" };
@@ -159,7 +175,8 @@ export const taskStore = itemStore<Row, Task>({
   table: tasks,
   tagPairs: { table: taskTags, itemKey: "taskId" },
   original: "notes",
-  fields: ["title", "notes", "blocks", "blocksFormat", "blocksText", "dueDate", "priority", "assigneeId", "forBoth", "completedAt"],
+  fields: ["title", "notes", "blocks", "blocksFormat", "blocksText", "dueDate", "priority", "assigneeId", "forBoth", "completedAt", "dashboardId"],
+  home: "dashboardId",
   toItem: toTask,
 });
 
@@ -190,8 +207,12 @@ export async function createTask(
   const values = toColumns(rest);
 
   return db.transaction(async (tx): Promise<Result> => {
+    if (values.dashboardId) await lockPlaces(tx, viewer);
+    const place = await checkPlace(tx, viewer, "dashboardId", values, true);
     const refusal =
-      (await checkAssignment(tx, viewer, { assigneeId: null, ...values, ownerId: viewer.userId })) ?? (await checkTags(tx, viewer, tagIds));
+      (await checkAssignment(tx, viewer, { assigneeId: null, ...values, ownerId: viewer.userId })) ??
+      (place.ok ? null : place) ??
+      (await checkTags(tx, viewer, tagIds));
     if (refusal) return refusal;
     return { ok: true, task: await taskStore.insert(tx, values, tagIds, { viewer, origin }) };
   });
@@ -208,17 +229,20 @@ export async function updateTask(
 ): Promise<Result> {
   const parsed = taskChanges.safeParse(input);
   if (!parsed.success) return refuseInput(parsed.error);
-  return taskStore.withLocked(db, viewer, id, { seen: { version: seenVersion } }, async (tx, row): Promise<Result> => {
+  const places = "dashboardId" in parsed.data || "visibility" in parsed.data;
+  return taskStore.withLocked(db, viewer, id, { seen: { version: seenVersion }, places }, async (tx, row): Promise<Result> => {
     const edited = withEdits(parsed.data, storedPage(row, row.notes).blocks);
     if (!edited.ok) return edited;
     const changes = toColumns(edited.changes);
     const next = { ...row, ...changes };
+    const place = await checkPlace(tx, viewer, "dashboardId", next, "dashboardId" in changes, { visibility: row.visibility, home: row.home ?? null });
     const refusal =
       checkOwner(viewer, row, next) ??
       (await checkAssignment(tx, viewer, next)) ??
+      (place.ok ? null : place) ??
       (await checkTags(tx, viewer, changes.tagIds));
     if (refusal) return refusal;
-    return { ok: true, task: await taskStore.save(tx, row, changes, { viewer, origin, action: "update" }) };
+    return { ok: true, task: await taskStore.save(tx, row, { ...changes, ...(place.ok && place.changes) }, { viewer, origin, action: "update" }) };
   });
 }
 

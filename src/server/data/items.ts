@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { activityLog, householdMembers, tags, type Snapshot } from "../db/schema";
@@ -9,6 +9,7 @@ import { checkPage } from "../page/check";
 import { editBlocks } from "../page/stored";
 import { accessibleTo, type ItemTable } from "./access";
 import { record, type Origin, type Tx } from "./activity";
+import { fitPlaces, homeOf, lockPlaces, readPlaces, type HomeKey, type PlaceRefusal } from "./places";
 import type { Viewer } from "./viewer";
 
 // The rules every item type shares: find it through the access filter, lock it, check
@@ -27,7 +28,11 @@ type ItemRow = {
   /** Only a repeating event has these: what is different about single dates, by date. */
   dates?: Record<string, unknown>;
 };
-export type Tagged<Row> = Row & { tagIds: string[] };
+/**
+ * `home` is the dashboard it is in, for this viewer. Only that may leave the server: the column
+ * it comes from can point at one that is deleted or hidden.
+ */
+export type Tagged<Row> = Row & { tagIds: string[]; home?: string | null };
 
 /** Doesn't exist, was deleted, or is private to someone else. Never says which. */
 type NotFound = { ok: false; reason: "not_found" };
@@ -40,6 +45,8 @@ export type ItemRefusal<Item> =
   | NotFound
   | Conflict<Item>
   | { ok: false; reason: "invalid" | "owner_only" | "unknown_tag" | PageRefusal };
+/** What a type that can be placed in a dashboard can be refused for as well. */
+export type { PlaceRefusal };
 
 // Postgres text can't hold a null character, so refuse it here with a clear answer.
 const storable = (s: string) => !s.includes("\0");
@@ -70,6 +77,8 @@ export const itemFields = {
     .max(20)
     .transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))].sort()),
 };
+/** The dashboard to put it in, or null to take it out. */
+export const homeField = z.uuid().toLowerCase().nullable();
 /** An item's page as it leaves the server. */
 export type ItemPage = {
   page: Block[];
@@ -136,6 +145,8 @@ type Kind<Row extends ItemRow, Item> = {
   };
   /** The column with text from before pages had blocks, for a type that is old enough to have one. */
   original?: keyof Row & string;
+  /** The column that says which dashboard it is in, for a type that can be in one. */
+  home?: HomeKey;
   /** What leaves the server. */
   toItem: (row: Tagged<Row>) => Item;
 };
@@ -146,7 +157,7 @@ const withDates = (dates: Record<string, unknown> = {}, changes: Record<string, 
 
 /** The shared rules, applied to one item type. */
 export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
-  type Changes = Partial<Omit<Tagged<Row>, "dates">> & { dates?: Record<string, unknown> };
+  type Changes = Partial<Omit<Tagged<Row>, "dates" | "home">> & { dates?: Record<string, unknown> };
   const { type } = kind;
   const table: ItemTable = kind.table;
   const pairs: PgTable = kind.tagPairs.table;
@@ -161,6 +172,13 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
     dates: Object.fromEntries(Object.keys(changes).map((date) => [date, row.dates?.[date] ?? null])),
   });
 
+  const pointer = (row: Row) => (kind.home ? ((row as Record<string, unknown>)[kind.home] as string | null) : null);
+  async function withHome(tx: Tx, viewer: Viewer, rows: Tagged<Row>[]): Promise<Tagged<Row>[]> {
+    if (!rows.some(pointer)) return rows.map((row) => ({ ...row, home: null }));
+    const places = await readPlaces(tx, viewer);
+    return rows.map((row) => ({ ...row, home: homeOf(places, kind.home!, pointer(row)) }));
+  }
+
   async function addTags(tx: Tx, { householdId, id }: ItemRow, tagIds: string[]) {
     if (tagIds.length === 0) return;
     await tx.insert(pairs).values(tagIds.map((tagId) => ({ householdId, [kind.tagPairs.itemKey]: id, tagId })));
@@ -168,6 +186,7 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
 
   const store = {
     type,
+    home: kind.home,
 
     toItem(row: Tagged<Row>): Item {
       return kind.toItem(row);
@@ -188,8 +207,8 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
       return rows as Row[];
     },
 
-    /** Adds each item's tags and dates. Call it after locking: a query that waited for the lock would return the ones from before it. */
-    async withTags(tx: Tx, rows: Row[]): Promise<Tagged<Row>[]> {
+    /** Adds each item's tags, dates and home. Call it after locking: a query that waited for the lock would return the ones from before it. */
+    async withTags(tx: Tx, viewer: Viewer, rows: Row[]): Promise<Tagged<Row>[]> {
       if (rows.length === 0) return [];
       const found = await tx
         .select({ itemId: pairItem, tagId: pairTag })
@@ -197,11 +216,12 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
         .where(inArray(pairItem, rows.map((row) => row.id)))
         .orderBy(asc(pairTag));
       const dates = await kind.dates?.load(tx, rows.map((row) => row.id));
-      return rows.map((row) => ({
+      const tagged = rows.map((row) => ({
         ...row,
         ...(dates && { dates: dates.get(row.id) }),
         tagIds: found.filter((pair) => pair.itemId === row.id).map((pair) => pair.tagId as string),
       }));
+      return withHome(tx, viewer, tagged);
     },
 
     /**
@@ -221,7 +241,7 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
           ),
         )
         .for("update");
-      const [row] = await store.withTags(tx, rows as Row[]);
+      const [row] = await store.withTags(tx, viewer, rows as Row[]);
       return row as Tagged<Row> | undefined;
     },
 
@@ -229,18 +249,20 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
      * Every change to an existing item goes through here: lock it, check it, then `change` it.
      * `seen` holds the version the caller was looking at. Leaving `seen` out skips that check, so
      * it is a separate object: a request that forgets its version is refused, not let through.
+     * `places` is for a change to where the item is, or to who can see it, which can affect that.
      */
     async withLocked<R>(
       db: Database,
       viewer: Viewer,
       id: string,
-      { seen, state = "current" }: { seen?: { version: number }; state?: "current" | "deleted" },
+      { seen, state = "current", places = false }: { seen?: { version: number }; state?: "current" | "deleted"; places?: boolean },
       change: (tx: Tx, row: Tagged<Row>) => Promise<R>,
     ): Promise<R | NotFound | Conflict<Item> | { ok: false; reason: "invalid" }> {
       if (!itemId.safeParse(id).success || (seen && !versionNumber.safeParse(seen.version).success)) {
         return { ok: false, reason: "invalid" };
       }
       return db.transaction(async (tx) => {
+        if (places) await lockPlaces(tx, viewer);
         const row = await store.lock(tx, viewer, id, state);
         if (!row) return { ok: false, reason: "not_found" };
         if (seen && row.version !== seen.version) return { ok: false, reason: "conflict", latest: store.toItem(row) };
@@ -255,7 +277,7 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
         .insert(table as PgTable)
         .values({ ...values, ...owner })
         .returning();
-      const row = { ...(saved as Row), tagIds };
+      const [row] = await withHome(tx, by.viewer, [{ ...(saved as Row), tagIds }]);
       await addTags(tx, row, tagIds);
       await record(tx, by.viewer, by.origin, {
         action: "create",
@@ -283,11 +305,13 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
         .set({ ...values, version: row.version + 1 })
         .where(eq(table.id, row.id)) // Already checked and locked.
         .returning();
-      const next: Tagged<Row> = {
-        ...(saved as Row),
-        ...(kind.dates && { dates: withDates(row.dates, dates ?? {}) }),
-        tagIds: tagIds ?? row.tagIds,
-      };
+      const [next] = await withHome(tx, by.viewer, [
+        {
+          ...(saved as Row),
+          ...(kind.dates && { dates: withDates(row.dates, dates ?? {}) }),
+          tagIds: tagIds ?? row.tagIds,
+        },
+      ]);
       const changed = logged.filter((key) => JSON.stringify(row[key]) !== JSON.stringify(next[key]));
       await record(tx, by.viewer, by.origin, {
         action: by.action,
@@ -301,6 +325,33 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
         after: { ...pick(next, changed), ...(dates && pickDates(next, dates)) },
       });
       return store.toItem(next);
+    },
+
+    /** What points at these dashboards, whoever can see it. Only for locking, so never send it out. */
+    async idsIn(tx: Tx, dashboardIds: string[]): Promise<string[]> {
+      if (!kind.home || dashboardIds.length === 0) return [];
+      const home = getTableColumns(table as PgTable)[kind.home];
+      const rows = await tx.select({ id: table.id }).from(table as PgTable).where(inArray(home, dashboardIds));
+      return rows.map((row) => row.id as string);
+    },
+
+    /**
+     * Takes the shared items out of a dashboard that turned private. The other person's private
+     * ones only stop showing in it, because changing those would tell each about the other.
+     */
+    async takeOutShared(tx: Tx, dashboardId: string, by: By) {
+      if (!kind.home) return;
+      const home = getTableColumns(table as PgTable)[kind.home];
+      const isIn = and(eq(home, dashboardId), eq(table.visibility, "shared"), eq(table.householdId, by.viewer.householdId));
+      // Nothing is done to a deleted item that anyone could see, so its version stays, and undoing the deletion still works.
+      await tx
+        .update(table as PgTable)
+        .set({ [kind.home]: null, updatedAt: sql`updated_at` })
+        .where(and(isIn, isNotNull(table.deletedAt)));
+      const rows = await tx.select().from(table as PgTable).where(isIn).orderBy(asc(table.id)).for("update");
+      for (const row of await store.withTags(tx, by.viewer, rows as Row[])) {
+        await store.save(tx, row, { [kind.home]: null } as Changes, by);
+      }
     },
 
     /** The oldest value of each field these entries touched. `made` is in version order. */
@@ -399,6 +450,7 @@ export async function undoItems<Item>(
   );
 
   return db.transaction(async (tx): Promise<BatchUndo<Item>> => {
+    await lockPlaces(tx, viewer);
     const items = await tx
       .selectDistinct({ type: activityLog.itemType, id: activityLog.itemId })
       .from(activityLog)
@@ -407,9 +459,13 @@ export async function undoItems<Item>(
 
     // Lock every item first, always in the same order, so two undos can't block each other.
     const groups = [];
+    const inType = (type: Entry["itemType"]) => items.filter((item) => item.type === type).map((item) => item.id).sort();
     for (const store of stores) {
-      const ids = items.filter((item) => item.type === store.type).map((item) => item.id).sort();
-      groups.push({ store, ids, locked: await store.lockAll(tx, viewer, ids) });
+      const ids = inType(store.type);
+      // A dashboard that turns private again takes some of these out.
+      const inside = await store.idsIn(tx, inType("dashboard"));
+      const locked = await store.lockAll(tx, viewer, [...ids, ...inside]);
+      groups.push({ store, ids, locked: locked.filter((row) => ids.includes(row.id)) });
     }
     // Read after locking, so a second press sees what the first one did.
     const entries = await tx.select().from(activityLog).where(inBatch).orderBy(asc(activityLog.version));
@@ -418,7 +474,7 @@ export async function undoItems<Item>(
     const skipped: { id: string; latest: Item | null }[] = [];
     const restore: { store: ItemStore<Item>; row: Tagged<ItemRow>; changes: Partial<Tagged<ItemRow>> }[] = [];
     for (const { store, ids, locked } of groups) {
-      const rows = await store.withTags(tx, locked);
+      const rows = await store.withTags(tx, viewer, locked);
       for (const id of ids) {
         const all = entries.filter((entry) => entry.itemType === store.type && entry.itemId === id);
         const made = sinceUndo(all);
@@ -439,16 +495,25 @@ export async function undoItems<Item>(
       }
     }
 
+    fitPlaces(
+      await readPlaces(tx, viewer),
+      restore.map(({ store, row, changes }) => ({ type: store.type, key: store.home, row, changes })),
+    );
+
     // Deleting a tag doesn't change an item's version, so a tag to put back may be gone.
     const wanted = [...new Set(restore.flatMap(({ changes }) => changes.tagIds ?? []))];
     const kept = new Set(await lockTags(tx, viewer, wanted));
 
+    // A person pressed the button, so the undo is theirs, not Claude's.
+    const by = { viewer, origin: { source: "user", batchId }, action: "undo" } as const;
     for (const { store, row, changes } of restore) {
       const tagIds = changes.tagIds?.filter((id) => kept.has(id));
-      // A person pressed the button, so the undo is theirs, not Claude's.
-      const by = { viewer, origin: { source: "user", batchId }, action: "undo" } as const;
       await store.save(tx, row, tagIds ? { ...changes, tagIds } : changes, by);
       undone.push(row.id);
+    }
+    for (const { store, row, changes } of restore) {
+      if (store.type !== "dashboard" || row.visibility !== "shared" || changes.visibility !== "private") continue;
+      for (const each of stores) await each.takeOutShared(tx, row.id, by);
     }
     return { ok: true, undone, skipped };
   });

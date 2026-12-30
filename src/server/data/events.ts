@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { addDays } from "../../lib/dates";
 import {
@@ -33,6 +33,7 @@ import {
   checkOwner,
   checkTags,
   dayRange,
+  homeField,
   isMember,
   itemFields,
   itemStore,
@@ -44,8 +45,10 @@ import {
   withEdits,
   type Days,
   type ItemRefusal,
+  type PlaceRefusal,
   type Tagged,
 } from "./items";
+import { checkPlace, homeColumn, lockPlaces } from "./places";
 import type { Viewer } from "./viewer";
 
 type Row = typeof events.$inferSelect;
@@ -60,6 +63,8 @@ export type PlannerEvent = Pick<Row, "id" | "ownerId" | "visibility" | "title" |
   person: Person;
   when: EventWhen;
   tagIds: string[];
+  /** Its home dashboard, if it has one that the viewer can open. Always the same for every date. */
+  dashboardId: string | null;
   /** How it repeats, or null if it happens once. */
   repeats: Repeats | null;
   /** Which date of a repeating event this is. It stays the same if that one is moved. Null for the event as a whole. */
@@ -70,10 +75,11 @@ export type EventSummary = Omit<PlannerEvent, keyof ItemPage> & { hasPage: boole
 
 export type EventRefusal =
   | ItemRefusal<PlannerEvent>
+  | PlaceRefusal
   | { ok: false; reason: "must_be_shared" | "unknown_person" | "ends_before_start" }
   /** It repeats, and the caller didn't say whether to change one date or all of them. */
   | { ok: false; reason: "which_dates" }
-  /** Who can see it, and how it repeats, can't differ for one date. */
+  /** Who can see it, how it repeats and its dashboard can't differ for one date. */
   | { ok: false; reason: "all_dates_only" }
   /** One wouldn't be over before the next begins. */
   | { ok: false; reason: "too_long_to_repeat" }
@@ -110,6 +116,7 @@ const fields = {
   when,
   tagIds,
   repeats: z.strictObject({ every: z.enum(REPEATS), until: plainDate.nullable() }).nullable(),
+  dashboardId: homeField,
 };
 // Strict, so a caller that sends an owner or household is refused rather than ignored.
 // `person` has no default: leaving it out is refused, not taken to mean both.
@@ -119,6 +126,7 @@ const newEvent = z.strictObject({
   page: page.prefault([]),
   tagIds: tagIds.default([]),
   repeats: fields.repeats.default(null),
+  dashboardId: fields.dashboardId.default(null),
 });
 const eventChanges = z.strictObject({ ...fields, edits }).partial().transform(onlyGiven);
 
@@ -174,7 +182,7 @@ function toEvent(row: Tagged<Row>): PlannerEvent {
   const page = toItemPage(storedPage(row, row.page), row.page);
   const person = row.personId ?? "both";
   const when = toWhen(row);
-  return { id, ownerId, person, visibility, title, location, ...page, version, when, tagIds, repeats: toRepeats(row), date: null };
+  return { id, ownerId, person, visibility, title, location, ...page, version, when, tagIds, dashboardId: row.home ?? null, repeats: toRepeats(row), date: null };
 }
 
 /** The event on one date. Expects a date that it falls on. */
@@ -216,7 +224,9 @@ export const eventStore = itemStore<EventRow, PlannerEvent>({
     "endDate",
     "repeats",
     "repeatUntil",
+    "dashboardId",
   ],
+  home: "dashboardId",
   dates: datesStore,
   toItem: toEvent,
 });
@@ -293,6 +303,26 @@ const startOf = ({ when }: PlannerEvent) => (when.allDay ? when.startDate : when
 const inOrder = (a: PlannerEvent, b: PlannerEvent) =>
   Number(b.when.allDay) - Number(a.when.allDay) || (startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0);
 
+/** Events with everything but their pages. */
+async function listRows(db: Database, viewer: Viewer, which: SQL | undefined) {
+  // Every column except the long ones.
+  const { page: _, blocks: _blocks, blocksText: _text, ...columns } = getTableColumns(events);
+  const hasPage = sql<boolean>`case when ${events.blocks} is null then ${events.page} <> '' else ${events.blocks} <> '[]' end`;
+  const rows = await db
+    .select({ ...columns, hasPage, tagIds: tagIdsColumn, dates: datesWithoutPages, home: homeColumn(viewer, events.dashboardId) })
+    .from(events)
+    .where(and(accessibleTo(viewer, events), isNull(events.deletedAt), which))
+    .orderBy(asc(events.createdAt), asc(events.id));
+  return rows.map(({ hasPage, ...row }) => ({ hasPage, row: { ...row, page: "", blocks: [], blocksText: "" } }));
+}
+const toSummary = ({ page: _, pageFormat: _format, original: _original, ...event }: PlannerEvent & { hasPage: boolean }): EventSummary => event;
+
+/** Every event in these dashboards. A repeating one is listed once, as a whole. Expects dashboards the viewer may see. */
+export async function listEventsIn(db: Database, viewer: Viewer, dashboardIds: string[]): Promise<EventSummary[]> {
+  const rows = await listRows(db, viewer, inArray(events.dashboardId, dashboardIds));
+  return rows.map(({ hasPage, row }) => ({ hasPage, ...toEvent(row) })).sort(inOrder).map(toSummary);
+}
+
 /**
  * Events that touch these days, both included. A repeating one is listed once for each date.
  * The server doesn't know the device's time zone, so timed events come with a day to spare on
@@ -308,30 +338,20 @@ export async function listEvents(
   const { from, to } = parsed.data;
   const midnight = (date: string, plus: number) =>
     sql`(${date}::date + ${plus}::int)::timestamp at time zone 'UTC'`;
-  // Every column except the long ones.
-  const { page: _, blocks: _blocks, blocksText: _text, ...columns } = getTableColumns(events);
-  const hasPage = sql<boolean>`case when ${events.blocks} is null then ${events.page} <> '' else ${events.blocks} <> '[]' end`;
-  const rows = await db
-    .select({ ...columns, hasPage, tagIds: tagIdsColumn, dates: datesWithoutPages })
-    .from(events)
-    .where(
-      and(
-        accessibleTo(viewer, events),
-        isNull(events.deletedAt),
-        // Repeating ones are worked out below.
-        sql`case when ${events.repeats} is not null then true
-          when ${events.allDay} then ${events.startDate} <= ${to}::date and ${events.endDate} >= ${from}::date
-          else ${events.startsAt} < ${midnight(to, 2)} and ${events.endsAt} > ${midnight(from, -1)}
-        end`,
-      ),
-    )
-    .orderBy(asc(events.createdAt), asc(events.id));
-  const found = rows.flatMap(({ hasPage, ...summary }) => {
-    const row = { ...summary, page: "", blocks: [], blocksText: "" };
+  const rows = await listRows(
+    db,
+    viewer,
+    // Repeating ones are worked out below.
+    sql`case when ${events.repeats} is not null then true
+      when ${events.allDay} then ${events.startDate} <= ${to}::date and ${events.endDate} >= ${from}::date
+      else ${events.startsAt} < ${midnight(to, 2)} and ${events.endsAt} > ${midnight(from, -1)}
+    end`,
+  );
+  const found = rows.flatMap(({ hasPage, row }) => {
     // A date with its own page brings its own `hasPage`, which replaces the event's.
     return (row.repeats ? spread(row, parsed.data) : [toEvent(row)]).map((event) => ({ hasPage, ...event }));
   });
-  return { ok: true, events: found.sort(inOrder).map(({ page: _, pageFormat: _format, original: _original, ...event }) => event) };
+  return { ok: true, events: found.sort(inOrder).map(toSummary) };
 }
 
 /** One event with its page, for opening it. With a date, a repeating event as it is on that date. */
@@ -340,7 +360,7 @@ export async function getEvent(db: Database, viewer: Viewer, id: string, date?: 
     return { ok: false, reason: "invalid" };
   }
   const [row] = await db
-    .select({ ...getTableColumns(events), tagIds: tagIdsColumn, dates: datesColumn })
+    .select({ ...getTableColumns(events), tagIds: tagIdsColumn, dates: datesColumn, home: homeColumn(viewer, events.dashboardId) })
     .from(events)
     .where(and(eq(events.id, id), accessibleTo(viewer, events), isNull(events.deletedAt)));
   if (!row || (date !== undefined && !fallsOn(row, date))) return { ok: false, reason: "not_found" };
@@ -370,9 +390,12 @@ export async function createEvent(
   const values = { ...rest, ...page, ...times, ...fromRepeats(repeats), personId: toPersonId(person) };
 
   return db.transaction(async (tx): Promise<EventResult> => {
+    if (values.dashboardId) await lockPlaces(tx, viewer);
+    const place = await checkPlace(tx, viewer, "dashboardId", values, true);
     const refusal =
       checkRepeats(values) ??
       (await checkPerson(tx, viewer, { ...values, ownerId: viewer.userId })) ??
+      (place.ok ? null : place) ??
       (await checkTags(tx, viewer, tagIds));
     if (refusal) return refusal;
     return { ok: true, event: await eventStore.insert(tx, values, tagIds, { viewer, origin }) };
@@ -428,10 +451,12 @@ async function changeAll(
   }
   const left = Object.values({ ...row.dates, ...dates }).flatMap((change) => change?.changes.person ?? []);
 
+  const place = await checkPlace(tx, viewer, "dashboardId", next, "dashboardId" in changes, { visibility: row.visibility, home: row.home ?? null });
   const refusal =
     checkOwner(viewer, row, next) ??
     checkRepeats(next) ??
     (await checkPerson(tx, viewer, next)) ??
+    (place.ok ? null : place) ??
     // One date may be for someone the event isn't for.
     (next.visibility === "private" && left.some((personOnDate) => personOnDate !== next.ownerId)
       ? { ok: false as const, reason: "must_be_shared" as const }
@@ -439,7 +464,7 @@ async function changeAll(
     (await checkTags(tx, viewer, changes.tagIds));
   if (refusal) return refusal;
   if (newDates && changed.length > 0 && !reset) return { ok: false, reason: "resets_dates", count: changed.length };
-  return { ok: true, event: await eventStore.save(tx, row, { ...changes, dates }, { viewer, origin, action: "update" }) };
+  return { ok: true, event: await eventStore.save(tx, row, { ...changes, ...(place.ok && place.changes), dates }, { viewer, origin, action: "update" }) };
 }
 /** Edits one date of a repeating event, and leaves the rest alone. */
 async function changeOne(
@@ -449,8 +474,8 @@ async function changeOne(
   date: string,
   { viewer, origin }: By,
 ): Promise<Saved | EventRefusal> {
-  const { visibility, repeats, when, page, ...rest } = edit;
-  if (visibility !== undefined || repeats !== undefined) return { ok: false, reason: "all_dates_only" };
+  const { visibility, repeats, dashboardId, when, page, ...rest } = edit;
+  if (visibility !== undefined || repeats !== undefined || dashboardId !== undefined) return { ok: false, reason: "all_dates_only" };
   const times = when && (await toTimes(tx, when));
   if (times && "ok" in times) return times;
   const before = row.dates[date]?.changes;
@@ -490,7 +515,8 @@ export async function updateEvent(
   const [changesGiven, on] = parsed.data;
   const by = { viewer, origin };
   const seen = { version: seenVersion };
-  const result = await eventStore.withLocked(db, viewer, id, { seen }, async (tx, row): Promise<EventResult> => {
+  const places = "dashboardId" in changesGiven || "visibility" in changesGiven;
+  const result = await eventStore.withLocked(db, viewer, id, { seen, places }, async (tx, row): Promise<EventResult> => {
     // Edits are to the page of the date that was open.
     const opened = on?.date !== undefined && fallsOn(row, on.date) ? toEventOn(row, on.date) : toEvent(row);
     const edited = withEdits(changesGiven, opened.page);
