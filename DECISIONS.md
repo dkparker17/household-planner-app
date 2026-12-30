@@ -410,6 +410,28 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** a finished task can be in both places. The main list wins, because it already has any change made a moment ago.
 
+## 47. Events that overlap share the width
+
+**Chosen:** in the week view, events that touch each other, directly or through another event, form a group. Each takes the first column that is free, and every event in the group is equally wide. A test places hundreds of random days and checks that no two events cover each other. An event shorter than 30 minutes is drawn as 30, so its name fits, and counts as 30 when looking for overlaps.
+
+**Above the hours:** all-day events, tasks, and events of a day or longer. They use the same lanes as the month.
+
+**Rejected:** stacking events on top of each other, which hides some of them. Letting an event grow into free space beside it, which is harder to follow for little gain with two people.
+
+**Cost:** three events at once are narrow on a laptop. The full name shows when you point at one or open it.
+
+## 48. Calendar filters run in the browser and are remembered there
+
+**Chosen:** the server sends what you may see for the days on screen, and the browser hides what doesn't match. Changing a filter is instant and needs no request. The choice is saved on this device, so your phone and laptop can differ. If the tag is deleted or the person leaves, that part of the filter is ignored, so it can't keep hiding things.
+
+**This is not a permission check.** The other person's private items never leave the server, whatever the filter says.
+
+**The person rule** is the same function as Mine on Today, so the two screens can't disagree.
+
+**Rejected:** filtering on the server, which would ask again for each choice. Saving the filter in the account, which would change your phone when you filter on your laptop.
+
+**Cost:** a filter chosen last week still applies today. The chosen buttons stay highlighted, and an empty list says filters are the reason.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
