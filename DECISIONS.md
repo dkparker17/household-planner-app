@@ -926,6 +926,60 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 
 **Also:** Claude sees only the items this person may see, and isn't told that others exist.
 
+## 98. Finishing a repeating task creates the next one
+
+**Chosen:** the finished task stays as it is, and a new one is created in the same transaction. The finished one keeps a pointer to it. Finishing locks the task first, so if both people do it at once, the second finds it already done. The pointer stops a second one when a task is reopened and finished again.
+
+**Rejected:** moving one task's date forward, because it loses the record of what was done and when. Also making many copies in advance, because every edit would have to reach all of them and missed chores would pile up. Also working dates out from a rule, as events do, because each task needs its own "done", notes and ticks.
+
+**Cost:** the calendar shows only the next one. A goal dashboard with a repeating task in it never reaches 100%.
+
+**Also:** the new task belongs to the owner of the old one, whoever finished it. Otherwise finishing someone's chore would pass on the right to make it private. Links are copied without log entries of their own: they are part of the new task, and an entry could hint at a link that the person finishing it can't see.
+
+## 99. The next date is after both the due date and today
+
+**Chosen:** step from the due date by the rule until the date is after both. Bins due Monday and done on Wednesday come back next Monday. The day of the month is saved separately, so January 31 gives February 28 and then March 31.
+
+**Rejected:** counting from the day it was done, because weekly chores would drift. Also counting every date from the first one, as events do: changing "every month" to "every 2 months" halfway could then skip the wrong months.
+
+**Cost:** jobs such as changing a filter, where the time since the last one matters, need their date changed by hand if done late.
+
+**Also:** "today" is sent by the device, because the server doesn't know the time zone. The server accepts it only within a day of its own date, and otherwise uses its own, so finishing never fails because of a wrong clock.
+
+## 100. Changing the due date moves the schedule
+
+**Chosen:** a bin day changed from Monday to Tuesday stays on Tuesdays. There is only one open task, so what it shows is what it does.
+
+**Rejected:** keeping the old schedule, because then nothing on screen would explain why the next one is on another day.
+
+**Cost:** putting one off by a day also moves the later ones, until the date is changed back.
+
+## 101. One box, and Claude only when chosen
+
+**Chosen:** one box for searching, adding and asking Claude. It shows which line Enter will choose, and contacts Claude only when "Ask Claude" is selected.
+
+**Rejected:** separate boxes, which take room and make people choose before typing. Also guessing when a request is meant for Claude, because each message costs money and sends household data out.
+
+**Cost:** adding a task with only a title takes one step more than a box that only adds.
+
+## 102. Color scheme and brightness are separate
+
+**Chosen:** Warm or Pink is saved to the account, because it is a personal taste. Light, dark or device is remembered on each device, because it depends on the screen and the room.
+
+**Rejected:** one list of four themes, because following the device would then be impossible without also changing the color.
+
+**Cost:** every screen has to be checked in four combinations.
+
+**Also:** "shared", errors, tags and person colors don't follow the scheme, so they mean the same to both people.
+
+## 103. A profile photo belongs to its person
+
+**Chosen:** only that person can change it, and only signed-in members of the household can load it. The server makes a new small image from the upload, which also drops location and other metadata.
+
+**Rejected:** a public address that is hard to guess, because anyone with the link could open it for good. Also the Google account's photo, because it loads from another website.
+
+**Still open:** where to store them. It is recommended, with one alternative, before that pull request is built.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
