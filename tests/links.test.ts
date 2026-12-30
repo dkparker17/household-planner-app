@@ -144,7 +144,8 @@ describe("what a link gives away", () => {
 
   it("only suggests what the viewer can see and hasn't linked", async () => {
     const [t, e] = [await task("Call dentist"), await event("Dentist")];
-    await event("Dentist surprise", mine());
+    // Further away than the other one, so it comes second.
+    await event("Dentist surprise", { ...mine(), when: { allDay: true, startDate: "2100-01-14", endDate: "2100-01-14" } });
     const old = await task("Dentist bill");
     await setTaskCompleted(db, alex, old.id, true);
     await deleteTask(db, alex, (await task("Dentist deleted")).id);
