@@ -288,7 +288,8 @@ export async function listEvents(
   const { from, to } = parsed.data;
   const midnight = (date: string, plus: number) =>
     sql`(${date}::date + ${plus}::int)::timestamp at time zone 'UTC'`;
-  const { page: _, ...columns } = getTableColumns(events);
+  // Every column except the long ones.
+  const { page: _, blocks: _blocks, blocksText: _text, ...columns } = getTableColumns(events);
   const rows = await db
     .select({ ...columns, hasPage: sql<boolean>`${events.page} <> ''`, tagIds: tagIdsColumn, dates: datesWithoutPages })
     .from(events)
@@ -305,7 +306,7 @@ export async function listEvents(
     )
     .orderBy(asc(events.createdAt), asc(events.id));
   const found = rows.flatMap(({ hasPage, ...summary }) => {
-    const row = { ...summary, page: "" };
+    const row = { ...summary, page: "", blocks: null, blocksText: null };
     // A date with its own page brings its own `hasPage`, which replaces the event's.
     return (row.repeats ? spread(row, parsed.data) : [toEvent(row)]).map((event) => ({ hasPage, ...event }));
   });

@@ -71,6 +71,13 @@
       "when": 1798598943532,
       "tag": "0009_repeats",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798605020107,
+      "tag": "0010_page_blocks",
+      "breakpoints": true
     }
   ]
 }

@@ -14,7 +14,9 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { Block } from "../../lib/page";
 import { REPEATS, type Repeats } from "../../lib/repeats";
 import { TAG_COLORS } from "../../lib/tag-colors";
 
@@ -127,6 +129,21 @@ export const householdMembers = pgTable(
   ],
 );
 
+/** A page as the editor's blocks. Only `checkPage` makes these values. Empty until the text is converted. */
+const pageColumns = () => ({
+  blocks: jsonb("blocks").$type<Block[]>(),
+  blocksFormat: integer("blocks_format"),
+  /** The words alone, for search. */
+  blocksText: text("blocks_text"),
+});
+/** All three or none, so the words can't be saved without the blocks they came from. */
+const pageChecks = (table: string, t: Record<"blocks" | "blocksFormat" | "blocksText", AnyPgColumn>) => [
+  check(`${table}_page_complete`, sql`num_nonnulls(${t.blocks}, ${t.blocksFormat}, ${t.blocksText}) in (0, 3)`),
+  check(`${table}_blocks_is_list`, sql`jsonb_typeof(${t.blocks}) = 'array'`),
+  check(`${table}_blocks_format_positive`, sql`${t.blocksFormat} > 0`),
+  check(`${table}_blocks_text_length`, sql`char_length(${t.blocksText}) <= 100000`),
+];
+
 export const tasks = pgTable(
   "tasks",
   {
@@ -141,6 +158,7 @@ export const tasks = pgTable(
     title: text("title").notNull(),
     /** The task's Markdown page, stored exactly as written. */
     notes: text("notes").notNull().default(""),
+    ...pageColumns(),
     // A plain date, kept as text, so no time zone can shift it by a day.
     dueDate: date("due_date", { mode: "string" }),
     priority: text("priority", { enum: ["normal", "high"] }).notNull().default("normal"),
@@ -174,6 +192,7 @@ export const tasks = pgTable(
     check("tasks_priority_known", sql`${t.priority} in ('normal', 'high')`),
     check("tasks_title_length", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
     check("tasks_notes_length", sql`char_length(${t.notes}) <= 100000`),
+    ...pageChecks("tasks", t),
     // Lets tags and links reference a task together with its household.
     unique("tasks_household_id_id_unique").on(t.householdId, t.id),
   ],
@@ -241,6 +260,7 @@ export const events = pgTable(
     location: text("location").notNull().default(""),
     /** The event's Markdown page, stored exactly as written. */
     page: text("page").notNull().default(""),
+    ...pageColumns(),
     allDay: boolean("all_day").notNull(),
     // Timed events: exact moments, plus the time zone it was planned in.
     startsAt: instant("starts_at"),
@@ -280,6 +300,7 @@ export const events = pgTable(
     check("events_title_length", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
     check("events_location_length", sql`char_length(${t.location}) <= 200`),
     check("events_page_length", sql`char_length(${t.page}) <= 100000`),
+    ...pageChecks("events", t),
     check(
       "events_all_day_or_timed",
       sql`case when ${t.allDay}
