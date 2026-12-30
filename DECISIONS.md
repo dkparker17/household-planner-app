@@ -702,6 +702,42 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** five more tools to describe in every message, which are cached.
 
+## 74. Items point at their dashboard, and the server decides who sees that
+
+**Chosen:** a task, event or dashboard has one column naming the dashboard it is in. Deleting or hiding a dashboard doesn't touch what is in it. The server follows the pointer only as far as the viewer may see: a task in a deleted or hidden dashboard shows none, and a dashboard inside a deleted one counts as inside the next one up.
+
+**Why:** undoing a deletion puts everything back exactly, except what was moved since. Nothing inside gets a new version, so nobody's open copy goes out of date. The other person's private items never have to be changed by someone who can't see them.
+
+**Rejected:** rewriting every item when a dashboard is deleted, which needs a second pass to undo and would mean changing hidden items. A table pairing items with several dashboards, because the plan gives each item one home and tags cover the rest.
+
+**Cost:** the raw column must never leave the server. It goes through one function, `homeOf`, and one query, `homeColumn`.
+
+## 75. Postgres refuses a shared item in a private dashboard
+
+**Chosen:** a second foreign key that applies only to shared items, pointing at a column that only shared dashboards have. The app checks first and explains, but a bug there still can't save it. This key is checked at the end of the transaction, because making a dashboard private and taking out its shared items are separate steps.
+
+**Rejected:** checking only in the app. A trigger, which hides the rule in code that is harder to find and test.
+
+**Taking things out needs a yes.** Making a dashboard private is refused with a count until the request says so. Sharing an item from a private dashboard is refused until the same request takes it out. The count covers only what the person can see, so it never hints at the other's private items.
+
+**Cost:** Drizzle can't describe a key that waits, so that part is written by hand in migration 0012.
+
+## 76. One move at a time per household
+
+**Chosen:** any change to where things are, or to who can see them, first locks the household's row. Otherwise two people could each put one dashboard inside the other at the same moment. Each change is fine alone, but together they make a loop. Tests on real Neon do exactly that, and fail without the lock.
+
+**Rejected:** a database constraint, because Postgres can't express "no loops" as one. Locking only the dashboards involved, because the ones above them matter too.
+
+**Cost:** two moves in one household wait for each other, for milliseconds. Ordinary edits don't take the lock.
+
+## 77. Progress is counted, not stored
+
+**Chosen:** done and total are counted from the tasks each time, for the person asking. Two people can see different numbers when one has private tasks there.
+
+**Rejected:** a saved number on the dashboard, which can drift, and which would change when the other person adds a private task.
+
+**Cost:** one more query for each list, which is small at this size.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
