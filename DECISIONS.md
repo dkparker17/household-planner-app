@@ -1008,6 +1008,38 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 
 **Cost:** Claude can now and then send a wrong format and need a second try.
 
+## 107. Enter never starts on Claude, and waits for the search
+
+**Chosen:** Enter starts on the first match, or on "Add task" when there is none. The line is marked and says "Enter". "Ask Claude" has to be moved to or pressed, even when it is the only line. While the answer for the current text is on its way, no line is marked and Enter does nothing. Changing the text starts over.
+
+**Rejected:** keeping the marked line while new matches load, because Enter could then open something that no longer fits the text, or that slid under it at the last moment. Also remembering that someone chose Claude after they type on, because that is how a message is sent by accident.
+
+**Cost:** pressing Enter within about a quarter of a second of typing does nothing, and it has to be pressed again.
+
+## 108. The box uses the search Claude already had
+
+**Chosen:** the same query as `search_notes`, now with dashboards, and with finished tasks last. What it finds is then loaded by the code that shows links, so both lists look the same and access is checked twice. Claude's tool still leaves out dashboards, which it has its own tool for.
+
+**Rejected:** searching in the browser. It has no text of tasks and events, and would need all of it. Also a second query for the box, because the privacy rule would then live in two places.
+
+**Cost:** two short rounds to the database for each search. Typing is sent after a pause of 150 ms, so a word is one or two searches and not one for each letter. It is a POST, so the text stays out of request logs.
+
+## 109. The add form opens in a window on a computer too
+
+**Chosen:** a box and an Add button at the top of every screen, instead of a form that is always open. Pressing beside the window closes it, as on a phone.
+
+**Rejected:** keeping the form beside the box, because two fields at the top would both look like the place to type.
+
+**Cost:** adding several tasks in a row opens the window each time. If the next title is already typed when a slow save finishes, the window stays open so nothing is lost.
+
+## 110. The chat's state sits above every screen
+
+**Chosen:** the conversation is held around the whole app instead of in the chat panel, so the box can send a message through the same code. It isn't sent twice, and a half-typed message in the chat is kept.
+
+**Rejected:** a second way of sending from the box, which would need its own handling of lost connections and answers that arrive late.
+
+**Cost:** while Claude answers, the box can't ask something else. It says so and leaves the line out.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
