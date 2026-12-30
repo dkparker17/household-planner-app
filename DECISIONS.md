@@ -1042,7 +1042,7 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 
 ## 111. The photo is blurred once, before it ships
 
-**Chosen:** a 27 KB copy of the photo, already blurred, behind everything. Panels are 86% solid, with no live blur. The photo sits in a fixed layer of its own, because iPhones can't keep a page's background still while it scrolls.
+**Chosen:** a 30 KB copy of the photo, already blurred, behind everything. Panels are 86% solid, with no live blur. The photo sits in a fixed layer of its own, because iPhones can't keep a page's background still while it scrolls.
 
 **Rejected:** CSS `backdrop-filter`, the usual way to make frosted glass. It blurs again on every scrolled frame, for every panel, which is slow on phones. Against a photo that is already blurred it looks almost the same.
 
