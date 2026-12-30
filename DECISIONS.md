@@ -828,6 +828,52 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** one more press, for something chosen once.
 
+## 88. A dashboard from Claude is one draft, checked in full before it is shown
+
+**Chosen:** Claude sends the whole dashboard in one tool call: inner dashboards, text, live blocks, tasks, events and tag names. The server turns it into exactly what would be saved, saves it in a transaction and takes that back. Only a draft that passes is shown. It waits on the same kind of card as other approvals, and nothing exists as an item until the button is pressed.
+
+**Why:** a mistake is found while Claude can still fix it, not when the person presses the button. The card is made from the stored draft, so it can't differ from what gets saved.
+
+**Rejected:** one tool call for each item. A plan with 30 tasks would pass the limit of 25 calls and leave half a dashboard behind if it stopped. Saving hidden items and showing them on approval, which would put unapproved things in the database and in every query that has to leave them out.
+
+**Cost:** the draft uses names where saved items use IDs, because nothing in it has an ID yet. Two dashboards in one draft can't share a name.
+
+## 89. Approving saves through the same functions as the screens
+
+**Chosen:** one transaction calls the functions that create a dashboard, a task or an event by hand. All of it is saved, or none. Every entry in the log carries the message's ID, so the existing Undo already covers it, item by item.
+
+**Rejected:** inserting all rows at once. It is faster, but it would be a second copy of the rules for privacy, tags, dates and logging.
+
+**Cost:** about ten small queries for each item, twice: once for the check and once for real. A draft of the largest size takes about 600 each time. During that time the other person can't move things between dashboards. This is why a draft has a limit of 60 tasks and events.
+
+**Undo:** a tag it created stays in the list, as in decision 41: the other person may already use it.
+
+## 90. Changing a draft means replacing it
+
+**Chosen:** the chat remembers only words, so Claude asks the server for the waiting draft, in the same form it sends one, and sends back a new version. In one transaction the new draft gets its card and the old one is marked "replaced". If the old one is approved at the same moment, only one of the two happens.
+
+**Why:** two versions of one plan could otherwise both be approved.
+
+**Rejected:** a tool that changes parts of a draft. It would be a second way to do everything, for something that is at most a few pages long. Keeping the draft in Claude's memory, which a later message doesn't have.
+
+**Cost:** every change sends the whole draft again, which takes Claude longer and costs more than a small edit. One small migration allows the new status.
+
+## 91. A draft is shared or private as a whole
+
+**Chosen:** one choice for everything in it, stated at the top of the card. Items for the other person, or for both, are refused in a private draft.
+
+**Rejected:** a choice for each item. A private task inside a shared dashboard is allowed elsewhere, but in a list of 40 it is easy to miss, and the mistake can't be taken back once the other person has read it.
+
+**Cost:** a mix has to be made by hand afterwards.
+
+## 92. Claude chooses dates in a draft, and the server says which weekday each one is
+
+**Chosen:** elsewhere Claude sets a due date only if the person gave one. A plan is different, so there it spreads the tasks itself. The server refuses dates that have passed and answers with the weekday of every date, so that Claude can correct a slip. It also gives Claude the Mondays of the next four months.
+
+**Why:** working out weekdays is something a model gets wrong, and the server never does.
+
+**Cost:** whether the plan is sensible is still up to Claude, which is why the card shows every date.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
