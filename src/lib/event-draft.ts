@@ -18,13 +18,16 @@ function shift(clock: string, by: number): string {
   return new Date(Date.parse(`${clock}Z`) + by).toISOString().slice(0, 16);
 }
 
-/** One hour, at 9 AM or, today, at the next full hour. */
-export function newTimes(day: string | null, now: Date): EventTimes {
+/** One hour, at the hour given. Otherwise at 9 AM or, today, at the next full hour. */
+export function newTimes(day: string | null, now: Date, hour?: number): EventTimes {
   const today = localDate(now);
+  const at = (date: string, hours: number) => `${date}T${String(hours).padStart(2, "0")}:00`;
   const start =
-    day && day !== today
-      ? `${day}T09:00`
-      : shift(`${today}T${String(now.getHours()).padStart(2, "0")}:00`, HOUR);
+    day && hour !== undefined
+      ? at(day, hour)
+      : day && day !== today
+        ? at(day, 9)
+        : shift(at(today, now.getHours()), HOUR);
   return { allDay: false, start, end: shift(start, HOUR) };
 }
 

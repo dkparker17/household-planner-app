@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import type { CalendarView, Filter } from "./calendar";
 import { localDate } from "./dates";
 import { createIdleWatcher } from "./idle";
 import type { TodayView } from "./today";
@@ -19,39 +20,63 @@ export function useToday(): string | null {
   return useSyncExternalStore(subscribeToDate, () => localDate(new Date()), () => null);
 }
 
-const VIEW_KEY = "planner.today.view";
-const viewListeners = new Set<() => void>();
-let viewThisVisit: TodayView | undefined; // Still works if the browser blocks storage.
+/** A choice kept on this device only. `read` turns saved text into a value, whatever it says. */
+function remembered<T>(key: string, read: (saved: string | null) => T, write: (value: T) => string) {
+  const listeners = new Set<() => void>();
+  const fallback = read(null);
+  let current: { value: T } | undefined; // Still works if the browser blocks storage.
 
-function readView(): TodayView {
-  if (viewThisVisit) return viewThisVisit;
+  function get(): T {
+    if (!current) {
+      try {
+        current = { value: read(localStorage.getItem(key)) };
+      } catch {
+        current = { value: fallback };
+      }
+    }
+    return current.value;
+  }
+  function set(value: T) {
+    current = { value };
+    try {
+      localStorage.setItem(key, write(value));
+    } catch {}
+    listeners.forEach((notify) => notify());
+  }
+  function subscribe(notify: () => void) {
+    listeners.add(notify);
+    return () => listeners.delete(notify);
+  }
+  return function useRemembered() {
+    return [useSyncExternalStore(subscribe, get, () => fallback), set] as const;
+  };
+}
+
+/** Mine or Everyone. */
+export const useTodayView = remembered<TodayView>(
+  "planner.today.view",
+  (saved) => (saved === "everyone" ? "everyone" : "mine"),
+  String,
+);
+
+export const useCalendarView = remembered<CalendarView>(
+  "planner.calendar.view",
+  (saved) => (saved === "week" ? "week" : "month"),
+  String,
+);
+
+function readFilter(saved: string | null): Filter {
   try {
-    return localStorage.getItem(VIEW_KEY) === "everyone" ? "everyone" : "mine";
+    const { person, tagIds } = JSON.parse(saved ?? "{}");
+    return {
+      person: typeof person === "string" ? person : null,
+      tagIds: Array.isArray(tagIds) ? tagIds.filter((id) => typeof id === "string") : [],
+    };
   } catch {
-    return "mine";
+    return { person: null, tagIds: [] };
   }
 }
-
-function setView(view: TodayView) {
-  viewThisVisit = view;
-  try {
-    localStorage.setItem(VIEW_KEY, view);
-  } catch {}
-  viewListeners.forEach((notify) => notify());
-}
-
-/** Mine or Everyone, remembered on this device only. */
-export function useTodayView() {
-  const view = useSyncExternalStore(
-    (notify) => {
-      viewListeners.add(notify);
-      return () => viewListeners.delete(notify);
-    },
-    readView,
-    () => "mine" as const,
-  );
-  return [view, setView] as const;
-}
+export const useCalendarFilter = remembered<Filter>("planner.calendar.filter", readFilter, JSON.stringify);
 
 const IDLE_AFTER = 5 * 60_000;
 const ACTIVITY = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];

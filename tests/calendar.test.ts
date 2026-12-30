@@ -7,10 +7,16 @@ import {
   daysToLoad,
   eventDays,
   eventTime,
+  inHours,
+  matching,
   monthWeeks,
+  movePeriod,
   onDay,
+  periodOf,
+  placeHours,
   placeWeek,
   toEntries,
+  weekOf,
 } from "@/lib/calendar";
 import { moveStart, newTimes, toTimes, toWhen } from "@/lib/event-draft";
 import { originalTime } from "@/lib/time-zone";
@@ -180,12 +186,135 @@ describe("placing a month", () => {
   });
 });
 
+describe("weeks", () => {
+  it("run from Sunday to Saturday, also across a new year and a clock change", () => {
+    for (const day of ["2026-12-27", "2026-12-29", "2027-01-02"]) {
+      expect(weekOf(day)).toEqual([
+        "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02",
+      ]);
+    }
+    expect(weekOf("2027-03-14")).toHaveLength(7); // Clocks change on this Sunday.
+    expect(new Set(weekOf("2027-03-14")).size).toBe(7);
+  });
+
+  it("move by seven days, and months by one whatever their length", () => {
+    expect(movePeriod("week", "2026-12-29", 1)).toBe("2027-01-05");
+    expect(movePeriod("week", "2027-01-05", -1)).toBe("2026-12-29");
+    expect(movePeriod("month", "2027-01-31", 1)).toBe("2027-02-01");
+  });
+
+  it("ask for exactly the days they show", () => {
+    const days = { from: "2026-12-27", to: "2027-01-02" };
+    expect(periodOf("week", "2026-12-29", "2026-12-29")).toMatchObject({ start: days.from, agenda: days, load: days });
+    expect(periodOf("month", "2026-12-29", "2026-12-29").start).toBe("2026-12-01");
+  });
+});
+
+describe("placing a day's hours", () => {
+  const day = "2027-01-12";
+  const at = (from: string, to: string) => timed(`${from}:00-06:00`, `${to}:00-06:00`);
+  const today = (id: string, from: string, to: string) => event(id, at(`${day}T${from}`, `${day}T${to}`));
+  const place = (events: EventSummary[], on = day) =>
+    placeHours(toEntries(events, []), on).map(({ entry, ...block }) => ({ id: entry.id, ...block }));
+
+  it("gives an event alone the full width, and lets events that only touch keep it", () => {
+    expect(place([today("a", "09:00", "10:00"), today("b", "10:00", "11:30")])).toEqual([
+      { id: "a", top: 540, height: 60, column: 0, columns: 1 },
+      { id: "b", top: 600, height: 90, column: 0, columns: 1 },
+    ]);
+  });
+
+  it("shares the width between events that overlap, and reuses a free column", () => {
+    const placed = place([today("long", "09:00", "12:00"), today("early", "09:00", "10:00"), today("late", "10:30", "11:00")]);
+    expect(placed.map(({ id, column, columns }) => [id, column, columns])).toEqual([
+      ["long", 0, 2],
+      ["early", 1, 2],
+      ["late", 1, 2],
+    ]);
+  });
+
+  it("never draws two events over each other, or outside the day", () => {
+    let seed = 7;
+    const random = (below: number) => (seed = (seed * 48271) % 2147483647) % below;
+    const clock = (minutes: number) =>
+      `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+    for (let round = 0; round < 200; round++) {
+      const events = Array.from({ length: 1 + random(9) }, (_, i) => {
+        const start = random(1430);
+        return today(`e${i}`, clock(start), clock(Math.min(1439, start + 1 + random(240))));
+      });
+      const blocks = place(events);
+      expect(blocks).toHaveLength(events.length);
+      for (const [i, a] of blocks.entries()) {
+        expect(a.top >= 0 && a.top + a.height <= 1440 && a.column < a.columns).toBe(true);
+        for (const b of blocks.slice(i + 1)) {
+          const sameTime = a.top < b.top + b.height && b.top < a.top + a.height;
+          if (!sameTime) continue;
+          expect(a.columns).toBe(b.columns);
+          expect(a.column).not.toBe(b.column);
+        }
+      }
+    }
+  });
+
+  it("splits a night over both days, and keeps a very short or late event readable", () => {
+    const night = event("night", at("2027-01-12T22:00", "2027-01-13T07:00"));
+    expect(place([night])).toMatchObject([{ top: 1320, height: 120 }]);
+    expect(place([night], "2027-01-13")).toMatchObject([{ top: 0, height: 420 }]);
+    expect(place([today("late", "23:55", "23:59")])).toMatchObject([{ top: 1410, height: 30 }]);
+  });
+
+  it("leaves all-day events, tasks and events of a day or longer to the rows above", () => {
+    const entries = toEntries(
+      [event("holiday", allDay(day)), event("trip", at("2027-01-12T09:00", "2027-01-13T09:00")), today("call", "09:00", "10:00")],
+      [task("rent", day)],
+    );
+    expect(ids(entries.filter(inHours))).toEqual(["call"]);
+    expect(placeHours(entries, day).map((block) => block.entry.id)).toEqual(["call"]);
+  });
+});
+
+describe("calendar filters", () => {
+  const entries = toEntries(
+    [
+      event("ours", allDay("2027-01-12"), { tagIds: ["home"] }),
+      event("mine", allDay("2027-01-12"), { person: "me", tagIds: ["work"] }),
+      event("theirs", allDay("2027-01-12"), { person: "them", tagIds: ["home"] }),
+    ],
+    [
+      { ...task("anyone", "2027-01-12"), tagIds: ["home"] },
+      { ...task("my task", "2027-01-12"), assigneeId: "me" },
+      { ...task("my secret", "2027-01-12"), visibility: "private" },
+    ],
+  );
+  const shown = (person: string | null, tagIds: string[] = []) => ids(matching(entries, { person, tagIds })).sort();
+
+  it("shows shared things for both, or for nobody yet, under either person", () => {
+    expect(shown("me")).toEqual(["anyone", "mine", "my secret", "my task", "ours"]);
+    expect(shown("them")).toEqual(["anyone", "ours", "theirs"]);
+    expect(shown(null)).toHaveLength(6);
+  });
+
+  it("needs the person and any one of the tags to match", () => {
+    expect(shown(null, ["home"])).toEqual(["anyone", "ours", "theirs"]);
+    expect(shown("me", ["home"])).toEqual(["anyone", "ours"]);
+    expect(shown("me", ["home", "work"])).toEqual(["anyone", "mine", "ours"]);
+  });
+});
+
 describe("the event form", () => {
   it("starts with one hour: at 9 on another day, or at the next full hour today", () => {
     const now = new Date("2027-01-14T20:20:00Z"); // 2:20 PM in Chicago.
     expect(newTimes("2027-01-20", now)).toEqual({ allDay: false, start: "2027-01-20T09:00", end: "2027-01-20T10:00" });
     expect(newTimes(null, now)).toMatchObject({ start: "2027-01-14T15:00", end: "2027-01-14T16:00" });
     expect(newTimes(null, new Date("2027-01-15T05:30:00Z"))).toMatchObject({ start: "2027-01-15T00:00" });
+  });
+
+  it("starts at the hour that was clicked, today or not", () => {
+    const now = new Date("2027-01-12T15:20:00-06:00");
+    expect(newTimes("2027-01-14", now, 18)).toMatchObject({ start: "2027-01-14T18:00", end: "2027-01-14T19:00" });
+    expect(newTimes("2027-01-12", now, 0)).toMatchObject({ start: "2027-01-12T00:00", end: "2027-01-12T01:00" });
+    expect(newTimes("2027-01-12", now, 23)).toMatchObject({ end: "2027-01-13T00:00" });
   });
 
   it("keeps the length when the start moves, also over a clock change", () => {
