@@ -318,6 +318,8 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** two ways of deleting to learn.
 
+After letting go of a full button, nothing on it moves. It doesn't show the bar that other buttons show while they wait, because that would run over the full one. The cost is that a slow delete shows no progress.
+
 ## 37. One copy of the safety code for every item type
 
 **Chosen:** finding an item the viewer may use, locking it, checking its version, saving, logging and undoing live in `items.ts`. Each item type supplies its table, its own fields and its own rules. The move came first, as its own pull request with no behavior change, so the existing tests could prove nothing broke.
