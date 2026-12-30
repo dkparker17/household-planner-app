@@ -31,6 +31,7 @@ const entry = (action: Activity["action"], itemId = "1", more: Partial<Activity>
   itemId,
   title: `Task ${itemId}`,
   changed: [],
+  dates: [],
   createdAt: "2026-12-29T12:00:00Z",
   ...more,
 });
@@ -84,7 +85,7 @@ describe("sending", () => {
 });
 
 describe("what a message changed", () => {
-  const lines = (...changes: Activity[]) => summarize(changes).map((l) => `${l.undone ? "(undone) " : ""}${l.what}`);
+  const lines = (...changes: Activity[]) => summarize(changes, "2026-12-29").map((l) => `${l.undone ? "(undone) " : ""}${l.what}`);
 
   it("gives one line per task, in total", () => {
     expect(
@@ -230,7 +231,7 @@ describe("what the button will do", () => {
 
 describe("the activity list", () => {
   const say = (e: Activity) => {
-    const { who, did, detail } = describeActivity(e, members);
+    const { who, did, detail } = describeActivity(e, members, "2026-12-29");
     return `${who} ${did}${detail && ` (${detail})`}`;
   };
 
@@ -243,10 +244,13 @@ describe("the activity list", () => {
     expect(say(entry("undo", "1", { source: "user" }))).toBe("You undid a change to");
   });
 
-  it("says when only one date of a repeating event changed", () => {
-    const changed = (...names: string[]) => say(entry("update", "1", { source: "user", changed: names }));
-    expect(changed("dates")).toBe("You changed (one date)");
-    expect(changed("repeats", "repeatUntil", "dates")).toBe("You changed (how it repeats)");
+  it("names the dates of a repeating event that changed on their own", () => {
+    const dates = [{ date: "2026-12-31", deleted: false }];
+    const about = (more: Partial<Activity>) => say(entry("update", "1", { source: "user", changed: ["dates"], ...more }));
+    expect(about({ dates })).toMatch(/^You changed \(only .*Dec 31\)$/);
+    expect(about({ dates: [{ ...dates[0], deleted: true }] })).toMatch(/^You deleted \(only .*Dec 31\)$/);
+    // Changing all of them can reset some, which isn't worth a mention.
+    expect(about({ dates, changed: ["dates", "repeats", "repeatUntil"] })).toBe("You changed (how it repeats)");
   });
 
   it("names each kind of event change once, however many fields it touched", () => {
@@ -257,4 +261,55 @@ describe("the activity list", () => {
 
 it("joins words naturally", () => {
   expect([listed([]), listed(["a"]), listed(["a", "b"]), listed(["a", "b", "c"])]).toEqual(["", "a", "a and b", "a, b and c"]);
+});
+
+describe("cards for repeating events", () => {
+  const weekly = { every: "week", until: null } as const;
+  const about = { when: { allDay: true, startDate: "2027-01-12", endDate: "2027-01-12" }, repeats: weekly } as const;
+  const one = { dates: { scope: "one", date: "2027-01-12" }, about } as const;
+  const all = { dates: { scope: "all", date: "2027-01-12" }, about } as const;
+  const base = { type: "event", id: "1", title: "Piano" } as const;
+  const remove = (more: object) => ({ ...base, action: "delete", ...more }) as Held;
+  const change = (changes: object, more: object) => ({ ...base, action: "update", version: 1, changes, ...more }) as Held;
+  const say = (held: Held) => {
+    expect(isKnownChange(held)).toBe(true);
+    const { what, details } = describeHeld(held, known);
+    return [what, ...details].join(" | ");
+  };
+
+  it("says exactly which dates deleting affects, on the button too", () => {
+    expect(say(remove(one))).toMatch(/^Delete “Piano” \| Only .*Jan 12.*all day$/);
+    expect(say(remove(all))).toBe("Delete “Piano” | All dates, including past ones (every week)");
+    expect(say(remove({}))).toBe("Delete “Piano”");
+    expect(approveLabel([remove(one)])).toBe("Delete this date");
+    expect(approveLabel([remove(all)])).toBe("Delete all dates");
+    expect(approveLabel([remove(one), remove(one)])).toBe("Delete 2 dates");
+    expect(approveLabel([remove(one), remove(all)])).toBe("Delete 2 events");
+    expect(approveLabel([remove({})])).toBe("Delete event");
+  });
+
+  it("says what is reset, how the others move, and how it will repeat", () => {
+    const when = { allDay: true, startDate: "2027-01-13", endDate: "2027-01-13" };
+    expect(say(change({ when }, { ...all, resets: 2 }))).toMatch(
+      /All dates, including past ones .*\| 2 dates changed or deleted separately will be reset \| .*Jan 12.* becomes .*Jan 13.*, and the others move by as much$/,
+    );
+    expect(say(change({ repeats: { every: "month", until: null } }, all))).toMatch(/\| Every month$/);
+    expect(say(change({ repeats: null }, all))).toMatch(/\| Stops repeating$/);
+    const input = { title: "Piano", visibility: "shared", person: "both", when, repeats: weekly };
+    expect(say({ type: "event", action: "create", input, title: "Piano" })).toMatch(/Every week/);
+  });
+
+  it("doesn't offer to approve dates or patterns it doesn't know", () => {
+    expect(isKnownChange(remove({ dates: { scope: "later", date: "2027-01-12" } }))).toBe(false);
+    expect(isKnownChange(remove({ dates: { scope: "one", date: "2027-01-12", until: "x" } }))).toBe(false);
+    expect(isKnownChange(change({ repeats: { every: "fortnight", until: null } }, all))).toBe(false);
+    expect(isKnownChange(change({ repeats: { ...weekly, skip: 1 } }, all))).toBe(false);
+  });
+
+  it("sums up the dates one message changed", () => {
+    const at = (date: string, deleted = false) => entry("update", "1", { changed: ["dates"], dates: [{ date, deleted }] });
+    const lines = (...changes: Activity[]) => summarize(changes, "2026-12-29").map((line) => line.what);
+    expect(lines(at("2026-12-30"), at("2026-12-31", true))[0]).toMatch(/^Changed .*Dec 30, Deleted .*Dec 31$/);
+    expect(lines(at("2026-12-30"), at("2026-12-30", true))[0]).toMatch(/^Deleted .*Dec 30$/);
+  });
 });

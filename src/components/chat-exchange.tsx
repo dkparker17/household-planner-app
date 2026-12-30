@@ -74,7 +74,7 @@ export function ChatExchange({ exchange, onRetry }: Props) {
 function Changes({ exchange, enter }: { exchange: Exchange; enter: string }) {
   const undo = useUndoMessage(exchange.id);
   const [note, setNote] = useState("");
-  const lines = summarize(exchange.changes);
+  const lines = summarize(exchange.changes, useToday() ?? "");
   const card = useRef<HTMLElement>(null);
   const canUndo = exchange.status !== "working" && lines.some((line) => !line.undone);
 

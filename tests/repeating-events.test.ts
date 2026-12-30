@@ -314,6 +314,9 @@ describe("conflicts, history and undo", () => {
     await ok(remove(event, one("2027-01-12"), other));
     const [entry] = await listActivity(db, owner);
     expect(entry).toMatchObject({ action: "update", itemId: event.id, title: "Piano", changed: ["dates"], actorId: other.userId });
+    // Which dates, but never what they were changed to.
+    expect(entry.dates).toEqual([{ date: "2027-01-12", deleted: true }]);
+    expect(JSON.stringify(await listActivity(db, owner))).not.toContain("First");
     const log = await db.select().from(activityLog).where(eq(activityLog.itemId, event.id)).orderBy(activityLog.version);
     expect(log[2]).toMatchObject({ before: { dates: { "2027-01-12": null } }, after: { dates: { "2027-01-12": { deleted: true, changes: {} } } } });
     expect(Object.keys(log[2].after.dates as object)).toEqual(["2027-01-12"]);

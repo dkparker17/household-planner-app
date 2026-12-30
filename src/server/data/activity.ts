@@ -36,6 +36,8 @@ export async function record(
 export type Activity = Pick<Entry, "id" | "actorId" | "source" | "action" | "itemType" | "itemId"> & {
   title: string;
   changed: string[];
+  /** The single dates of a repeating event that it changed. */
+  dates: { date: string; deleted: boolean }[];
   createdAt: string;
 };
 
@@ -48,6 +50,12 @@ const columns = {
   itemId: activityLog.itemId,
   title: sql<string>`coalesce(${tasks.title}, ${events.title}, ${bothTitles})`,
   changed: sql<string[]>`array(select jsonb_object_keys(${activityLog.after}) order by 1)`,
+  dates: sql<Activity["dates"]>`(
+    select coalesce(
+      json_agg(json_build_object('date', d.key, 'deleted', coalesce(d.value ->> 'deleted', '') = 'true') order by d.key),
+      '[]'::json
+    ) from jsonb_each(${activityLog.after} -> 'dates') d
+  )`,
   createdAt: activityLog.createdAt,
 };
 const itsTask = and(eq(activityLog.itemType, "task"), eq(tasks.id, activityLog.itemId));

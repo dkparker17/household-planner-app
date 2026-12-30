@@ -378,6 +378,8 @@ async function changeAll(
 ): Promise<Saved | EventRefusal> {
   const { person, when, repeats, ...rest } = edit;
   const opened = date !== undefined && fallsOn(row, date) ? date : null;
+  // Times typed for a date that is gone would move the first date there instead.
+  if (when && date !== undefined && !opened) return { ok: false, reason: "not_found" };
   // The times typed are for the date that was open. Move them back to the first date.
   const back = opened ? daysBetween(startDay(toEventOn(row, opened).when), startDay(toWhen(row))) : 0;
   const times = when && (await toTimes(tx, shiftDays(when, back)));

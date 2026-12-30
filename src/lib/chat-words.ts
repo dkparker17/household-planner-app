@@ -1,7 +1,8 @@
 import type { Activity, Confirmation, EventWhen, Exchange, Member, NewEvent, Problem, Tag } from "@/server/data";
 import type { ChatRefusal } from "./chat-client";
-import { dayAndTime } from "./calendar";
+import { dayAndTime, eventDays, repeatText } from "./calendar";
 import { formatDay, localDate } from "./dates";
+import type { Repeats } from "./repeats";
 import { isTimeZone, momentIn, originalTime } from "./time-zone";
 
 // Everything the chat says about changes is worded here, from saved data and never from Claude's reply.
@@ -55,13 +56,30 @@ const FIELDS: Record<string, string> = {
 };
 /** Moving an event can change several fields at once, so each word is used only once. */
 const fields = (names: string[]) =>
-  // Changes to all dates can reset some, which needs no mention.
-  names.length === 1 && names[0] === "dates" ? "one date" : listed([...new Set(names.map((name) => FIELDS[name] ?? "").filter(Boolean))]) || "details";
+  listed([...new Set(names.map((name) => FIELDS[name] ?? "").filter(Boolean))]) || "details";
+
+/** Whether it changed single dates of a repeating event. A change to all dates can reset some, which needs no mention. */
+const onlyDates = ({ action, changed, dates }: Activity) =>
+  action === "update" && dates.length > 0 && changed.every((name) => name === "dates");
+
+/** "Tue, Jan 12 and Tue, Jan 19", or "4 dates". */
+const days = (dates: string[], today: string) =>
+  dates.length > 3 ? `${dates.length} dates` : listed(dates.sort().map((date) => formatDay(date, today)));
+
+/** Which single dates were changed or deleted, as they are after the last of these changes. */
+function dateWords(changes: Activity[], today: string): string[] {
+  const deleted = new Map(changes.filter(onlyDates).flatMap((c) => c.dates.map((d) => [d.date, d.deleted] as const)));
+  const which = (gone: boolean) => [...deleted.keys()].filter((date) => deleted.get(date) === gone);
+  return [
+    ...(which(false).length > 0 ? [`Changed ${days(which(false), today)}`] : []),
+    ...(which(true).length > 0 ? [`Deleted ${days(which(true), today)}`] : []),
+  ];
+}
 
 export type ChangeLine = { id: string; what: string; title: string; undone: boolean };
 
 /** One line per item: what this message did to it, in total. Expects the oldest change first. */
-export function summarize(changes: Activity[]): ChangeLine[] {
+export function summarize(changes: Activity[], today: string): ChangeLine[] {
   const ids = [...new Set(changes.map((change) => change.itemId))];
   return ids.map((id) => {
     const all = changes.filter((change) => change.itemId === id);
@@ -69,7 +87,7 @@ export function summarize(changes: Activity[]): ChangeLine[] {
     const undone = lastUndo === all.length - 1;
     const made = undone ? all.filter((change) => change.action !== "undo") : all.slice(lastUndo + 1);
     const did = (action: Activity["action"]) => made.some((change) => change.action === action);
-    const edited = [...new Set(made.flatMap((change) => (change.action === "update" ? change.changed : [])))];
+    const edited = [...new Set(made.flatMap((change) => (change.action === "update" && !onlyDates(change) ? change.changed : [])))];
     const isLink = all[0].itemType === "link";
     const what = did("delete")
       ? isLink
@@ -81,6 +99,7 @@ export function summarize(changes: Activity[]): ChangeLine[] {
           : "Added"
         : [
             edited.length > 0 && `Changed ${fields(edited)}`,
+            ...dateWords(made, today),
             did("complete") && "Completed",
             did("reopen") && "Marked not done",
           ]
@@ -111,6 +130,19 @@ function describeWhen(input: NewEvent["when"], today: string): string {
 }
 
 type Held = Confirmation["changes"][number];
+
+/** Exactly which dates of a repeating event the button affects. Empty for anything that happens once. */
+function describeDates(change: Held, today: string): string[] {
+  if (!("dates" in change) || !change.dates) return [];
+  const { dates, about } = change;
+  if (dates.scope === "one") return [about ? `Only ${dayAndTime(about.when, today)}` : "Only one date"];
+  const details = [`All dates, including past ones${about ? ` (${repeatText(about.repeats, today).toLowerCase()})` : ""}`];
+  if (change.action === "update" && change.resets) {
+    const many = change.resets === 1 ? "1 date" : `${change.resets} dates`;
+    details.push(`${many} changed or deleted separately will be reset`);
+  }
+  return details;
+}
 type Known = { members: Member[]; tags: Tag[]; today: string };
 
 /** Spells out what the button will do, with the new values, so nobody approves something they can't see. */
@@ -118,7 +150,8 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
   const name = named(change.title, change.type);
   const other = members.find((member) => !member.isViewer);
   const others = other ? other.name.trim().split(/\s+/)[0] : "the other person";
-  if (change.action === "delete") return { what: `Delete ${name}`, details: [] };
+  const dates = describeDates(change, today);
+  if (change.action === "delete") return { what: `Delete ${name}`, details: dates };
   if (change.action === "complete") {
     return { what: change.completed ? `Complete ${name}` : `Mark ${name} as not done`, details: [] };
   }
@@ -126,17 +159,25 @@ export function describeHeld(change: Held, { members, tags, today }: Known): { w
   if (change.action === "tag") {
     return {
       what: `Create the ${change.newTags.length > 1 ? "tags" : "tag"} ${quoted(change.newTags)} for ${name}`,
-      details: [`${others} can see every tag’s name`],
+      details: [...dates, `${others} can see every tag’s name`],
     };
   }
 
   const values = change.action === "create" ? change.input : change.changes;
-  const details: string[] = [];
+  const details: string[] = [...dates];
   if (change.action === "update" && values.title !== undefined) details.push(`New title: “${values.title}”`);
   if (values.dueDate !== undefined) {
     details.push(values.dueDate ? `Due ${formatDay(String(values.dueDate), today)}` : "No due date");
   }
-  if (values.when) details.push(describeWhen(values.when as NewEvent["when"], today));
+  if (values.when) {
+    const when = describeWhen(values.when as NewEvent["when"], today);
+    const moved = change.action === "update" && change.dates?.scope === "all" && change.about;
+    // The times were given for one date, and the others follow it.
+    details.push(moved ? `${formatDay(eventDays(moved).first, today)} becomes ${when}, and the others move by as much` : when);
+  }
+  if (values.repeats !== undefined) {
+    details.push(values.repeats ? repeatText(values.repeats as Repeats, today) : "Stops repeating");
+  }
   const who = change.type === "event" ? values.person : values.assigneeId;
   if (who !== undefined) {
     const person = members.find((member) => member.id === who);
@@ -170,6 +211,11 @@ export function approveLabel(changes: Held[]): string {
   const [first] = changes;
   const one = all((c) => c.type === first.type) ? first.type : "item";
   const noun = many ? `${one}s` : one;
+  if (all((c) => c.action === "delete")) {
+    const scopes = changes.map((c) => ("dates" in c ? c.dates?.scope : undefined));
+    if (scopes.every((scope) => scope === "one")) return many ? `Delete${many} dates` : "Delete this date";
+    if (scopes.every((scope) => scope === "all") && !many) return "Delete all dates";
+  }
   if (all((c) => c.action === "delete")) return `Delete${many} ${noun}`;
   if (all((c) => c.action === "create")) return `Add${many} ${noun}`;
   if (all((c) => c.action === "tag")) {
@@ -217,14 +263,18 @@ const DID_LINK: Partial<typeof DID> = {
 };
 
 /** For example: who "Claude, for you", did "changed", title, and detail "due date". */
-export function describeActivity(entry: Activity, members: Member[]) {
+export function describeActivity(entry: Activity, members: Member[], today: string) {
   const actor = members.find((member) => member.id === entry.actorId);
   const person = !actor ? "Someone" : actor.isViewer ? "You" : actor.name.trim().split(/\s+/)[0];
   return {
     actor,
     who: entry.source === "claude" ? `Claude, for ${person === "You" ? "you" : person},` : person,
-    did: (entry.itemType === "link" && DID_LINK[entry.action]) || DID[entry.action],
-    detail: entry.action === "update" ? fields(entry.changed) : "",
+    did: onlyDates(entry) && entry.dates.every((date) => date.deleted) ? DID.delete : (entry.itemType === "link" && DID_LINK[entry.action]) || DID[entry.action],
+    detail: onlyDates(entry)
+      ? `only ${days(entry.dates.map(({ date }) => date), today)}`
+      : entry.action === "update"
+        ? fields(entry.changed)
+        : "",
   };
 }
 

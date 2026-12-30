@@ -15,7 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { REPEATS } from "../../lib/repeats";
+import { REPEATS, type Repeats } from "../../lib/repeats";
 import { TAG_COLORS } from "../../lib/tag-colors";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -530,14 +530,23 @@ export const chatMessages = pgTable(
   ],
 );
 
+/** Which dates of a repeating event a change is for. */
+type HeldDates = { scope: "one"; date: string } | { scope: "all"; date?: string; reset?: boolean };
+type OnDates = {
+  dates?: HeldDates;
+  /** The event, or its one date, when this was asked for. The card says from this exactly what is affected. */
+  about?: { when: EventWhen; repeats: Repeats };
+};
+
 /** A change that waits for a button press. Worked out by the server, not copied from the model. */
 export type HeldChange = { type: "task" | "event" } & (
   | { action: "create"; input: Record<string, unknown>; newTags?: string[] }
-  | { action: "update"; id: string; version: number; changes: Record<string, unknown>; newTags?: string[] }
+  /** `resets` is how many dates changed on their own go back to normal. */
+  | ({ action: "update"; id: string; version: number; changes: Record<string, unknown>; newTags?: string[]; resets?: number } & OnDates)
   | { action: "complete"; id: string; completed: boolean }
-  | { action: "delete"; id: string }
+  | ({ action: "delete"; id: string } & OnDates)
   /** Creates these tags if they still don't exist, and adds them to the item. */
-  | { action: "tag"; id: string; newTags: string[] }
+  | ({ action: "tag"; id: string; newTags: string[] } & OnDates)
 );
 /** How changes were saved before events. Only tasks could be held. */
 export type OldHeldChange =

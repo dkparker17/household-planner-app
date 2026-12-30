@@ -27,7 +27,7 @@ export function ActivityList() {
       {data?.length === 0 && <EmptyState>No changes yet.</EmptyState>}
       <ul className={`grid gap-4 text-sm ${data ? "arrive" : ""}`}>
         {data?.map((entry) => {
-          const { actor, who, did, detail } = describeActivity(entry, members);
+          const { actor, who, did, detail } = describeActivity(entry, members, today);
           return (
             <li key={entry.id} className="flex items-start gap-3">
               {actor && <Avatar member={actor} />}

@@ -3,8 +3,9 @@ import { and, count, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { chatConfirmations, chatMessages, householdMembers } from "../db/schema";
 import type { Database } from "../db/types";
+import { itemKey } from "../../lib/calendar";
 import { listBatches, type Activity, type Origin } from "./activity";
-import { applyChange, lockHeld, readHeld, titlesOf, type HeldChange } from "./held";
+import { applyChange, lockHeld, oneDate, readHeld, titlesOf, type HeldChange } from "./held";
 import type { Viewer } from "./viewer";
 
 // Chats belong to one person. Every query here filters by user, not household.
@@ -245,10 +246,13 @@ async function confirmationsFor(db: Database, viewer: Viewer, messageIds: string
       {
         id: row.id,
         status: row.status === "pending" && row.expired ? "expired" : row.status,
-        changes: row.changes.map((change) => ({
-          ...change,
-          title: change.action === "create" ? String(change.input.title) : (titles.get(change.id) ?? null),
-        })),
+        changes: row.changes.map((change) => {
+          if (change.action === "create") return { ...change, title: String(change.input.title) };
+          const { id } = change;
+          const title = titles.get(itemKey({ id, date: oneDate(change) })) ?? titles.get(id) ?? null;
+          // Hidden since it was asked for, so when it is stays hidden too.
+          return title === null && "about" in change ? { ...change, about: undefined, title } : { ...change, title };
+        }),
       },
     ]),
   );

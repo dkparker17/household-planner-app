@@ -1,6 +1,7 @@
 import "server-only";
-import { and, inArray } from "drizzle-orm";
-import { events, tasks, type HeldChange, type OldHeldChange } from "../db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { itemKey } from "../../lib/calendar";
+import { eventDates, events, tasks, type HeldChange, type OldHeldChange } from "../db/schema";
 import type { Database } from "../db/types";
 import { accessibleTo } from "./access";
 import type { Origin, Tx } from "./activity";
@@ -14,6 +15,7 @@ import {
   type EventResult,
   type NewEvent,
   type PlannerEvent,
+  type Which,
 } from "./events";
 import { findOrCreateTag } from "./tags";
 import {
@@ -41,7 +43,7 @@ export type Item = Task | PlannerEvent;
 /** `before` is the version it had, or null for a new item. It equals the new version if nothing changed. */
 type Applied =
   | { ok: true; item: Item; before: number | null }
-  | { ok: false; reason: string; latest?: Item };
+  | { ok: false; reason: string; latest?: Item; count?: number };
 
 /** Changes saved before events had no type and called the ID `taskId`. */
 export function readHeld(change: HeldChange | OldHeldChange): HeldChange {
@@ -61,15 +63,21 @@ function toApplied(result: Result | ToggleResult | EventResult): Applied {
 const update = async (
   db: Database,
   viewer: Viewer,
-  { type, id, version }: { type: ItemType; id: string; version: number },
+  { type, id, version, dates }: { type: ItemType; id: string; version: number; dates?: Which },
   changes: Record<string, unknown>,
   origin: Origin,
 ) =>
   toApplied(
     type === "task"
       ? await updateTask(db, viewer, id, version, changes as TaskChanges, origin)
-      : await updateEvent(db, viewer, id, version, changes as EventChanges, origin),
+      : await updateEvent(db, viewer, id, version, changes as EventChanges, origin, dates),
   );
+
+/** An item says for itself which dates it stands for: one, or every date of an event that repeats. */
+function datesOf(item: Item): Which | undefined {
+  if (!("repeats" in item) || !item.repeats) return undefined;
+  return item.date ? { scope: "one", date: item.date } : { scope: "all" };
+}
 
 /** Adds to the tags the item has now, so nobody else's edit is lost. */
 async function addNewTags(tx: Database, viewer: Viewer, type: ItemType, item: Item, names: string[], origin: Origin) {
@@ -80,8 +88,12 @@ async function addNewTags(tx: Database, viewer: Viewer, type: ItemType, item: It
     if (!tagIds.includes(result.tag.id)) tagIds.push(result.tag.id);
   }
   if (tagIds.length === item.tagIds.length) return { ok: true as const, item, before: item.version };
-  return update(tx, viewer, { type, id: item.id, version: item.version }, { tagIds }, origin);
+  return update(tx, viewer, { type, id: item.id, version: item.version, dates: datesOf(item) }, { tagIds }, origin);
 }
+
+/** The date, for a change to only one of them. */
+export const oneDate = (change: HeldChange) =>
+  "dates" in change && change.dates?.scope === "one" ? change.dates.date : undefined;
 
 async function make(tx: Tx, viewer: Viewer, change: HeldChange, origin: Origin): Promise<Applied> {
   const { type } = change;
@@ -104,7 +116,7 @@ async function make(tx: Tx, viewer: Viewer, change: HeldChange, origin: Origin):
     }
     case "tag": {
       await lockHeld(tx, viewer, [change]);
-      const found = type === "task" ? await getTask(tx, viewer, change.id) : await getEvent(tx, viewer, change.id);
+      const found = type === "task" ? await getTask(tx, viewer, change.id) : await getEvent(tx, viewer, change.id, oneDate(change));
       if (!found.ok) return found;
       const item = "task" in found ? found.task : found.event;
       const tagged = await addNewTags(tx, viewer, type, item, change.newTags, origin);
@@ -118,7 +130,7 @@ async function make(tx: Tx, viewer: Viewer, change: HeldChange, origin: Origin):
       return toApplied(
         type === "task"
           ? await deleteTask(tx, viewer, change.id, origin)
-          : await deleteEvent(tx, viewer, change.id, origin),
+          : await deleteEvent(tx, viewer, change.id, origin, change.dates),
       );
   }
 }
@@ -156,7 +168,10 @@ export async function lockHeld(tx: Tx, viewer: Viewer, changes: HeldChange[]) {
   await eventStore.lockAll(tx, viewer, idsOf(changes, "event"));
 }
 
-/** Titles as they are now, by ID, through the access filter. An item hidden since then stays hidden. */
+/**
+ * Titles as they are now, by ID, and by date for one that has its own title. Read through the
+ * access filter, so an item hidden since then stays hidden.
+ */
 export async function titlesOf(db: Database, viewer: Viewer, changes: HeldChange[]): Promise<Map<string, string>> {
   const read = async (table: typeof tasks | typeof events, ids: string[]) =>
     ids.length === 0
@@ -165,6 +180,19 @@ export async function titlesOf(db: Database, viewer: Viewer, changes: HeldChange
           .select({ id: table.id, title: table.title })
           .from(table)
           .where(and(inArray(table.id, ids), accessibleTo(viewer, table)));
-  const found = await Promise.all([read(tasks, idsOf(changes, "task")), read(events, idsOf(changes, "event"))]);
-  return new Map(found.flat().map((item) => [item.id, item.title]));
+  const onDates = changes.filter(oneDate).flatMap((change) => ("id" in change ? [change.id] : []));
+  const readDates = async () =>
+    onDates.length === 0
+      ? []
+      : db
+          .select({ id: events.id, date: eventDates.date, title: sql<string>`${eventDates.changes} ->> 'title'` })
+          .from(eventDates)
+          .innerJoin(events, eq(events.id, eventDates.eventId))
+          .where(and(inArray(events.id, onDates), accessibleTo(viewer, events), sql`${eventDates.changes} ? 'title'`));
+  const found = await Promise.all([
+    read(tasks, idsOf(changes, "task")),
+    read(events, idsOf(changes, "event")),
+    readDates(),
+  ]);
+  return new Map(found.flat().map((item) => [itemKey(item), item.title]));
 }

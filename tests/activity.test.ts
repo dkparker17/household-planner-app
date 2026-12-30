@@ -166,7 +166,7 @@ describe("who can see an entry", () => {
     const [latest] = (await listActivity(db, other)).filter((a) => a.action === "update");
     expect(latest.changed).toEqual(["notes", "priority"]);
     expect(Object.keys(latest).sort()).toEqual(
-      ["action", "actorId", "changed", "createdAt", "id", "itemId", "itemType", "source", "title"].sort(),
+      ["action", "actorId", "changed", "createdAt", "dates", "id", "itemId", "itemType", "source", "title"].sort(),
     );
     expect(JSON.stringify(latest)).not.toContain("A long page");
   });
