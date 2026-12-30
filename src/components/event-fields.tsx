@@ -58,7 +58,7 @@ function WhenFields({ value, onChange }: { value: EventTimes; onChange: (value: 
       <label className="flex min-h-target cursor-pointer items-center gap-3">
         <input
           type="checkbox"
-          className="size-5 accent-accent"
+          className="size-5 accent-action"
           checked={value.allDay}
           onChange={(event) => onChange({ ...value, allDay: event.target.checked })}
         />

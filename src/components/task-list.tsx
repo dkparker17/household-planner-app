@@ -59,7 +59,7 @@ export function TaskList({ tasks, today, byDay = false, view, empty, onOpen }: P
             const title = day === "late" ? "Overdue" : day === "none" ? "No date" : day === today ? `Today, ${formatDay(day, today)}` : formatDay(day, today);
             return (
               <section key={day} aria-label={title}>
-                <h4 className={`mb-2 text-sm font-semibold ${day === "late" ? "text-danger" : day === today ? "text-accent" : ""}`}>{title}</h4>
+                <h4 className={`mb-2 text-sm font-semibold ${day === "late" ? "text-danger" : day === today ? "text-action" : ""}`}>{title}</h4>
                 {rows(tasks, day)}
               </section>
             );

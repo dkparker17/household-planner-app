@@ -34,7 +34,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--spacing-tabbar)*2+var(--spacing-gutter)*2+env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-2 px-gutter lg:bottom-gutter"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--spacing-tabs)+var(--spacing-tabbar)+1.5rem)] z-20 flex flex-col items-center gap-2 px-gutter lg:bottom-gutter"
       >
         {toasts.map(({ id, message, undo }) => (
           <div

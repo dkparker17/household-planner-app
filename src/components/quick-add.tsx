@@ -399,7 +399,7 @@ export function QuickAdd() {
     <>
       {/* The calendar has its own Add button. */}
       {pathname !== "/calendar" && (
-        <Button look="primary" onClick={(event) => setFrom(event.currentTarget)} className="hidden items-center gap-2 lg:flex">
+        <Button look="primary" onClick={(event) => setFrom(event.currentTarget)} className="hidden min-h-12 items-center gap-2 lg:flex">
           <Icon name="plus" />
           Add
         </Button>
@@ -408,7 +408,7 @@ export function QuickAdd() {
         type="button"
         aria-label="Add a task, event, note or dashboard"
         onClick={(event) => setFrom(event.currentTarget)}
-        className="fixed right-gutter bottom-[calc(var(--spacing-tabbar)+var(--spacing-gutter)+env(safe-area-inset-bottom))] z-10 grid size-tabbar cursor-pointer place-items-center rounded-pill bg-accent text-on-accent shadow-accent transition-transform duration-(--motion-quick) motion-safe:active:scale-90 lg:hidden"
+        className="fixed right-gutter bottom-[calc(var(--spacing-tabs)+0.75rem)] z-10 grid size-tabbar cursor-pointer place-items-center rounded-pill bg-action text-on-action shadow-raised transition-transform duration-(--motion-quick) motion-safe:active:scale-90 lg:hidden"
       >
         <Icon name="plus" className="size-6" />
       </button>

@@ -52,10 +52,10 @@ export function MonthView({ month, today, entries, loading, onDay: openDay, ...a
                       aria-current={day === today ? "date" : undefined}
                       aria-label={`${formatDay(day, today)}, ${count === 1 ? "1 item" : `${count || "no"} items`}`}
                       onClick={(event) => openDay(day, event.currentTarget)}
-                      className={`flex cursor-pointer items-start border-line p-1 text-sm -outline-offset-2 not-last:border-r hover:bg-accent-soft ${outside ? "bg-canvas text-muted" : ""}`}
+                      className={`flex cursor-pointer items-start border-line p-1 text-sm -outline-offset-2 not-last:border-r hover:bg-soft ${outside ? "bg-canvas text-muted" : ""}`}
                     >
                       <span
-                        className={`grid size-7 place-items-center rounded-pill ${day === today ? "bg-accent font-semibold text-on-accent" : ""}`}
+                        className={`grid size-7 place-items-center rounded-pill ${day === today ? "bg-action font-semibold text-on-action" : ""}`}
                       >
                         {Number(day.slice(8))}
                       </span>
@@ -126,7 +126,7 @@ export function LaneItem({ entry, column, span, lane, week, today, fresh, onSeen
       title={item.title}
       onClick={(event) => onOpen(entry, event.currentTarget)}
       style={{ gridColumn: `${column + 1} / span ${span}`, gridRow: lane + 2 }}
-      className={`pointer-events-auto relative isolate flex min-w-0 cursor-pointer items-center gap-1 rounded-control px-1.5 text-left text-xs hover:bg-accent-soft ${ends} ${bar ? "bg-accent-soft font-medium hover:underline" : ""} ${done ? "text-muted" : ""}`}
+      className={`pointer-events-auto relative isolate flex min-w-0 cursor-pointer items-center gap-1 rounded-control px-1.5 text-left text-xs hover:bg-soft ${ends} ${bar ? "bg-soft font-medium hover:underline" : ""} ${done ? "text-muted" : ""}`}
     >
       {fresh.includes(entry.key) && <Pulse key={item.version} onSeen={() => onSeen(entry.key)} />}
       {entry.kind === "task" && <Icon name={done ? "check" : "circle"} className="size-3.5" />}

@@ -66,7 +66,7 @@ export function BoxButton() {
       aria-haspopup="dialog"
       aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
       onClick={(event) => show(event.currentTarget)}
-      className="field hidden min-w-0 flex-1 cursor-pointer items-center gap-3 text-left text-muted hover:text-ink lg:flex"
+      className="panel hidden min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-pill px-5 text-left text-muted hover:text-ink lg:flex"
     >
       <Icon name="search" className="size-5" />
       <span className="flex-1 truncate">{HINT}</span>
@@ -83,7 +83,7 @@ export function BoxIcon() {
       aria-label={HINT}
       aria-haspopup="dialog"
       onClick={(event) => show(event.currentTarget)}
-      className="-mr-3 grid size-target shrink-0 cursor-pointer place-items-center text-muted hover:text-ink lg:hidden"
+      className="panel grid size-target shrink-0 cursor-pointer place-items-center rounded-pill text-ink hover:text-ink lg:hidden"
     >
       <Icon name="search" className="size-5" />
     </button>
@@ -153,7 +153,7 @@ function Box({ from, today, onClose, onNext }: BoxProps) {
       aria-selected={line.key === chosen?.key}
       onPointerDown={(event) => event.preventDefault()} // Keeps typing in the field, and a phone's keyboard open.
       onClick={() => choose(line)}
-      className="group/line flex min-h-target cursor-pointer items-center gap-3 rounded-control px-3 py-2 hover:bg-canvas aria-selected:bg-accent-soft"
+      className="group/line flex min-h-target cursor-pointer items-center gap-3 rounded-control px-3 py-2 hover:bg-canvas aria-selected:bg-soft"
     >
       {children}
       <span aria-hidden="true" className="invisible ml-auto shrink-0 rounded-control border border-line bg-surface px-2 text-sm text-muted group-aria-selected/line:visible">
@@ -165,7 +165,7 @@ function Box({ from, today, onClose, onNext }: BoxProps) {
     row(
       line,
       <>
-        <Icon name={icon} className="size-5 text-accent" />
+        <Icon name={icon} className="size-5 text-action" />
         <span className="line-clamp-2 min-w-0 wrap-anywhere">
           <span className="font-medium">{label}</span> “{typed}”
         </span>

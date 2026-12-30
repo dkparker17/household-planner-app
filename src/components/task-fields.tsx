@@ -103,7 +103,7 @@ export function VisibilityField({ value, onChange, mustShare }: VisibilityProps)
           <label
             key={option}
             data-active={value === option || undefined}
-            className="glide-option flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-control px-3 text-sm text-muted has-checked:font-semibold has-checked:text-ink has-disabled:cursor-default has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-accent"
+            className="glide-option flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-control px-3 text-sm text-muted has-checked:font-semibold has-checked:text-ink has-disabled:cursor-default has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-action"
           >
             <input
               type="radio"

@@ -9,15 +9,27 @@ import { TagLabel } from "./tag-chip";
 
 type Props = { visibility: TaskSummary["visibility"]; hasPage: boolean; tagIds: string[] };
 
+/** The only place that is teal. Always the same, whatever the theme. */
+export function VisibilityMark({ visibility }: { visibility: TaskSummary["visibility"] }) {
+  const shared = visibility === "shared";
+  return (
+    <span className={`flex items-center gap-1.5 ${shared ? "text-ink" : ""}`}>
+      <span
+        className={`grid size-5 place-items-center rounded-pill transition-colors duration-(--motion-base) ${shared ? "bg-shared text-on-shared" : ""}`}
+      >
+        <StateIcon options={["shared", "private"]} value={visibility} />
+      </span>
+      {shared ? "Shared" : "Private"}
+    </span>
+  );
+}
+
 /** The details that tasks and events both show in a list. */
 export function ItemDetails({ visibility, hasPage, tagIds }: Props) {
   const tags = useTags().filter((tag) => tagIds.includes(tag.id));
   return (
     <>
-      <span className="flex items-center gap-1">
-        <StateIcon options={["shared", "private"]} value={visibility} />
-        {visibility === "shared" ? "Shared" : "Private"}
-      </span>
+      <VisibilityMark visibility={visibility} />
       {hasPage && (
         <span className="flex items-center gap-1">
           <Icon name="notes" />
@@ -43,7 +55,7 @@ export function ItemPeople({ to }: { to: Assignee }) {
           <Avatar key={person.id} member={person} />
         ))}
       </span>
-      <span className="sr-only sm:not-sr-only">{assigneeName(to, members)}</span>
+      <span className="sr-only">{assigneeName(to, members)}</span>
     </span>
   );
 }
@@ -51,6 +63,6 @@ export function ItemPeople({ to }: { to: Assignee }) {
 /** A brief highlight on something just added or changed, here or by someone else. */
 export function Pulse({ onSeen }: { onSeen: () => void }) {
   return (
-    <span aria-hidden="true" onAnimationEnd={onSeen} className="pulse-once absolute inset-0 -z-1 bg-accent-soft" />
+    <span aria-hidden="true" onAnimationEnd={onSeen} className="pulse-once absolute inset-0 -z-1 bg-soft" />
   );
 }

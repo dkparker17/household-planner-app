@@ -38,7 +38,7 @@ export function ChatPanel() {
   const { chat, view, setView } = useSharedChat();
   return (
     <>
-      <div className="flex items-center justify-between gap-3 px-gutter py-3 lg:border-b lg:border-line">
+      <div className="flex items-center justify-between gap-3 px-gutter border-b border-line py-3">
         <h2 className="font-semibold">{VIEWS[view]}</h2>
         <Switch label="Panel" options={VIEWS} value={view} onChange={setView} />
       </div>
@@ -101,7 +101,7 @@ function Ideas({ onChoose }: { onChoose: (text: string) => void }) {
           key={idea}
           type="button"
           onClick={() => onChoose(idea)}
-          className="min-h-target cursor-pointer rounded-control border border-line bg-surface px-3 text-left text-sm hover:bg-accent-soft"
+          className="min-h-target cursor-pointer rounded-control border border-line bg-surface px-3 text-left text-sm hover:bg-soft"
         >
           {idea}
         </button>
@@ -149,7 +149,7 @@ function Composer({ chat, working }: { chat: ReturnType<typeof useChat>; working
           type="submit"
           aria-label="Send"
           disabled={working || !draft.trim()}
-          className="grid size-target shrink-0 cursor-pointer place-items-center rounded-control bg-accent text-on-accent transition-transform duration-(--motion-quick) hover:opacity-90 motion-safe:active:scale-90 disabled:cursor-default disabled:opacity-50"
+          className="grid size-target shrink-0 cursor-pointer place-items-center rounded-pill bg-action text-on-action transition-transform duration-(--motion-quick) hover:opacity-90 motion-safe:active:scale-90 disabled:cursor-default disabled:opacity-50"
         >
           <Icon name="send" className="size-5" />
         </button>

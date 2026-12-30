@@ -19,7 +19,7 @@ export function PlanPreview({ held, today }: { held: HeldPlan; today: string }) 
       {dashboards.map(({ title, icon, goal, inside, tags, text, tasks, events }, i) => (
         <section key={i} aria-label={title} className={i > 0 ? "border-t border-line pt-3" : ""}>
           <div className="flex items-start gap-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-control bg-accent-soft text-accent">
+            <span className="grid size-8 shrink-0 place-items-center rounded-control bg-soft text-action">
               <Icon name={icon} className="size-4" />
             </span>
             <div className="min-w-0 flex-1 wrap-anywhere">

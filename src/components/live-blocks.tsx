@@ -138,7 +138,7 @@ const Problem = ({ children }: { children: React.ReactNode }) => (
 const TextButton = ({ children, ...props }: React.ComponentProps<"button">) => (
   <button
     type="button"
-    className="min-h-target cursor-pointer text-sm font-medium text-accent underline-offset-4 hover:underline"
+    className="min-h-target cursor-pointer text-sm font-medium text-action underline-offset-4 hover:underline"
     {...props}
   >
     {children}
@@ -186,7 +186,7 @@ function Change({ editor, id, block, onDone }: ChangeProps) {
         <label className="flex min-h-target w-fit cursor-pointer items-center gap-3">
           <input
             type="checkbox"
-            className="size-5 accent-accent"
+            className="size-5 accent-action"
             checked={props.byDay}
             onChange={(event) => set({ byDay: event.target.checked })}
           />

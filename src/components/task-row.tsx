@@ -21,13 +21,21 @@ type Props = {
   onOpen: (row: Element | null) => void;
 };
 
+/** An icon as well as red, so it never depends on color alone. */
+const Late = ({ children }: { children: string }) => (
+  <span className="flex items-center gap-1 font-semibold text-danger">
+    <Icon name="warn" />
+    {children}
+  </span>
+);
+
 export function TaskRow({ task, today, day = today, leaving, fresh, onSeen, onDone, onOpen }: Props) {
   const complete = useCompleteTask(task.id);
   const done = task.completedAt !== null;
   const overdue = !done && task.dueDate !== null && task.dueDate < today;
 
   return (
-    <li className={`relative isolate border-line not-last:border-b hover:bg-accent-soft ${leaving ? "leaving" : ""}`}>
+    <li className={`relative isolate [.card_&]:px-1 border-line not-last:border-b hover:bg-soft ${leaving ? "leaving" : ""}`}>
       {fresh && !leaving && <Pulse key={task.version} onSeen={onSeen} />}
       <div className={`flex min-h-0 items-start gap-1 pr-3 ${leaving ? "overflow-hidden" : ""}`}>
         <button
@@ -42,7 +50,7 @@ export function TaskRow({ task, today, day = today, leaving, fresh, onSeen, onDo
           className="z-1 my-1 grid size-target shrink-0 cursor-pointer place-items-center rounded-control"
         >
           <span
-            className={`grid size-5 place-items-center rounded-pill border-2 ${done ? "border-accent bg-accent text-on-accent" : "border-muted"} ${leaving ? "ring-once" : ""}`}
+            className={`grid size-5 place-items-center rounded-pill border-2 ${done ? "border-action bg-action text-on-action" : "border-muted"} ${leaving ? "ring-once" : ""}`}
           >
             {done && <Icon name="check" className="size-3.5" />}
           </span>
@@ -57,11 +65,9 @@ export function TaskRow({ task, today, day = today, leaving, fresh, onSeen, onDo
             {task.title}
           </button>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-            {task.priority === "high" && !done && <span className="font-semibold text-danger">High priority</span>}
+            {task.priority === "high" && !done && <Late>High priority</Late>}
             {task.dueDate && (overdue || task.dueDate !== day) && (
-              <span className={overdue ? "text-danger" : undefined}>
-                {overdue ? overdueBy(task.dueDate, today) : formatDay(task.dueDate, today)}
-              </span>
+overdue ? <Late>{overdueBy(task.dueDate, today)}</Late> : <span>{formatDay(task.dueDate, today)}</span>
             )}
             {task.repeats && !done && (
               <span className="flex items-center gap-1">

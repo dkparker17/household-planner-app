@@ -31,7 +31,7 @@ export function TagToggle({ tag, pressed, onToggle }: ToggleProps) {
       type="button"
       aria-pressed={pressed}
       onClick={onToggle}
-      className="flex min-h-9 max-w-full cursor-pointer items-center rounded-pill border border-line bg-surface px-3 text-sm hover:bg-accent-soft aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:font-semibold transition-colors duration-(--motion-base)"
+      className="flex min-h-9 max-w-full cursor-pointer items-center rounded-pill border border-line bg-surface px-3 text-sm hover:bg-soft aria-pressed:border-action aria-pressed:bg-soft aria-pressed:font-semibold transition-colors duration-(--motion-base)"
     >
       <TagLabel tag={tag} />
     </button>

@@ -68,7 +68,7 @@ export function Agenda({ days: { from, to }, unit, filtered, today, entries, loa
         return (
           <section key={day} aria-label={formatDay(day, today)}>
             {newMonth && <h3 className="mb-4 text-lg font-semibold">{formatMonth(startOfMonth(day), today)}</h3>}
-            <h3 className={`mb-2 font-semibold ${day === today ? "text-accent" : ""}`}>
+            <h3 className={`mb-2 font-semibold ${day === today ? "text-action" : ""}`}>
               {day === today ? `Today, ${formatDay(day, today)}` : formatDay(day, today)}
             </h3>
             {list.length > 0 ? (

@@ -44,6 +44,8 @@ export type Kind<T extends Item, D extends Fields> = {
   explain: (refusal: Refused) => string;
   /** Anything else worth saying when it changed while open. */
   news?: (before: T, latest: T) => string;
+  /** What goes above the main panel of a page, on panels of its own. */
+  top?: (draft: D, set: (values: Partial<D>) => void, item: T) => React.ReactNode;
   fields: (draft: D, set: (values: Partial<D>) => void, item: T) => React.ReactNode;
 };
 
@@ -103,7 +105,7 @@ export function Message({ children, onClose }: { children: React.ReactNode; onCl
 
 /** Stays above a phone's tabs, or at the bottom of a computer's window. */
 const PAGE_BAR =
-  "sticky bottom-[calc(var(--spacing-tabbar)+env(safe-area-inset-bottom))] z-10 -mx-gutter bg-canvas px-gutter py-3 lg:-bottom-8 lg:mx-0 lg:px-0";
+  "sticky bottom-[calc(var(--spacing-tabs)+0.5rem)] z-10 panel-raised p-3 lg:-bottom-4";
 
 /** Takes the place of the buttons, and of the focus on the one just pressed. */
 function Question({ text, page, children }: { text: string; page: boolean; children: React.ReactNode }) {
@@ -116,7 +118,7 @@ function Question({ text, page, children }: { text: string; page: boolean; child
       aria-label={text}
       tabIndex={-1}
       // Always in view, because it can be taller than the buttons it replaces.
-      className={`arrive grid gap-3 border-t border-line outline-none ${page ? PAGE_BAR : "sticky -bottom-gutter -mx-gutter -mb-gutter bg-surface p-gutter"}`}
+      className={`arrive grid gap-3 outline-none ${page ? PAGE_BAR : "sticky -bottom-gutter border-t border-line -mx-gutter -mb-gutter bg-surface p-gutter"}`}
     >
       <p>{text}</p>
       <div className="flex flex-wrap items-center justify-end gap-3">{children}</div>
@@ -380,73 +382,76 @@ export function EditorForm<T extends Item, D extends Fields>({
   }
 
   return (
-    <form ref={form} onSubmit={submit} className="arrive grid gap-4">
-      {conflict && (
-        <div role="alert" className="grid gap-3 rounded-panel bg-accent-soft p-panel text-sm">
-          <p>{conflict}</p>
-          {hasKept && (
-            <>
-              <p className="font-semibold">Your unsaved changes</p>
-              <ul className="grid gap-3">
-                {(Object.keys(kept) as (keyof D & string)[]).map((field) => (
-                  <li key={field} className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-muted">{labels[field]}</p>
-                      <p className="max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
-                        {describe[field]({ ...draft, ...kept })}
-                      </p>
-                    </div>
-                    <Button className="shrink-0" onClick={() => reapply({ [field]: kept[field] } as Partial<D>)}>
-                      Use mine
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-              {Object.keys(kept).length > 1 && <Button onClick={() => reapply(kept)}>Use all of mine</Button>}
-            </>
-          )}
-        </div>
-      )}
+    <form ref={form} onSubmit={submit} className="arrive grid gap-4 lg:gap-5">
+      {kind.top?.(draft, set, saved)}
+      <div className={page ? "panel grid min-w-0 gap-4 p-panel" : "contents"}>
+        {conflict && (
+          <div role="alert" className="grid gap-3 rounded-panel bg-soft p-panel text-sm">
+            <p>{conflict}</p>
+            {hasKept && (
+              <>
+                <p className="font-semibold">Your unsaved changes</p>
+                <ul className="grid gap-3">
+                  {(Object.keys(kept) as (keyof D & string)[]).map((field) => (
+                    <li key={field} className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-muted">{labels[field]}</p>
+                        <p className="max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
+                          {describe[field]({ ...draft, ...kept })}
+                        </p>
+                      </div>
+                      <Button className="shrink-0" onClick={() => reapply({ [field]: kept[field] } as Partial<D>)}>
+                        Use mine
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+                {Object.keys(kept).length > 1 && <Button onClick={() => reapply(kept)}>Use all of mine</Button>}
+              </>
+            )}
+          </div>
+        )}
 
-      {restored && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-panel bg-accent-soft p-panel text-sm">
-          <p>Your unsaved text from last time is back.</p>
-          <Button
-            onClick={() => {
-              setDraft(toDraft(saved));
-              setRestored(false);
-            }}
-          >
-            Discard it
-          </Button>
-        </div>
-      )}
+        {restored && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-panel bg-soft p-panel text-sm">
+            <p>Your unsaved text from last time is back.</p>
+            <Button
+              onClick={() => {
+                setDraft(toDraft(saved));
+                setRestored(false);
+              }}
+            >
+              Discard it
+            </Button>
+          </div>
+        )}
 
-      {kind.fields(draft, set, saved)}
-      {tooBigToKeep && hasChanges && (
-        <p role="status" className="text-sm text-muted">
-          This device can’t keep a copy of your unsaved text, so save before you leave.
-        </p>
-      )}
-      <LinksField
-        item={{ type: noun, id: saved.id }}
-        today={today}
-        onOpen={(link) => (page && (link.type === "task" || link.type === "event") ? onOpen(link) : leave(() => onOpen(link)))}
-      />
-      <button
-        type="button"
-        disabled={exporting}
-        onClick={() => void exportFile()}
-        className="min-h-9 w-fit cursor-pointer text-sm text-muted underline underline-offset-4 hover:text-ink disabled:cursor-default disabled:opacity-50"
-      >
-        {exporting ? "Exporting…" : "Export as a file"}
-      </button>
+        {kind.fields(draft, set, saved)}
+        {tooBigToKeep && hasChanges && (
+          <p role="status" className="text-sm text-muted">
+            This device can’t keep a copy of your unsaved text, so save before you leave.
+          </p>
+        )}
+        <LinksField
+          item={{ type: noun, id: saved.id }}
+          today={today}
+          onOpen={(link) => (page && (link.type === "task" || link.type === "event") ? onOpen(link) : leave(() => onOpen(link)))}
+        />
+        <button
+          type="button"
+          disabled={exporting}
+          onClick={() => void exportFile()}
+          className="min-h-9 w-fit cursor-pointer text-sm text-muted underline underline-offset-4 hover:text-ink disabled:cursor-default disabled:opacity-50"
+        >
+          {exporting ? "Exporting…" : "Export as a file"}
+        </button>
 
-      {problem && (
-        <p role="alert" className="text-sm text-danger">
-          {problem}
-        </p>
-      )}
+        {problem && (
+          <p role="alert" className="text-sm text-danger">
+            {problem}
+          </p>
+        )}
+      </div>
       {leaving ? (
         <Question text="Discard your changes?" page={page}>
           <Button look="danger" onClick={() => finish(leaving.go)}>
@@ -474,7 +479,7 @@ export function EditorForm<T extends Item, D extends Fields>({
           ))}
         </Question>
       ) : (
-        <div className={`flex flex-wrap items-center justify-end gap-3 ${page ? `border-t border-line ${PAGE_BAR}` : ""}`}>
+        <div className={`flex flex-wrap items-center justify-end gap-3 ${page ? PAGE_BAR : ""}`}>
           {kind.holdToDelete ? (
             <span className="mr-auto">
               <HoldButton busy={kind.removing} onConfirm={() => !busy && pressDelete()} />

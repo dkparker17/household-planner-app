@@ -35,7 +35,7 @@ export function ChatExchange({ exchange, onRetry }: Props) {
   const enter = live ? "rise" : "";
   return (
     <li className={`grid gap-3 ${enter}`}>
-      <p className="ml-auto max-w-[85%] rounded-panel bg-accent-soft px-3 py-2 whitespace-pre-wrap wrap-anywhere">
+      <p className="ml-auto max-w-[85%] rounded-panel bg-soft px-3 py-2 whitespace-pre-wrap wrap-anywhere">
         <span className="sr-only">You: </span>
         {text}
       </p>
@@ -63,7 +63,7 @@ export function ChatExchange({ exchange, onRetry }: Props) {
               <button
                 type="button"
                 onClick={onRetry}
-                className="min-h-target cursor-pointer font-semibold text-accent underline-offset-4 hover:underline"
+                className="min-h-target cursor-pointer font-semibold text-action underline-offset-4 hover:underline"
               >
                 Try again
               </button>
@@ -85,11 +85,11 @@ function Changes({ exchange, enter }: { exchange: Exchange; enter: string }) {
   const isDashboard = (id: string) => exchange.changes.some((change) => change.itemId === id && change.itemType === "dashboard");
   const draw = ({ id, what, title, undone }: ChangeLine) => (
     <li key={id} className="flex items-start gap-2">
-      <Icon name="check" className={`mt-0.5 size-4 ${undone ? "invisible" : "text-accent"}`} />
+      <Icon name="check" className={`mt-0.5 size-4 ${undone ? "invisible" : "text-action"}`} />
       <span className="min-w-0 wrap-anywhere">
         <span className="text-muted">{undone ? "Undone" : what}: </span>
         {!undone && what !== "Deleted" && isDashboard(id) ? (
-          <Link href={`/dashboards/${id}`} className="font-medium text-accent underline underline-offset-4">
+          <Link href={`/dashboards/${id}`} className="font-medium text-action underline underline-offset-4">
             {title}
           </Link>
         ) : (
@@ -209,7 +209,7 @@ function Approval({ confirmation, changed, working, enter }: ApprovalProps) {
       ref={card}
       tabIndex={-1}
       aria-label="Approval"
-      className={`text-sm ${enter} ${status === "pending" ? "panel border-accent p-3" : "text-muted"}`}
+      className={`text-sm ${enter} ${status === "pending" ? "panel border-action p-3" : "text-muted"}`}
     >
       {status === "pending" ? (
         <>

@@ -1,9 +1,8 @@
 import { ImageResponse } from "next/og";
 
-// Images can't read theme variables, so these repeat canvas, accent and ink from globals.css.
-export const CANVAS = "#f3f6f5";
-export const ACCENT = "#17594c";
-export const INK = "#172220";
+// Images can't read theme variables, so these repeat canvas, surface and ink from globals.css.
+export const CANVAS = "#f3e9dc";
+export const INK = "#241d16";
 
 export function Mark({ size }: { size: number }) {
   return (
@@ -12,14 +11,14 @@ export function Mark({ size }: { size: number }) {
         width: size,
         height: size,
         borderRadius: size * 0.24,
-        background: ACCENT,
+        background: INK,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
       }}
     >
       <svg width={size * 0.66} height={size * 0.66} viewBox="0 0 24 24" fill="none">
-        <path d="M5 12.5 10 17.5 19 7" stroke="#ffffff" strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M5 12.5 10 17.5 19 7" stroke="#fffcf7" strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </div>
   );

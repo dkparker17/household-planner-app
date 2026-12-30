@@ -29,15 +29,15 @@ export function PageSlide({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Bottom tabs on a phone, side navigation from the lg breakpoint up. */
+/** Floating tabs on a phone, and a rail of icons from the lg breakpoint up. */
 export function Nav() {
   const tab = tabAt(usePathname());
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:static lg:border-0 lg:bg-transparent lg:pb-0"
+      className="fixed inset-x-3 bottom-[calc(var(--spacing-tabs)-var(--spacing-tabbar)-0.625rem)] z-10 max-lg:panel-raised lg:static"
     >
-      <ul className="relative flex gap-1 p-1 [--pill:var(--color-accent-soft)] lg:flex-col lg:p-0">
+      <ul className="relative flex gap-1 p-1 [--pill:var(--color-soft)] [--pill-radius:calc(var(--radius-panel)-0.25rem)] lg:flex-col lg:p-0">
         <li role="presentation" className="contents">
           <GlidePill at={String(tab)} />
         </li>
@@ -49,7 +49,8 @@ export function Nav() {
               href={href}
               aria-current={i === tab ? "page" : undefined}
               data-active={i === tab || undefined}
-              className="glide-option flex min-h-[calc(var(--spacing-tabbar)-var(--spacing)*2)] flex-col items-center justify-center gap-0.5 rounded-control text-xs font-medium text-muted aria-[current=page]:font-semibold aria-[current=page]:text-accent lg:min-h-10 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-sm lg:hover:text-ink"
+              className="glide-option flex min-h-[calc(var(--spacing-tabbar)-var(--spacing)*2)] flex-col items-center justify-center gap-0.5 text-xs font-medium text-muted aria-[current=page]:font-semibold aria-[current=page]:text-ink lg:size-12 lg:min-h-0 lg:hover:text-ink"
+              title={label}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -58,7 +59,7 @@ export function Nav() {
               >
                 <path d={icon} />
               </svg>
-              {label}
+              <span className="lg:sr-only">{label}</span>
             </Link>
           </li>
         ))}
@@ -74,8 +75,8 @@ export function PinnedDashboards({ initialDashboards }: { initialDashboards: Das
   const pinned = (data ?? initialDashboards).filter((dashboard) => dashboard.pinned);
   if (pinned.length === 0) return null;
   return (
-    <nav aria-labelledby="pinned" className="hidden min-h-0 flex-col lg:flex">
-      <h2 id="pinned" className="px-3 pb-1 text-xs font-semibold text-muted">
+    <nav aria-labelledby="pinned" className="hidden min-h-0 flex-col border-t border-line pt-3 lg:flex">
+      <h2 id="pinned" className="sr-only">
         Pinned
       </h2>
       <ul className="grid min-h-0 gap-1 overflow-y-auto">
@@ -85,10 +86,10 @@ export function PinnedDashboards({ initialDashboards }: { initialDashboards: Das
               href={`/dashboards/${id}`}
               title={title}
               aria-current={pathname === `/dashboards/${id}` ? "page" : undefined}
-              className="flex min-h-10 items-center gap-3 rounded-control px-3 text-sm font-medium text-muted hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-accent"
+              className="grid size-12 place-items-center rounded-panel text-muted hover:text-ink aria-[current=page]:bg-soft aria-[current=page]:text-ink"
             >
-              <Icon name={icon} className="size-5 shrink-0" />
-              <span className="truncate">{title}</span>
+              <Icon name={icon} className="size-5" />
+              <span className="sr-only">{title}</span>
             </Link>
           </li>
         ))}

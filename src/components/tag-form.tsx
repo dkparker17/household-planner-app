@@ -69,7 +69,7 @@ export function TagForm({ tag, onDone, onCancel }: Props) {
                 onChange={() => setColor(option)}
               />
               <span
-                className={`size-6 rounded-pill outline-offset-2 outline-ink peer-checked:outline-2 peer-focus-visible:outline-accent ${TAG_BACKGROUNDS[option]}`}
+                className={`size-6 rounded-pill outline-offset-2 outline-ink peer-checked:outline-2 peer-focus-visible:outline-action ${TAG_BACKGROUNDS[option]}`}
               />
             </label>
           ))}

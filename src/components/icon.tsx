@@ -43,6 +43,8 @@ const PATHS = {
   pin: "M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8",
   divider: "M4 12h16M8 6h8M8 18h8",
   undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  leave: "M10 4H5v16h5M15.5 8l4 4-4 4M19.5 12H10",
+  warn: "M12 4 2.8 20h18.4zM12 10v4.5M12 17.3v.1",
   redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
   ...DASHBOARD_PATHS,
 };
@@ -57,7 +59,7 @@ export function StateIcon<T extends keyof typeof PATHS>({ options, value }: { op
           data-on={name === value || undefined}
           className="col-start-1 row-start-1 scale-75 opacity-0 blur-(--motion-blur) transition-[opacity,filter,scale] duration-(--motion-base) data-on:scale-100 data-on:opacity-100 data-on:blur-none"
         >
-          <Icon name={name} />
+          <Icon name={name} className="size-3.5" />
         </span>
       ))}
     </span>
@@ -79,7 +81,7 @@ export function Icon({ name, className = "size-4" }: { name: keyof typeof PATHS;
 /** An item's icon in its own box, in a list or beside its name. */
 export function IconTile({ icon }: { icon: DashboardIcon | "note" }) {
   return (
-    <span className="grid size-target shrink-0 place-items-center rounded-control bg-accent-soft text-accent">
+    <span className="grid size-target shrink-0 place-items-center rounded-control bg-soft">
       <Icon name={icon} className="size-5" />
     </span>
   );

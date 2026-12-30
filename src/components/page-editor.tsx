@@ -57,7 +57,7 @@ export default function PageEditor({ start, onChange }: Props) {
   }
 
   return (
-    <div className="rounded-control border border-line bg-surface focus-within:border-accent">
+    <div className="rounded-control border border-line bg-surface focus-within:border-action">
       <PageToolbar editor={editor} />
       <div ref={place} onKeyDownCapture={onKeyDownCapture} />
       <LiveBlocks editor={editor} />

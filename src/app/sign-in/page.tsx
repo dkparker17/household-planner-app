@@ -17,9 +17,10 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   const message = error && (MESSAGES.get(String(error)) ?? "Sign-in didn’t finish. Please try again.");
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center gap-6 px-6 py-12">
+    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center px-gutter py-12">
+      <div className="panel grid gap-6 p-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-balance">Household Planner</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-balance">Household Planner</h1>
         <p className="mt-2 text-muted">To-dos, calendar and notes for the two of you.</p>
       </div>
       {message && (
@@ -28,10 +29,11 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
         </p>
       )}
       <form action={signInWithGoogle}>
-        <button className="min-h-target w-full cursor-pointer rounded-control bg-accent px-4 font-medium text-on-accent hover:opacity-90">
+        <button className="min-h-target w-full cursor-pointer rounded-pill bg-action px-4 font-medium text-on-action hover:opacity-90">
           Continue with Google
         </button>
       </form>
+      </div>
     </main>
   );
 }

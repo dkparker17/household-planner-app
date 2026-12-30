@@ -34,7 +34,7 @@ export function IconPicker({ value, onChange, children }: Props) {
           aria-expanded={open}
           aria-controls={open ? panel : undefined}
           onClick={() => setOpen(!open)}
-          className="grid size-target shrink-0 cursor-pointer place-items-center rounded-control border border-transparent bg-accent-soft text-accent hover:border-accent aria-expanded:border-accent"
+          className="grid size-target shrink-0 cursor-pointer place-items-center rounded-control border border-transparent bg-soft text-action hover:border-action aria-expanded:border-action"
         >
           <Icon name={value} className="size-5" />
         </button>
@@ -56,7 +56,7 @@ export function IconPicker({ value, onChange, children }: Props) {
               title={icon}
               aria-pressed={icon === value}
               onClick={() => choose(icon)}
-              className="grid size-target cursor-pointer place-items-center rounded-control text-muted hover:bg-accent-soft hover:text-ink aria-pressed:bg-accent-soft aria-pressed:text-accent"
+              className="grid size-target cursor-pointer place-items-center rounded-control text-muted hover:bg-soft hover:text-ink aria-pressed:bg-soft aria-pressed:text-action"
             >
               <Icon name={icon} className="size-5" />
             </button>

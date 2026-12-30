@@ -172,7 +172,7 @@ export function Choice({ item, today, disabled, onChoose }: ChoiceProps) {
       type="button"
       disabled={disabled}
       onClick={onChoose}
-      className="flex min-h-target min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-accent-soft disabled:cursor-default disabled:opacity-50"
+      className="flex min-h-target min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-soft disabled:cursor-default disabled:opacity-50"
     >
       <ItemLabel item={item} today={today} />
     </button>
@@ -196,7 +196,7 @@ export function ItemLabel({ item, today, part }: { item: LinkedItem; today: stri
           : "Task";
   return (
     <>
-      <Icon name={item.type === "event" ? "calendar" : item.type === "note" ? "note" : item.type === "dashboard" ? item.icon : done ? "check" : "circle"} className="size-5 text-accent" />
+      <Icon name={item.type === "event" ? "calendar" : item.type === "note" ? "note" : item.type === "dashboard" ? item.icon : done ? "check" : "circle"} className="size-5 text-action" />
       <span className="min-w-0">
         <span className={`block wrap-anywhere ${done ? "text-muted line-through" : ""}`}>{item.title}</span>
         <span className="flex flex-wrap items-center gap-x-2 text-sm text-muted">

@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 :root {
+  /* The room behind everything, blurred in advance so phones have nothing to blur. */
+  --room: linear-gradient(rgb(250 243 233 / 0.58), rgb(246 236 222 / 0.68)), url("../assets/warm-room.jpg");
+  --panel: rgb(255 252 247 / 0.86);
+  --muted-on-panel: #5b5146;
+  --muted-on-room: #2e241b;
+
   color-scheme: light;
   interpolate-size: allow-keywords;
 
@@ -32,18 +38,22 @@
  * The whole look is set here. Tailwind's own colors, radii and shadows are switched
  * off, so a one-off like `bg-red-500` or `rounded-xl` does nothing.
  */
-@theme {
+@theme static {
   --color-*: initial;
-  --color-canvas: #f3f6f5;
-  --color-surface: #ffffff;
-  --color-line: #dbe3e1;
-  --color-ink: #172220;
-  --color-muted: #586764;
-  --color-accent: #17594c;
-  --color-accent-soft: #e0ecea;
-  --color-on-accent: #ffffff;
-  --color-danger: #9b2c1f;
-  --color-danger-soft: #fbe9e7;
+  --color-canvas: #f3e9dc;
+  --color-surface: #fffcf7;
+  --color-line: #e3d9cc;
+  --color-ink: #241d16;
+  --color-muted: #5b5146;
+  /* Buttons, chosen options and links. Near-black, so no color has two meanings. */
+  --color-action: #241d16;
+  --color-on-action: #fffaf3;
+  --color-soft: #ece3d6;
+  /* Teal means shared and nothing else, in every theme. */
+  --color-shared: #107f77;
+  --color-on-shared: #ffffff;
+  --color-danger: #a02a12;
+  --color-danger-soft: #fbe6df;
   --color-member-blue: #3462b4;
   --color-member-gold: #8a5f00;
   --color-tag-green: #4d7c2a;
@@ -54,11 +64,11 @@
   --color-tag-blue: #2f6db3;
   --color-tag-brown: #6f4a35;
   --color-tag-gray: #6b7674;
-  --color-backdrop: rgb(23 34 32 / 0.4);
+  --color-backdrop: rgb(36 29 22 / 0.4);
 
   --radius-*: initial;
-  --radius-control: 0.5rem;
-  --radius-panel: 0.75rem;
+  --radius-control: 0.75rem;
+  --radius-panel: 1.25rem;
   --radius-pill: 999px;
 
   /* Every numbered step (p-4, gap-2) is a multiple of this. */
@@ -68,15 +78,14 @@
   --spacing-section: 1.5rem;
   --spacing-target: 2.75rem;
   --spacing-tabbar: 3.5rem;
-  --spacing-sidebar: 14rem;
+  /* A phone's tabs float. This is their top edge, measured from the bottom of the screen. */
+  --spacing-tabs: calc(var(--spacing-tabbar) + 0.625rem + max(0.75rem, env(safe-area-inset-bottom) - 0.5rem));
+  --spacing-rail: 4.75rem;
   --spacing-chat: 20rem;
 
   --shadow-*: initial;
-  --shadow-panel: 0 1px 2px rgb(23 34 32 / 0.05);
-  --shadow-raised: 0 8px 28px rgb(23 34 32 / 0.18);
-
-  /* Tinted to match the button it sits under. */
-  --shadow-accent: 0 8px 24px rgb(23 89 76 / 0.35);
+  --shadow-panel: 0 0.5rem 2rem rgb(70 48 26 / 0.12);
+  --shadow-raised: 0 0.75rem 2.5rem rgb(70 48 26 / 0.28);
 
   --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -86,18 +95,31 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
+/* Straight on the photo, quiet text has to be darker. A panel turns it back. */
+@utility on-room {
+  --color-muted: var(--muted-on-room);
+}
+
 @utility panel {
-  background: var(--color-surface);
+  --color-muted: var(--muted-on-panel);
+  background: var(--panel);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-panel);
 }
 
+/* Above other panels, so nothing may show through. */
 @utility panel-raised {
+  --color-muted: var(--muted-on-panel);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-raised);
+}
+
+/* A panel with a heading. A list in it runs from edge to edge. */
+@utility card {
+  padding: calc(var(--spacing) * 3.5) var(--spacing-panel) calc(var(--spacing) * 2);
 }
 
 @utility field {
@@ -114,7 +136,7 @@
 /* The highlight that slides between options. See glide-pill.tsx. */
 @utility glide-pill {
   position: absolute;
-  border-radius: var(--radius-control);
+  border-radius: var(--pill-radius, var(--radius-control));
   background: var(--pill);
   transition-timing-function: var(--ease-settle);
   @media (prefers-reduced-motion: reduce) {
@@ -125,6 +147,7 @@
 /* Marks the chosen option until the sliding highlight is in place. */
 @utility glide-option {
   position: relative;
+  border-radius: var(--pill-radius, var(--radius-control));
   transition: color var(--motion-base);
   &[data-active]:not([data-glide] *) {
     background: var(--pill);
@@ -241,7 +264,7 @@
 }
 @keyframes ring-once {
   from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 60%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-action) 60%, transparent);
   }
   to {
     box-shadow: 0 0 0 0.75rem transparent;
@@ -270,6 +293,28 @@
   to {
     background-position: 0 0;
   }
+}
+
+/* A layer of its own, because iPhones can't keep a background still while the page scrolls. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  height: 100lvh;
+  background: var(--room) center / cover;
+}
+
+/* Lists inside another panel need no second one. */
+:is(.panel, .panel-raised) .panel {
+  background: none;
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+.card .panel {
+  margin-inline: calc(var(--spacing-panel) * -1);
+  border-width: 0;
+  border-radius: 0;
 }
 
 body {
@@ -305,8 +350,10 @@ dialog::backdrop {
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root {
+    --room: none;
+    --panel: var(--color-surface);
     --color-backdrop: var(--color-muted);
   }
 }
@@ -325,7 +372,7 @@ input[type="time"]::-webkit-date-and-time-value {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-action);
   outline-offset: 2px;
 }
 
@@ -341,7 +388,7 @@ input[type="time"]::-webkit-date-and-time-value {
   --bn-divider-border-color: var(--color-line);
 
   & a {
-    color: var(--color-accent);
+    color: var(--color-action);
     text-decoration: underline;
   }
   & [data-content-type="heading"] {
@@ -357,7 +404,7 @@ input[type="time"]::-webkit-date-and-time-value {
   }
   & [data-content-type="checkListItem"] input {
     width: 1.125rem;
-    accent-color: var(--color-accent);
+    accent-color: var(--color-action);
   }
   & [data-content-type="codeBlock"] {
     border-radius: var(--radius-control);

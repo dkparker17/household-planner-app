@@ -32,7 +32,7 @@ export function PageField({ value, onChange, item, label = "Notes" }: Props) {
         {label}
       </p>
       {item.pageFormat > PAGE_FORMAT ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel bg-accent-soft p-panel text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel bg-soft p-panel text-sm">
           <p>The planner has been updated. Reload to see this.</p>
           <ReloadButton />
         </div>

@@ -49,7 +49,7 @@ function Tool({ label, on, disabled, onPress, children }: ToolProps) {
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onPress}
-      className="grid size-target shrink-0 pointer-fine:w-8 cursor-pointer place-items-center rounded-control hover:bg-accent-soft disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:bg-accent-soft aria-pressed:text-accent"
+      className="grid size-target shrink-0 pointer-fine:w-8 cursor-pointer place-items-center rounded-control hover:bg-soft disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:bg-soft aria-pressed:text-action"
     >
       {children}
     </button>
@@ -223,7 +223,7 @@ export function PageToolbar({ editor }: { editor: Editor }) {
                   href={link.saved}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex min-h-target items-center px-3 text-accent underline underline-offset-4"
+                  className="flex min-h-target items-center px-3 text-action underline underline-offset-4"
                 >
                   Open link
                 </a>

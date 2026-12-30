@@ -3,14 +3,13 @@ import { Avatar, firstName } from "./avatar";
 
 export function Members({ members }: { members: Member[] }) {
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm lg:flex-col">
+    <ul className="flex gap-1.5 lg:flex-col">
       {members.map((member) => (
-        <li key={member.id} className="flex items-center gap-2">
+        <li key={member.id} title={firstName(member)}>
           <Avatar member={member} />
-          {/* Never clipped: a phone can draw text slightly wider than it measured, which cut off the last bracket. */}
-          <span className="whitespace-nowrap">
+          <span className="sr-only">
             {firstName(member)}
-            {member.isViewer && <span className="text-muted"> (you)</span>}
+            {member.isViewer && " (you)"}
           </span>
         </li>
       ))}

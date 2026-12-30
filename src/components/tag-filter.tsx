@@ -27,7 +27,7 @@ export function TagFilter({ tags, chosen, onChange, children }: Props) {
         <button
           type="button"
           onClick={() => onChange([])}
-          className="min-h-9 cursor-pointer px-2 text-sm font-semibold text-accent"
+          className="min-h-9 cursor-pointer px-2 text-sm font-semibold text-action"
         >
           Clear tags
         </button>

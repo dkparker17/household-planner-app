@@ -63,11 +63,11 @@ export function WeekView({ week, today, entries, loading, onDay, onHour, ...acti
               aria-label={`Open ${formatDay(day, today)}`}
               onClick={(event) => onDay(day, event.currentTarget)}
               style={{ gridColumn: column + 1, gridRow: 1 }}
-              className="grid cursor-pointer content-center justify-items-center gap-0.5 text-sm text-muted -outline-offset-2 hover:bg-accent-soft"
+              className="grid cursor-pointer content-center justify-items-center gap-0.5 text-sm text-muted -outline-offset-2 hover:bg-soft"
             >
               {weekday.format(new Date(`${day}T00:00:00Z`))}
               <span
-                className={`grid size-7 place-items-center rounded-pill ${day === today ? "bg-accent font-semibold text-on-accent" : "text-ink"}`}
+                className={`grid size-7 place-items-center rounded-pill ${day === today ? "bg-action font-semibold text-on-action" : "text-ink"}`}
               >
                 {Number(day.slice(8))}
               </span>
@@ -122,7 +122,7 @@ export function WeekView({ week, today, entries, loading, onDay, onHour, ...acti
             ))}
           </div>
           {week.map((day) => (
-            <div key={day} className={`relative border-l border-line ${day === today ? "bg-accent-soft/40" : ""}`}>
+            <div key={day} className={`relative border-l border-line ${day === today ? "bg-soft/40" : ""}`}>
               <button
                 type="button"
                 aria-label={`Add an event on ${formatDay(day, today)}`}
@@ -166,7 +166,7 @@ function HourItem({ entry, top, height, column, columns, today, fresh, onSeen, o
         width: percent(1, columns),
       }}
       // The border in the panel's color keeps neighbors apart.
-      className="absolute isolate flex cursor-pointer flex-col overflow-hidden rounded-control border border-surface bg-accent-soft px-1 text-left text-xs hover:underline"
+      className="absolute isolate flex cursor-pointer flex-col overflow-hidden rounded-control border border-surface bg-soft px-1 text-left text-xs hover:underline"
     >
       {fresh.includes(entry.key) && <Pulse key={event.version} onSeen={() => onSeen(entry.key)} />}
       <span className="flex w-full min-w-0 items-center gap-1 leading-5.5 font-medium">

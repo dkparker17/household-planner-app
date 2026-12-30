@@ -1,8 +1,8 @@
 const STYLES = {
-  primary: "bg-accent px-4 text-on-accent hover:opacity-90",
-  secondary: "border border-line bg-surface px-4 hover:bg-accent-soft",
-  icon: "grid w-target shrink-0 place-items-center border border-line bg-surface hover:bg-accent-soft",
-  danger: "px-3 text-danger hover:bg-danger-soft",
+  primary: "bg-action px-5 text-on-action hover:opacity-90",
+  secondary: "border border-line bg-surface px-5 hover:bg-soft",
+  icon: "grid w-target shrink-0 place-items-center border border-line bg-surface hover:bg-soft",
+  danger: "px-4 text-danger hover:bg-danger-soft",
 };
 
 type Props = React.ComponentProps<"button"> & {
@@ -25,7 +25,7 @@ export function Button({
       type={type}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      className={`relative min-h-target cursor-pointer overflow-hidden rounded-control font-medium whitespace-nowrap transition-transform duration-(--motion-quick) motion-safe:active:scale-97 disabled:cursor-default ${busy ? "waiting" : "disabled:opacity-50"} ${STYLES[look]} ${className}`}
+      className={`relative min-h-target cursor-pointer overflow-hidden rounded-pill font-medium whitespace-nowrap transition-transform duration-(--motion-quick) motion-safe:active:scale-97 disabled:cursor-default ${busy ? "waiting" : "disabled:opacity-50"} ${STYLES[look]} ${className}`}
       {...props}
     >
       {children}

@@ -20,10 +20,10 @@ export function EventRow({ event, today, whole = false, fresh, onSeen, onOpen }:
   const { when } = event;
   const planned = when.allDay ? "" : originalTime(when.startsAt, when.timeZone);
   return (
-    <li className="relative isolate border-line not-last:border-b hover:bg-accent-soft">
+    <li className="relative isolate [.card_&]:px-1 border-line not-last:border-b hover:bg-soft">
       {fresh && <Pulse key={event.version} onSeen={onSeen} />}
       <div className="flex items-start gap-1 pr-3">
-        <span className="my-1 grid size-target shrink-0 place-items-center text-accent">
+        <span className="my-1 grid size-target shrink-0 place-items-center text-action">
           <Icon name="calendar" className="size-5" />
         </span>
         <div className="min-w-0 flex-1 py-3.5">

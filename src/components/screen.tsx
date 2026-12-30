@@ -3,7 +3,7 @@ import { SignedOutError } from "@/lib/task-client";
 export function Screen({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-3xl font-semibold tracking-tight lg:text-4xl">{title}</h1>
       <div className="mt-6">{children}</div>
     </>
   );
@@ -26,7 +26,7 @@ export function LoadProblem({ error }: { error: Error }) {
 
 export function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-panel border border-dashed border-line px-5 py-10 text-center text-muted text-pretty">
+    <p className="panel border-dashed px-5 py-10 text-center text-muted text-pretty">
       {children}
     </p>
   );
