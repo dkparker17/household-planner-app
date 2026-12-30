@@ -341,11 +341,12 @@ function AddForm({ initialKind = "task", day = null, hour, home, onDone, onCance
   );
 }
 
-type DialogProps = { from: Element; initialKind: Kind; day?: string | null; hour?: number; home?: Home; onClose: () => void };
+/** `closeOutside`: a press beside it closes it, and what was typed is gone without a question. */
+type DialogProps = { from: Element; initialKind: Kind; day?: string | null; hour?: number; home?: Home; closeOutside?: boolean; onClose: () => void };
 
-export function AddDialog({ from, initialKind, day, hour, home, onClose }: DialogProps) {
+export function AddDialog({ from, initialKind, day, hour, home, closeOutside = false, onClose }: DialogProps) {
   return (
-    <Dialog label={home ? "Add to this dashboard" : "Add something"} from={from} focusFirstField onClose={onClose}>
+    <Dialog label={home ? "Add to this dashboard" : "Add something"} from={from} focusFirstField onClose={onClose} onClickOutside={closeOutside ? onClose : undefined}>
       <AddForm initialKind={initialKind} day={day} hour={hour} home={home} onDone={onClose} onCancel={onClose} />
     </Dialog>
   );
@@ -373,7 +374,7 @@ export function QuickAdd() {
       >
         <Icon name="plus" className="size-6" />
       </button>
-      {from && <AddDialog from={from} initialKind={initialKind} onClose={() => setFrom(null)} />}
+      {from && <AddDialog from={from} initialKind={initialKind} closeOutside onClose={() => setFrom(null)} />}
     </>
   );
 }

@@ -648,7 +648,9 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **It never answers that question.** Another click outside leaves "Discard your changes?" where it is, so a stray double click can't throw text away. The press has to start outside too, because selecting text can end there.
 
-**Not for adding or for tags.** Their windows close without asking, so a stray click would lose what was typed.
+**Not for tags, or for adding from a day or a dashboard.** Their windows close without asking, so a stray click would lose what was typed.
+
+**Changed on 2026-12-30:** the window behind the big + on a phone does close on a tap outside, and doesn't ask even if something was typed. Quick adds are a few words, and a question would slow down the most common action. The cost is that a stray tap loses those words.
 
 ## 69. A note is a fourth kind of item, on its own page
 
