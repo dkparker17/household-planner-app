@@ -13,7 +13,7 @@ import { StickToEnd } from "./stick-to-end";
 import { Switch } from "./switch";
 
 const VIEWS = { chat: "Chat", activity: "Activity" };
-const IDEAS = ["What’s due this week?", "Add groceries for Saturday", "What have I finished today?"];
+const IDEAS = ["What’s due this week?", "Add groceries for Saturday", "Dentist Thursday at 2, for both of us"];
 
 export function ChatPanel() {
   const [view, setView] = useState<keyof typeof VIEWS>("chat");
@@ -76,7 +76,7 @@ function Ideas({ onChoose }: { onChoose: (text: string) => void }) {
   return (
     <div className="grid gap-3">
       <p className="text-muted text-pretty">
-        Ask about your tasks, or say what to add or change. Only you can see this chat.
+        Ask about your tasks and calendar, or say what to add or change. Only you can see this chat.
       </p>
       {IDEAS.map((idea) => (
         <button
