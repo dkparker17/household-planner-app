@@ -324,7 +324,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 38. An event has one person column
 
-**Status:** built on the server and on screen. Claude's tools come next.
+**Status:** built on the server, on screen and in Claude's tools.
 
 **Chosen:** a column on the event names who it is for, and empty means both. The database refuses a private event unless it is for its owner. Screens and Claude's tools say "both" in words, and a missing value is refused rather than taken to mean both.
 
@@ -358,13 +358,15 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 41. Claude can create a missing tag, after a button press
 
-**Status:** approved, not built yet.
+**Status:** built.
 
 **Chosen:** if a requested tag doesn't exist, Claude offers to create it. The server holds that until the button is pressed, like the changes in decision 27.
 
+**How it works:** the task or event is saved right away, and only the tag waits. Pressing the button creates the tag and adds it to the item in one transaction, so if the item is gone, no stray tag is left. It adds to the tags the item has at that moment, so it can't overwrite an edit made while it waited. If the other person made the same tag meanwhile, that one is used.
+
 **Rejected:** creating it straight away, because a misheard word would add a tag to the household's shared list. Always refusing, which leaves the person to make the tag and ask again.
 
-**Cost:** one more press the first time a tag is used.
+**Cost:** one more press the first time a tag is used. Undoing the message takes the tag off the item, but the tag stays in the household's list, because the other person may already be using it. Claude can only create a tag together with an item.
 
 ## 42. The device asks for days, and places events itself
 
@@ -431,6 +433,32 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** filtering on the server, which would ask again for each choice. Saving the filter in the account, which would change your phone when you filter on your laptop.
 
 **Cost:** a filter chosen last week still applies today. The chosen buttons stay highlighted, and an empty list says filters are the reason.
+
+## 49. Changes made now and changes approved later share one function
+
+**Chosen:** `applyChange` makes every change Claude asks for. It runs right away, or when the button is pressed, or as a rehearsal that is rolled back to learn whether a change would be allowed. Approved changes therefore follow the same rules as immediate ones, for tasks and events.
+
+**Older approval cards** were saved before events existed and name only a task ID. They are converted when read, so chat history keeps working without a migration.
+
+**Rejected:** separate code for events, where a fix to one could miss the other. A migration that rewrites saved cards, which is riskier than a few lines that read them.
+
+**Cost:** the conversion has to stay for as long as those old messages do.
+
+## 50. Claude gives event times on the person's own clock
+
+**Chosen:** Claude reads and writes times such as "2027-01-14T14:00" in the time zone of the device that sent the message. The server turns them into exact moments. Moving an event keeps its length and the zone it was planned in. Claude names another zone only if the person does.
+
+**Rejected:** asking Claude for exact moments, which makes it do time zone sums. That is where models slip, and a mistake looks like a normal time.
+
+**Cost:** our own conversion has to agree with Postgres, including on days when the clocks change. A test compares the two.
+
+## 51. The two largest event tools don't use strict mode
+
+**Chosen:** strict mode makes the API hold Claude to a tool's exact format. The API refuses every message if those formats are too complex together, and optional fields add the most. `create_event` and `update_event` have the most, so they go without. The server checks every call against the same schema either way, and tells Claude what to fix.
+
+**Rejected:** strict mode for every tool, because going over the limit would stop chat completely, and the tests' fake Claude can't show that. Fewer fields, which would take away things such as places or notes.
+
+**Cost:** Claude may now and then send a badly formed event and have to try again. A test keeps the strict tools under 24 optional fields, the published limit for older models.
 
 ## Known issues
 
