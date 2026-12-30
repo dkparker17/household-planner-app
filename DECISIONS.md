@@ -978,7 +978,7 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 
 **Rejected:** a public address that is hard to guess, because anyone with the link could open it for good. Also the Google account's photo, because it loads from another website.
 
-**Still open:** where to store them. It is recommended, with one alternative, before that pull request is built.
+**Where they are stored:** see 120.
 
 ## 104. How often and every how many are two fields
 
@@ -1119,6 +1119,38 @@ After letting go of a full button, nothing on it moves. No other button has a ba
 **Rejected:** a settings page, for only two choices. Also starting in light for everyone, because then a device set to dark would be ignored until someone found the button.
 
 **Cost:** another device that is already open shows a new color scheme only after it loads the page again.
+
+## 120. Profile photos live in the database
+
+**Chosen:** a small table with at most one row per person, holding a 256-pixel WebP. The same connection, sign-in and household check protect it as everything else, and the development and production databases are already kept apart. Replacing a photo is one write, so no old file can be left behind.
+
+**Rejected:** a private Vercel Blob store. It is the better home for many or large files, but for two tiny ones it adds a second service, a second place to get access wrong, and a separate store and guard for previews.
+
+**Cost:** a photo the browser hasn't kept takes a database read. A removed photo stays in Neon's restore history until that runs out, up to 6 hours on the free plan. If file attachments are ever added, they belong in file storage, and this should be looked at again.
+
+## 121. The server redraws every photo and never trusts the file
+
+**Chosen:** the browser sends only the cropped square, so a large phone photo never travels whole. The server doesn't rely on that. It stops reading after 2 MB, and accepts only JPEG, PNG and WebP, recognized by their first bytes. It refuses anything over 25 million pixels, turns the picture upright, and draws a new one. Only pixels are copied, so location and other metadata can't come along.
+
+**Rejected:** trusting the file's name or declared type, because both can say anything. Also removing metadata from the original, because one missed field would leak where it was taken.
+
+**Cost:** `sharp` is now a direct dependency. Next.js already installed the same version. The original can't be recovered, so cropping differently means choosing the file again.
+
+## 122. A photo's address changes with the photo, and is checked every time
+
+**Chosen:** each upload gets a new random address, so nobody keeps seeing the old picture. The browser may keep a copy but has to ask before using it, so it stops loading after signing out. Asking for a photo from another household answers the same as for one that doesn't exist. The request to change a photo has no field for whose it is. It is always the signed-in person's.
+
+**Rejected:** letting the browser reuse it for a year without asking. It saves a small request on each page load, but on a shared computer the photo would still open after signing out.
+
+**Cost:** one small request per person on each page load. Until it is answered, the initial shows. The other person sees a new photo after they load the page again.
+
+## 123. You change your photo by pressing it
+
+**Chosen:** your own picture in the menu opens a window to choose, replace or delete it. The area that can be pressed is larger than the picture. Deleting is held like other deletes that can't be undone. If saving fails, the crop stays so it can be tried again.
+
+**Rejected:** a place in the Appearance window, because that is how the planner looks to you, and a photo is how you look to someone else.
+
+**Cost:** nothing on screen says a picture can be pressed, apart from its tooltip on a computer.
 
 ## Known issues
 
