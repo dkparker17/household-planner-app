@@ -648,6 +648,40 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Not for adding or for tags.** Their windows close without asking, so a stray click would lose what was typed.
 
+## 69. A note is a fourth kind of item, on its own page
+
+**Chosen:** notes use the same shared code as tasks and events for access, versions, conflicts, history and undo. Only the fields differ. Notes open as a full page with its own address, using the same form as the windows.
+
+**Rejected:** a separate editor for notes, which would mean a second copy of the conflict and unsaved-text handling. A window, which is cramped for long writing and has no address to come back to.
+
+**Details:**
+
+- New notes are shared unless someone chooses private, like tasks and events. The button says which.
+- Saving keeps the page open. Anything typed while it saves stays, and still counts as unsaved.
+- The list loads the first 200 characters of each note, not the whole text. It marks notes with unsaved text on this device.
+- A link to a task or event opens over the note, so nothing typed is lost. A link to another note leaves the page, so it asks first.
+- The + button is hidden on an open note, where it would cover the text.
+
+**Cost:** the shared form now has two layouts to test.
+
+## 70. Links to notes add columns, not a new table
+
+**Chosen:** the links table gets a generated note column for each side, with a real foreign key, as tasks and events already have. The database itself refuses a link to a note in another household.
+
+**Rejected:** storing only a type and an ID, which leaves the database unable to check that the note exists.
+
+**Cost:** each new kind of item needs a migration. Dashboards will need the same one.
+
+## 71. Export is a Markdown file made on the server
+
+**Chosen:** any task, event or note can be saved as an `.md` file: its title, its details, then its text. The server makes it from the saved item with the same access check as opening it. Unsaved changes have to be saved first, so the file never disagrees with the planner.
+
+**Left out on purpose:** a shared item's file doesn't mention its links to private items. A file gets passed on, and a private title shouldn't travel with it. A private item's file lists all its links.
+
+**Dates:** always with the year, and events in their own time zone, because a file is read later and elsewhere.
+
+**Cost:** a file can't be imported back. Links are only titles there.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
