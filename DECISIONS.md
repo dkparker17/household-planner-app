@@ -500,7 +500,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 56. Save the repeat rule, not copies of the event
 
-**Status:** built, except in chat.
+**Status:** built.
 
 **Chosen:** a repeating event is one row with a rule. The server works out the dates for the days on screen, at most 100 days at a time. Each date is counted from the first one, so January 31 becomes February 28 and then March 31.
 
@@ -508,11 +508,11 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** one event can appear many times, so screens identify it by event and date.
 
-**Nobody changes every date by accident.** Changing or deleting a repeating event is refused unless the request says "one" or "all". That covers old pages and Claude's current tools too.
+**Nobody changes every date by accident.** Changing or deleting a repeating event is refused unless the request says "one" or "all". That covers old pages and Claude's tools too.
 
 ## 57. One changed date gets its own row
 
-**Status:** built, except in chat.
+**Status:** built.
 
 **Chosen:** changing or deleting "this one" saves a row tied to the event and its original date, holding only what changed. The database allows one per date, so two people can't create duplicates. If the day or pattern changes, those rows no longer line up, so they are reset after a warning that says how many.
 
@@ -541,6 +541,24 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** asking on opening, as some calendars do. It interrupts someone who only wants to look, and they don't know yet what they will change.
 
 **Cost:** one more press for every change to a repeating event, and a short wait when changing all dates.
+
+## 59. Claude has to say which dates, and the server fills in the card
+
+**Status:** built, tested with a fake Claude. Not yet tried with the real one.
+
+**Chosen:** for a repeating event, Claude's tools need "one" or "all", and the date it was listed under. Leaving that out is refused with a message telling Claude to ask the person. The server remembers what Claude saw of each date, so a change to one date starts from that date's own time, tags and notes.
+
+**The card comes from saved data.** It names the exact date, or says "All dates, including past ones" with the repeat rule. The button says "Delete this date" or "Delete all dates". It never uses Claude's wording. If the event becomes private before the press, its title and time disappear from the card.
+
+**Resetting separate changes needs the button.** Moving all dates can discard ones changed on their own. On screen that is a warning. In chat the change waits on a card that says how many. If anyone changes the event before the press, it is refused, so the number on the card is always the number reset.
+
+**Several single dates count one by one** toward the limit of five changes. Six dates of one event are six changes, and a card is shown.
+
+**After changing all dates, Claude has to look again** before another change in the same message, because their days and times may be different.
+
+**Rejected:** a default of "one". It looks safe, but "cancel piano" would then quietly leave every other date. Letting Claude work out whether anything is reset, which would trust the model with a safety rule.
+
+**Cost:** an extra question when the words are unclear, and sometimes an extra lookup. The tools for opening and deleting an event no longer use the API's strict format check, because it limits how complex all the tools can be together. The server checks every call itself, as before.
 
 ## Known issues
 
