@@ -1,17 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import type { EventSummary, TaskSummary } from "@/server/data";
-import { useToday, useTodayView } from "@/lib/browser-state";
+import type { DashboardSummary, EventSummary, TaskSummary } from "@/server/data";
+import { useHour, useToday, useTodayView } from "@/lib/browser-state";
 import { itemKey, onDay, toEntries } from "@/lib/calendar";
-import { formatDay } from "@/lib/dates";
+import { formatDay, longDay } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
+import { greeting, thingsLeft } from "@/lib/greeting";
 import { eventInView, groupTasks, hasAnyTag, inView, type Section } from "@/lib/today";
+import { useDashboards } from "@/lib/use-dashboards";
 import { useCalendar } from "@/lib/use-events";
 import { useFresh } from "@/lib/use-fresh";
 import { useLeaving } from "@/lib/use-leaving";
 import { useTags } from "@/lib/use-tags";
 import { useTaskList } from "@/lib/use-tasks";
+import { firstName } from "./avatar";
+import { Card } from "./card";
+import { PinnedRow } from "./dashboard-card";
 import { EventRow } from "./event-row";
 import { OpenedItem, type OpenItem } from "./opened-item";
 import { useMembers } from "./planner-provider";
@@ -26,24 +31,30 @@ import { TaskRow } from "./task-row";
 const VIEWS = { mine: "Mine", everyone: "Everyone" };
 const SECTIONS: { key: Section; title: string; collapsed?: boolean }[] = [
   { key: "overdue", title: "Overdue" },
-  { key: "today", title: "Today" },
+  { key: "today", title: "To do today" },
   { key: "upcoming", title: "Next 7 days" },
   { key: "undated", title: "No date" },
   { key: "later", title: "Later", collapsed: true },
   { key: "done", title: "Done today", collapsed: true },
 ];
 
-type Props = { initialTasks: TaskSummary[]; initialEvents: EventSummary[] };
+type Props = { initialTasks: TaskSummary[]; initialEvents: EventSummary[]; initialDashboards: DashboardSummary[] };
 
-export function Today({ initialTasks, initialEvents }: Props) {
+const GREETING = "text-4xl font-semibold tracking-tight text-balance wrap-anywhere lg:text-5xl";
+/** What is due comes first. The rest is further down, or below the events on a phone. */
+const DUE: string[] = ["overdue", "today"];
+
+export function Today({ initialTasks, initialEvents, initialDashboards }: Props) {
   const { viewer } = useMembers();
   const { data: tasks, error: taskError } = useTaskList(initialTasks);
   const today = useToday();
+  const hour = useHour();
   const calendar = useCalendar(today ? { from: today, to: today } : null, { events: initialEvents, finished: [] });
   const events = calendar.data?.events ?? initialEvents;
   const error = taskError ?? calendar.error;
   const [view, setView] = useTodayView();
   const tags = useTags();
+  const { data: dashboards } = useDashboards(initialDashboards);
   const [chosen, setChosen] = useState<string[]>([]);
   // What was pressed to open each dialog, so it can grow out of it.
   const [managing, setManaging] = useState<{ from: Element } | null>(null);
@@ -53,7 +64,18 @@ export function Today({ initialTasks, initialEvents }: Props) {
   const [freshEvents, eventSeen] = useFresh(events, today ?? "");
 
   // The server doesn't know this device's date or saved view, so it can't draw the list.
-  if (!today || !viewer) return <SkeletonList label="Loading your tasks…" />;
+  if (!today || !viewer) {
+    return (
+      <div data-roomy>
+        <h1 className={GREETING}>
+          <span className="sr-only">Today</span>&nbsp;
+        </h1>
+        <div className="mt-section">
+          <SkeletonList label="Loading your tasks…" />
+        </div>
+      </div>
+    );
+  }
 
   const filter = knownTags(chosen, tags); // A deleted tag must not keep hiding things.
   // The server sends a day to spare on each side, because only the device knows its date.
@@ -65,15 +87,64 @@ export function Today({ initialTasks, initialEvents }: Props) {
   const inThisView = tasks.filter((task) => inView(task, view, viewer.id));
   const visible = inThisView.filter((task) => hasAnyTag(task, filter));
   const sections = groupTasks(asBefore(visible), today);
+  const pinned = dashboards?.filter((dashboard) => dashboard.pinned) ?? [];
+  const aside = eventsToday.length > 0 || pinned.length > 0;
   const current = new Map(visible.map((task) => [task.id, task]));
   const open = (list: TaskSummary[]) => list.filter((task) => !task.completedAt).length;
   const othersOnly = open(inThisView) === 0 && open(tasks) > 0;
   const nothing = Object.values(sections).every((section) => section.length === 0);
 
+  const section = ({ key, title, collapsed }: (typeof SECTIONS)[number]) => {
+    const list = sections[key];
+    if (list.length === 0 && key !== "today") return null;
+    const rows = (
+      <ul className="panel overflow-hidden">
+        {list.map(({ id }) => {
+          const task = current.get(id)!;
+          return (
+            <TaskRow
+              key={id}
+              task={task}
+              today={today}
+              leaving={isLeaving(task)}
+              fresh={fresh.includes(id)}
+              onSeen={() => seen(id)}
+              onDone={() => finish(id)}
+              onOpen={(from) => setOpened({ item: { type: "task", id }, from })}
+            />
+          );
+        })}
+      </ul>
+    );
+    if (collapsed) {
+      return (
+        <details key={key} className="panel card">
+          <summary className="min-h-target cursor-pointer content-center font-semibold">
+            {title} <span className="font-normal text-muted">{list.length}</span>
+          </summary>
+          {rows}
+        </details>
+      );
+    }
+    return (
+      <Card key={key} title={title} count={open(list)} icon={key === "overdue" ? "warn" : undefined}>
+        {list.length > 0 ? rows : <p className="pb-2 text-muted">Nothing due today.</p>}
+      </Card>
+    );
+  };
+
   return (
-    <div className="arrive">
-      <div className="mb-section flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted">{formatDay(today, today)}</p>
+    <div data-roomy className="arrive">
+      <div className="mb-section flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div>
+          <h1 className={GREETING}>
+            {greeting(hour ?? 0)}, {firstName(viewer)}
+          </h1>
+          <p className="mt-2 text-muted">
+            <span className="sm:hidden">{formatDay(today, today)}</span>
+            <span className="max-sm:hidden">{longDay(today)}</span>. {thingsLeft(open(groupTasks(inThisView, today).today))}
+          </p>
+        </div>
         <Switch label="Whose tasks" options={VIEWS} value={view} onChange={setView} />
       </div>
       <TagFilter tags={tags} chosen={filter} onChange={setChosen}>
@@ -86,78 +157,66 @@ export function Today({ initialTasks, initialEvents }: Props) {
         </button>
       </TagFilter>
       {error && <LoadProblem error={error} />}
-      <Slide at={Object.keys(VIEWS).indexOf(view)}>
-        {eventsToday.length > 0 && (
-          <section aria-label="Events today" className="mb-section">
-            <h2 className="mb-2 font-semibold">Events today</h2>
-            <ul className="panel overflow-hidden">
-              {eventsToday.map((event) => (
-                <EventRow
-                  key={itemKey(event)}
-                  event={event}
-                  today={today}
-                  fresh={freshEvents.includes(itemKey(event))}
-                  onSeen={() => eventSeen(itemKey(event))}
-                  onOpen={(from) => setOpened({ item: { type: "event", id: event.id, date: event.date }, from })}
-                />
-              ))}
-            </ul>
-          </section>
-        )}
-        {nothing ? (
-          <EmptyState>
-            {filter.length > 0
-              ? "No tasks here with those tags."
-              : othersOnly
-                ? "Nothing for you right now. Everyone’s tasks are one tap away."
-                : "No tasks to do. Add one to get started."}
-          </EmptyState>
-        ) : (
-          <div className="grid gap-section">
-            {SECTIONS.map(({ key, title, collapsed }) => {
-              const list = sections[key];
-              if (list.length === 0 && key !== "today") return null;
-              const rows = (
-                <ul className="panel overflow-hidden">
-                  {list.map(({ id }) => {
-                    const task = current.get(id)!;
-                    return (
-                      <TaskRow
-                        key={id}
-                        task={task}
+      <Slide at={Object.keys(VIEWS).indexOf(view)} className="@container">
+        {/* On a phone: what is due, the day's events, then the rest. With more room, events and pins sit beside the tasks. */}
+        <div
+          className={`grid items-start gap-4 lg:gap-5 ${aside ? "@min-[46rem]:grid-cols-[1.35fr_1fr] @min-[46rem]:grid-rows-[auto_1fr]" : ""}`}
+        >
+          {nothing ? (
+            <Empty filtered={filter.length > 0} othersOnly={othersOnly} />
+          ) : (
+            <div className="grid min-w-0 gap-4 lg:gap-5">
+              {SECTIONS.filter(({ key }) => DUE.includes(key)).map(section)}
+            </div>
+          )}
+          {aside && (
+            <div className="grid min-w-0 gap-4 @min-[46rem]:col-start-2 @min-[46rem]:row-span-2 @min-[46rem]:row-start-1 lg:gap-5">
+              {eventsToday.length > 0 && (
+                <Card title="Events today">
+                  <ul className="panel overflow-hidden">
+                    {eventsToday.map((event) => (
+                      <EventRow
+                        key={itemKey(event)}
+                        event={event}
                         today={today}
-                        leaving={isLeaving(task)}
-                        fresh={fresh.includes(id)}
-                        onSeen={() => seen(id)}
-                        onDone={() => finish(id)}
-                        onOpen={(from) => setOpened({ item: { type: "task", id }, from })}
+                        fresh={freshEvents.includes(itemKey(event))}
+                        onSeen={() => eventSeen(itemKey(event))}
+                        onOpen={(from) => setOpened({ item: { type: "event", id: event.id, date: event.date }, from })}
                       />
-                    );
-                  })}
-                </ul>
-              );
-              if (collapsed) {
-                return (
-                  <details key={key}>
-                    <summary className="mb-2 min-h-target cursor-pointer content-center font-semibold">
-                      {title} <span className="font-normal text-muted">{list.length}</span>
-                    </summary>
-                    {rows}
-                  </details>
-                );
-              }
-              return (
-                <section key={key} aria-label={title}>
-                  <h2 className={`mb-2 font-semibold ${key === "overdue" ? "text-danger" : ""}`}>{title}</h2>
-                  {list.length > 0 ? rows : <p className="text-muted">Nothing due today.</p>}
-                </section>
-              );
-            })}
+                    ))}
+                  </ul>
+                </Card>
+              )}
+              {pinned.length > 0 && (
+                <Card title="Pinned">
+                  <ul className="panel overflow-hidden">
+                    {pinned.map((dashboard) => (
+                      <PinnedRow key={dashboard.id} dashboard={dashboard} />
+                    ))}
+                  </ul>
+                </Card>
+              )}
+            </div>
+          )}
+          <div className="grid min-w-0 gap-4 empty:hidden lg:gap-5">
+            {SECTIONS.filter(({ key }) => !DUE.includes(key)).map(section)}
           </div>
-        )}
+        </div>
       </Slide>
       {managing && <TagManager from={managing.from} onClose={() => setManaging(null)} />}
       {opened && <OpenedItem {...opened} today={today} onClose={() => setOpened(null)} />}
     </div>
+  );
+}
+
+function Empty({ filtered, othersOnly }: { filtered: boolean; othersOnly: boolean }) {
+  return (
+    <EmptyState>
+      {filtered
+        ? "No tasks here with those tags."
+        : othersOnly
+          ? "Nothing for you right now. Everyone’s tasks are one tap away."
+          : "No tasks to do. Add one to get started."}
+    </EmptyState>
   );
 }

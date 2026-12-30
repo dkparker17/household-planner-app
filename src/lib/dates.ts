@@ -28,3 +28,9 @@ export function formatDay(day: string, today: string): string {
     year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
   }).format(new Date(`${day}T00:00:00Z`));
 }
+
+/** Written out, for where there is room: "Wednesday, December 30". */
+export const longDay = (day: string) =>
+  new Intl.DateTimeFormat(undefined, { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(
+    new Date(`${day}T00:00:00Z`),
+  );

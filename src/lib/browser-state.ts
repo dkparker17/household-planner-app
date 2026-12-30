@@ -20,6 +20,11 @@ export function useToday(): string | null {
   return useSyncExternalStore(subscribeToDate, () => localDate(new Date()), () => null);
 }
 
+/** The hour on this device, for the greeting. Looked at again when the page draws, so it needs no clock of its own. */
+export function useHour(): number | null {
+  return useSyncExternalStore(subscribeToDate, () => new Date().getHours(), () => null);
+}
+
 /** A choice kept on this device only. `read` turns saved text into a value, whatever it says. */
 function remembered<T>(key: string, read: (saved: string | null) => T, write: (value: T) => string) {
   const listeners = new Set<() => void>();
