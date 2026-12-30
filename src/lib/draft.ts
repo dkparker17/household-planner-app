@@ -53,3 +53,9 @@ export function afterSaving<D extends object>(draft: D, sent: Partial<D>, saved:
 /** Leaves out tags someone has deleted since, so an open form can still be saved. */
 export const knownTags = (tagIds: string[], tags: Tag[]) =>
   tagIds.filter((id) => tags.some((tag) => tag.id === id));
+
+/** Empties part of a form once it is saved, unless the person has already started on the next one. */
+export const unlessChanged =
+  <Value>(sent: Value, empty: Value) =>
+  (current: Value): Value =>
+    current === sent ? empty : current;

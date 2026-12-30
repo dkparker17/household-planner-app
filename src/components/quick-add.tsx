@@ -1,12 +1,12 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Assignee, Dashboard, Task } from "@/server/data";
 import { everyText } from "@/lib/calendar";
 import { explainDashboard } from "@/lib/dashboard-client";
 import { formatDay, localDate } from "@/lib/dates";
-import { knownTags } from "@/lib/draft";
+import { knownTags, unlessChanged } from "@/lib/draft";
 import { explainEvent } from "@/lib/event-client";
 import { newTimes, toWhen, type EventDraft } from "@/lib/event-draft";
 import { explainNote } from "@/lib/note-client";
@@ -39,7 +39,7 @@ type Home = Pick<Dashboard, "id" | "visibility">;
 type FormProps = {
   /** Kept when switching between types. */
   title: string;
-  setTitle: (title: string) => void;
+  setTitle: React.Dispatch<React.SetStateAction<string>>;
   day: string | null;
   hour?: number;
   home?: Home;
@@ -77,6 +77,10 @@ function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps
   const create = useCreateTask();
   const tags = useTags();
   const [draft, setDraft] = useState(() => newTask(day, home));
+  const latest = useRef(draft); // Saving can be slow, and by then the next task may be half filled in.
+  useEffect(() => {
+    latest.current = draft;
+  }, [draft]);
   const place = useHome("dashboardId", draft, (values) => setDraft((current) => ({ ...current, ...values })));
   const [switched, setSwitched] = useState(false);
   const [problem, setProblem] = useState("");
@@ -101,9 +105,11 @@ function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps
       const who = answer.task.assigneeId === "both" ? "both of you" : other && firstName(other);
       const { repeats } = answer.task;
       toast(`Added “${answer.task.title}”${who ? ` for ${who}` : ""}${repeats ? `, ${everyText(repeats).toLowerCase()}` : ""}`);
-      setTitle("");
-      place.set(newTask(null));
-      setSwitched(false);
+      setTitle(unlessChanged(title, ""));
+      if (latest.current === draft) {
+        place.set(newTask(null));
+        setSwitched(false);
+      }
       onDone?.();
     } catch {
       setProblem(NO_CONNECTION);
@@ -189,8 +195,8 @@ function AddEventForm({ title, setTitle, day, hour, home, onDone, onCancel }: Fo
       const repeats = rest.repeats ? `, then ${everyText(rest.repeats).toLowerCase()}` : "";
       // It may be on a day that isn't on screen, so say which.
       toast(`Added “${answer.event.title}” on ${formatDay(when.start.slice(0, 10), localDate(new Date()))}${repeats}`);
-      setTitle("");
-      setDraft(newEvent(day, hour, home, viewer?.id ?? ""));
+      setTitle(unlessChanged(title, ""));
+      setDraft(unlessChanged(draft, newEvent(day, hour, home, viewer?.id ?? "")));
       onDone?.();
     } catch {
       setProblem(NO_CONNECTION);
@@ -235,7 +241,7 @@ function AddNoteForm({ title, setTitle, onDone, onCancel }: FormProps) {
     try {
       const answer = await create.mutateAsync({ ...draft, title, tagIds: knownTags(draft.tagIds, tags) });
       if (!answer.ok) return setProblem(explainNote(answer));
-      setTitle("");
+      setTitle(unlessChanged(title, ""));
       onDone?.();
       router.push(`/notes/${answer.note.id}`);
     } catch {
@@ -288,7 +294,7 @@ function AddDashboardForm({ title, setTitle, home, onDone, onCancel }: FormProps
     try {
       const answer = await create.mutateAsync({ ...draft, title });
       if (!answer.ok) return setProblem(explainDashboard(answer));
-      setTitle("");
+      setTitle(unlessChanged(title, ""));
       onDone?.();
       router.push(`/dashboards/${answer.dashboard.id}`);
     } catch {
