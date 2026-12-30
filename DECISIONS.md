@@ -1208,6 +1208,37 @@ It comes last because Chrome may only make its offer after a while. Nothing abov
 
 **Cost:** two ways to do one thing, and the iPhone's can only be fully tested on an iPhone.
 
+## 130. Empty lists carry the button that fills them
+
+**Chosen:** an empty Today, Notes or Dashboards says what belongs there and has a button that opens the add window on the right type. When a list is only empty because of a tag filter, it says so and has no button, because adding isn't the answer there.
+
+**Rejected:** relying on the Add button at the top or the round one on a phone. It works, but the sentence said "Add one" without offering a way to. Sample items to start with, which someone would then have to delete.
+
+**Cost:** two buttons for the same thing on an empty screen. It goes away with the first item.
+
+## 131. What an error says depends on what can be done about it
+
+**Chosen:** each kind of failure has its own answer.
+
+- A list that stops refreshing keeps showing what it has and says it may be out of date. If there was nothing to show yet, it says it is still trying, which it is.
+- A note or dashboard that couldn't load has "Try again". One that is gone, or that belongs to the other person, only says it is unavailable, since trying again can't help. Both cases use the same words, so nobody learns that a private item exists.
+- Being signed out always comes with a link to sign in.
+- A wrong address, and a planner that can't open at all, have a page in the planner's own look with one button. Both can be seen without signing in, so they say nothing about the household.
+
+**Rejected:** one message for everything, which would offer "Try again" where it can't work. Showing the technical error, which helps nobody here and could give something away. Those stay in the server's log.
+
+**Cost:** more wordings to keep consistent. They live in a few shared components, with tests.
+
+## 132. The polish check is measured, not only looked at
+
+**Chosen:** a script opened the main screens and windows, the empty ones, the failing ones and sign-in, in Warm and Pink, light and dark, at 1360, 390 and 320 pixels wide. It measured sideways scrolling, text size, contrast, button size and labels that wrap. A second one pressed Tab through the main pages and checked that every stop has a visible ring. The pictures were then looked at by eye, for the things a script can't judge.
+
+It found the unstyled "404" page, a button label that wrapped on a very small phone, and the editor, which only changed its border color when focused. All three are fixed.
+
+**Kept on purpose:** the search box has no ring. It is the first field in its own window, and the cursor shows where you are. Suggested questions in the chat, and events in the week view, may take two lines, because they are content rather than button labels.
+
+**Cost:** the scripts aren't part of the repository, so a later change isn't checked automatically. They drive a real browser against a real database, which is slow and easy to break. The rules that can be tested quickly are in the unit tests.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
