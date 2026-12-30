@@ -30,6 +30,7 @@ const PROBLEMS: Record<string, string> = {
   unknown_person: "That person isn't in this household.",
   unknown_tag: "One of those tags no longer exists.",
   ends_before_start: "It has to end after it starts.",
+  which_dates: "This event repeats, and you can't change or delete repeating events yet. Say so.",
 };
 
 type Outcome = { content: unknown; isError?: boolean };

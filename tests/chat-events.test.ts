@@ -372,3 +372,18 @@ describe("times", () => {
     expect(clockIn(momentIn("2027-01-14T17:00", "Asia/Tokyo"), HOME)).toBe("2027-01-14T03:00");
   });
 });
+
+it("doesn't change or delete a repeating event yet, or put it on a card", async () => {
+  const when = { allDay: false, start: "2027-01-05T16:00", end: "2027-01-05T17:00", timeZone: HOME } as const;
+  const piano = { title: "Piano", visibility: "shared", person: "both", when, repeats: { every: "week", until: null } } as const;
+  const made = await createEvent(db, alex, piano);
+  if (!made.ok) throw new Error(made.reason);
+  const { id } = made.event;
+  const { asked, exchange } = await say([
+    look,
+    { tools: [["update_event", { id, title: "x" }], ["delete_event", { id }], ["update_event", { id, newTags: ["Music"] }]] },
+    done,
+  ]);
+  for (const i of [0, 1, 2]) expect(body(asked[2], i)).toMatchObject({ error: expect.stringContaining("repeats") });
+  expect(exchange).toMatchObject({ changes: [], confirmation: null });
+});
