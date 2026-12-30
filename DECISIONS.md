@@ -740,6 +740,8 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 78. One Pages screen for dashboards and notes
 
+**Replaced by decision 85** on 2026-12-30, after using it.
+
 **Chosen:** one tab and one screen, dashboards first and notes below, with one tag filter for both. Notes and dashboards keep their own addresses, `/notes/…` and `/dashboards/…`, and the old `/notes` list leads to the new one.
 
 **Why:** a phone has room for four tabs. One screen means a note is still one tap away, and there is no switch to remember.
@@ -795,6 +797,36 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** hiding the lists as soon as there is any block. A task that no block shows would then be impossible to find on its own dashboard. Always showing both, which lists everything twice.
 
 **Cost:** the page above the text changes while blocks are being added.
+
+## 85. Notes and dashboards each have their own tab
+
+**Chosen:** two tabs, each with its own list and tag filter. A phone has five tabs. Longer names get more room, so all five fit on one line at 320 pixels wide. The + button starts on the kind of item the tab holds. The old `/pages` address opens Dashboards.
+
+**Why:** one screen for both was tried first (decision 78). In use, they turned out to be two different things to look for.
+
+**Rejected:** shorter names or icons alone on a phone, which are harder to recognise.
+
+**Cost:** on the narrowest phones the smallest tab is 42 pixels wide, just under our usual 44. It is 56 pixels tall.
+
+## 86. A pin belongs to a person, not to the dashboard
+
+**Chosen:** a small table of who pinned what. Pinned dashboards show under the tabs on a computer, and at the top of the Dashboards tab on a phone, where the tab bar is full. Inner dashboards can be pinned too. Pinning saves at once and needs no Save button.
+
+**Why:** two people have different things on their mind. A pin on the dashboard itself would rearrange the other person's screen, change its version and appear in the activity log.
+
+**Hidden dashboards:** only a dashboard the person can open can be pinned. If it is deleted or made private, it leaves their list. The pin stays in the table, so undoing or sharing again brings it back. Its owner is never told who pinned it.
+
+**Rejected:** keeping pins on the device, which would make a phone and a computer differ. Choosing the order by hand, until there are enough pins to need it: they are listed by name.
+
+**Cost:** one more table, and every screen now loads the list of dashboards with it.
+
+## 87. The dashboard icon opens its choices when pressed
+
+**Chosen:** one icon in front of the name. Pressing it shows all 16, in rows of 8, or of 4 where there is less room, so every row is full. Choosing one closes them.
+
+**Rejected:** a row that slides sideways, which hides most of the icons.
+
+**Cost:** one more press, for something chosen once.
 
 ## Known issues
 
