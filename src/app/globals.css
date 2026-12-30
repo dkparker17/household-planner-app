@@ -178,17 +178,9 @@
   }
 }
 
-/* A button filling up while it waits. It never reaches the end by itself. */
-@utility button-progress {
-  position: absolute;
-  inset: 0;
-  transform-origin: left;
-  background: currentColor;
-  opacity: 0.25;
-  animation: fill 8s cubic-bezier(0.1, 0.7, 0.2, 1) 120ms both;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
+/* A button that waits for the server. It stays still, and fades only if the answer is slow. */
+@utility waiting {
+  animation: dim var(--motion-base) ease-out 500ms forwards;
 }
 
 /* Several stops, because a two-stop gradient leaves a hard edge. */
@@ -266,12 +258,9 @@
     opacity: 0;
   }
 }
-@keyframes fill {
-  from {
-    transform: scaleX(0);
-  }
+@keyframes dim {
   to {
-    transform: scaleX(0.92);
+    opacity: 0.5;
   }
 }
 @keyframes shimmer {

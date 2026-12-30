@@ -40,7 +40,6 @@ export function HoldButton({ onConfirm, busy }: Props) {
     <Button
       look="danger"
       busy={busy || phase === "sent"}
-      showProgress={false} // A second bar would run over the full one.
       aria-label={WORDS.idle}
       className="touch-manipulation active:scale-100! border border-danger select-none [-webkit-touch-callout:none]"
       onPointerDown={(event) => {

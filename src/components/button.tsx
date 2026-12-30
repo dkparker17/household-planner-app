@@ -7,10 +7,8 @@ const STYLES = {
 
 type Props = React.ComponentProps<"button"> & {
   look?: keyof typeof STYLES;
-  /** Waiting for an answer. The button can't be pressed and shows its own progress. */
+  /** Waiting for an answer. The button can't be pressed, and fades if that takes a while. */
   busy?: boolean;
-  /** Turn off where the button already shows a bar of its own. */
-  showProgress?: boolean;
 };
 
 export function Button({
@@ -18,7 +16,6 @@ export function Button({
   type = "button",
   className = "",
   busy = false,
-  showProgress = true,
   disabled,
   children,
   ...props
@@ -28,10 +25,9 @@ export function Button({
       type={type}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      className={`relative min-h-target cursor-pointer overflow-hidden rounded-control font-medium whitespace-nowrap transition-transform duration-(--motion-quick) motion-safe:active:scale-97 disabled:cursor-default ${busy ? "" : "disabled:opacity-50"} ${STYLES[look]} ${className}`}
+      className={`relative min-h-target cursor-pointer overflow-hidden rounded-control font-medium whitespace-nowrap transition-transform duration-(--motion-quick) motion-safe:active:scale-97 disabled:cursor-default ${busy ? "waiting" : "disabled:opacity-50"} ${STYLES[look]} ${className}`}
       {...props}
     >
-      {busy && showProgress && <span aria-hidden="true" className="button-progress" />}
       {children}
     </button>
   );
