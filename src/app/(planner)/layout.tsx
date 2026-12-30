@@ -1,10 +1,10 @@
-import { signOut } from "@/app/actions";
 import { ChatPanel } from "@/components/chat-panel";
 import { Members } from "@/components/members";
 import { Nav, PageSlide } from "@/components/nav";
 import { PlannerProvider } from "@/components/planner-provider";
 import { QuickAdd } from "@/components/quick-add";
 import { Contain } from "@/components/reload";
+import { SignOut } from "@/components/sign-out";
 import { convertOldNotes, getMembers, getTags } from "@/server/data";
 
 export default async function PlannerLayout({ children }: LayoutProps<"/">) {
@@ -18,11 +18,7 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
           <Nav />
           <div className="flex items-center justify-between gap-4 lg:mt-auto lg:flex-col lg:items-stretch lg:px-3">
             <Members members={members} />
-            <form action={signOut}>
-              <button className="min-h-target cursor-pointer text-sm whitespace-nowrap text-muted underline-offset-4 hover:text-ink hover:underline">
-                Sign out
-              </button>
-            </form>
+            <SignOut />
           </div>
         </div>
         <main className="max-lg:has-data-chat-tab:hidden px-gutter pt-section pb-40 lg:overflow-x-clip lg:overflow-y-auto lg:px-10 lg:py-8">

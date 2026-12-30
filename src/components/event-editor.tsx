@@ -56,6 +56,7 @@ export function EventEditor({ id, date, today, from, onClose, onOpen }: Props) {
       onOpen={onOpen}
       toDraft={toEventDraft}
       labels={LABELS}
+      texts={["title", "location", "page"]}
       describe={{
         title: (v) => v.title,
         when: (v) => describeTimes(v.when, today),

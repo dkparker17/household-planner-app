@@ -41,6 +41,7 @@ export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
       onOpen={onOpen}
       toDraft={toDraft}
       labels={LABELS}
+      texts={["title", "page"]}
       describe={{
         title: (v) => v.title,
         page: (v) => plainText(v.page) || "No notes",

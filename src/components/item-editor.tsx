@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import type { ItemRef } from "@/server/data";
 import { changedFields, knownTags, unsavedEdits } from "@/lib/draft";
 import { NO_CONNECTION } from "@/lib/task-client";
+import { keepDraft, readDraft } from "@/lib/text-draft";
 import { useTags } from "@/lib/use-tags";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
 import { LinksField } from "./links-field";
+import { useMembers } from "./planner-provider";
 import { SkeletonForm } from "./skeleton";
 
-type Item = { id: string; version: number };
+type Item = { id: string; version: number; date?: string | null };
 type Fields = { tagIds: string[] };
 type Refused = { ok: false; reason: string; count?: number };
 /** Which dates of a repeating event. `reset` accepts that dates changed on their own go back to normal. */
@@ -21,6 +23,8 @@ type Kind<T extends Item, D extends Fields> = {
   noun: "task" | "event";
   toDraft: (item: T) => D;
   labels: Record<keyof D, string>;
+  /** What is typed. It is kept on this device until it is saved. */
+  texts: (keyof D & string)[];
   describe: { [Field in keyof D]: (draft: D) => string };
   /** Undefined if the save worked. Otherwise the latest version, or why it was refused. */
   save: (item: T, changes: Partial<D>, dates?: Dates) => Promise<{ latest: T } | Refused | undefined>;
@@ -121,6 +125,19 @@ function answerLabel({ act, scopes, reset }: Asking, scope: Dates["scope"]): str
   return act === "save" ? "Change all" : "Delete all";
 }
 
+/** Unsaved text from an earlier time, applied if the item is still the same. Otherwise the person chooses. */
+function startFrom<T extends Item, D extends Fields>(item: T, { noun, toDraft, texts }: Kind<T, D>, userId: string) {
+  const current = toDraft(item);
+  const found = readDraft(userId, draftName(noun, item));
+  const typed = Object.fromEntries(Object.entries(found?.values ?? {}).filter(([name]) => (texts as string[]).includes(name)));
+  const unsaved = changedFields(current, { ...current, ...typed } as D);
+  if (Object.keys(unsaved).length === 0) return { draft: current, kept: {}, conflict: "", restored: false };
+  if (found!.version === item.version) return { draft: { ...current, ...unsaved }, kept: {}, conflict: "", restored: true };
+  const conflict = `This ${noun} changed after you typed something and left without saving. This is the latest version.`;
+  return { draft: current, kept: unsaved, conflict, restored: false };
+}
+const draftName = (noun: string, { id, date }: Item) => [noun, id, date].filter(Boolean).join(".");
+
 type FormProps<T extends Item, D extends Fields> = {
   ref: React.Ref<Closer>;
   item: T;
@@ -138,12 +155,16 @@ function EditorForm<T extends Item, D extends Fields>({
 }: FormProps<T, D>) {
   const { noun, toDraft, labels, describe } = kind;
   const tags = useTags();
+  const userId = useMembers().viewer?.id ?? "";
+  const [start] = useState(() => startFrom(item, kind, userId));
 
   // `saved` is the item as last seen on the server. `kept` is text a conflict left unsaved.
   const [saved, setSaved] = useState(item);
-  const [draft, setDraft] = useState(() => toDraft(item));
-  const [kept, setKept] = useState<Partial<D>>({});
-  const [conflict, setConflict] = useState("");
+  const [draft, setDraft] = useState<D>(start.draft);
+  const [kept, setKept] = useState<Partial<D>>(start.kept);
+  const [conflict, setConflict] = useState(start.conflict);
+  const [restored, setRestored] = useState(start.restored);
+  const [tooBigToKeep, setTooBigToKeep] = useState(false);
   const [problem, setProblem] = useState("");
   const [unavailable, setUnavailable] = useState(false);
   /** Where to go once unsaved changes are discarded. */
@@ -162,6 +183,35 @@ function EditorForm<T extends Item, D extends Fields>({
   const hasKept = Object.keys(kept).length > 0;
   const busy = kind.saving || kind.removing;
 
+  const finished = useRef(false);
+  const keep = useEffectEvent(() => {
+    if (finished.current) return;
+    const typed = Object.entries({ ...kept, ...changes }).filter(([name]) => (kind.texts as string[]).includes(name));
+    const version = hasKept ? 0 : saved.version; // With a choice still open, ask again next time.
+    const ok = keepDraft(userId, draftName(noun, saved), typed.length > 0 ? { version, values: Object.fromEntries(typed) } : null);
+    setTooBigToKeep(!ok);
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => keep(), 500);
+    return () => clearTimeout(timer);
+  }, [draft, kept, saved]);
+  useEffect(() => {
+    const now = () => keep();
+    // A phone may close the page without any other warning.
+    document.addEventListener("visibilitychange", now);
+    return () => {
+      document.removeEventListener("visibilitychange", now);
+      now();
+    };
+  }, []);
+
+  /** Saved or discarded, so nothing is left to keep. */
+  function finish(go: () => void) {
+    finished.current = true;
+    keepDraft(userId, draftName(noun, saved), null);
+    go();
+  }
+
   function leave(go: () => void) {
     setAsking(null);
     if ((hasChanges || hasKept) && !leaving && !unavailable) setLeaving({ go });
@@ -173,7 +223,7 @@ function EditorForm<T extends Item, D extends Fields>({
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (!hasChanges) return onClose();
+    if (!hasChanges) return finish(onClose);
     const scopes = kind.dates?.(saved, changes);
     if (scopes) setAsking({ act: "save", scopes });
     else void save();
@@ -196,11 +246,11 @@ function EditorForm<T extends Item, D extends Fields>({
     const sent = changes.tagIds ? { ...changes, tagIds: knownTags(changes.tagIds, tags) } : changes;
     try {
       const answer = await kind.save(saved, sent, dates);
-      if (!answer) return onClose();
+      if (!answer) return finish(onClose);
       setAsking(null);
       if (!("latest" in answer)) {
         if (answer.count) return setAsking({ act: "save", scopes: ["all"], reset: answer.count });
-        return answer.reason === "not_found" ? setUnavailable(true) : setProblem(kind.explain(answer));
+        return answer.reason === "not_found" ? finish(() => setUnavailable(true)) : setProblem(kind.explain(answer));
       }
 
       const { latest } = answer;
@@ -220,9 +270,9 @@ function EditorForm<T extends Item, D extends Fields>({
     setProblem("");
     try {
       const refusal = await kind.remove(saved, dates);
-      if (!refusal) return onClose();
+      if (!refusal) return finish(onClose);
       setAsking(null);
-      if (refusal.reason === "not_found") setUnavailable(true);
+      if (refusal.reason === "not_found") finish(() => setUnavailable(true));
       else setProblem(kind.explain(refusal));
     } catch {
       setAsking(null);
@@ -270,7 +320,26 @@ function EditorForm<T extends Item, D extends Fields>({
         </div>
       )}
 
+      {restored && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-panel bg-accent-soft p-panel text-sm">
+          <p>Your unsaved text from last time is back.</p>
+          <Button
+            onClick={() => {
+              setDraft(toDraft(saved));
+              setRestored(false);
+            }}
+          >
+            Discard it
+          </Button>
+        </div>
+      )}
+
       {kind.fields(draft, set, saved)}
+      {tooBigToKeep && hasChanges && (
+        <p role="status" className="text-sm text-muted">
+          This device can’t keep a copy of your unsaved text, so save before you leave.
+        </p>
+      )}
       <LinksField item={{ type: noun, id: saved.id }} today={today} onOpen={(link) => leave(() => onOpen(link))} />
 
       {problem && (
@@ -281,7 +350,7 @@ function EditorForm<T extends Item, D extends Fields>({
       {leaving ? (
         <div role="alert" className="flex flex-wrap items-center justify-end gap-3">
           <p className="mr-auto">Discard your changes?</p>
-          <Button look="danger" onClick={leaving.go}>
+          <Button look="danger" onClick={() => finish(leaving.go)}>
             Discard
           </Button>
           <Button look="primary" onClick={() => setLeaving(null)}>

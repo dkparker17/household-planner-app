@@ -1,8 +1,9 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createContext, use, useState } from "react";
+import { createContext, use, useEffect, useState } from "react";
 import type { Assignee, Member, Tag } from "@/server/data";
+import { claimDrafts } from "@/lib/text-draft";
 import { ToastProvider } from "./toasts";
 
 const MembersContext = createContext<Member[]>([]);
@@ -33,6 +34,10 @@ export function PlannerProvider({ members, tags, children }: Props) {
         defaultOptions: { queries: { networkMode: "always" }, mutations: { networkMode: "always" } },
       }),
   );
+  const viewerId = members.find((member) => member.isViewer)?.id;
+  useEffect(() => {
+    if (viewerId) claimDrafts(viewerId);
+  }, [viewerId]);
   return (
     <QueryClientProvider client={client}>
       <MembersContext value={members}>
