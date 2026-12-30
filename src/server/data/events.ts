@@ -94,7 +94,7 @@ const tagIdsColumn = sql<string[]>`(
 type Times = Pick<Row, "allDay" | "startsAt" | "endsAt" | "timeZone" | "startDate" | "endDate">;
 
 /** The database guarantees that the fields for each kind are filled in. */
-const toWhen = (row: Times): EventWhen =>
+export const toWhen = (row: Times): EventWhen =>
   row.allDay
     ? { allDay: true, startDate: row.startDate!, endDate: row.endDate! }
     : {

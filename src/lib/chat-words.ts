@@ -1,6 +1,6 @@
 import type { Activity, Confirmation, EventWhen, Exchange, Member, NewEvent, Problem, Tag } from "@/server/data";
 import type { ChatRefusal } from "./chat-client";
-import { eventDays, eventTime } from "./calendar";
+import { dayAndTime } from "./calendar";
 import { formatDay, localDate } from "./dates";
 import { isTimeZone, momentIn, originalTime } from "./time-zone";
 
@@ -67,10 +67,15 @@ export function summarize(changes: Activity[]): ChangeLine[] {
     const made = undone ? all.filter((change) => change.action !== "undo") : all.slice(lastUndo + 1);
     const did = (action: Activity["action"]) => made.some((change) => change.action === action);
     const edited = [...new Set(made.flatMap((change) => (change.action === "update" ? change.changed : [])))];
+    const isLink = all[0].itemType === "link";
     const what = did("delete")
-      ? "Deleted"
+      ? isLink
+        ? "Unlinked"
+        : "Deleted"
       : did("create")
-        ? "Added"
+        ? isLink
+          ? "Linked"
+          : "Added"
         : [
             edited.length > 0 && `Changed ${fields(edited)}`,
             did("complete") && "Completed",
@@ -83,8 +88,8 @@ export function summarize(changes: Activity[]): ChangeLine[] {
 }
 
 /** "an event" or "a task". */
-const named = (title: string | null | undefined, type: "task" | "event" | "item") =>
-  title ? `“${title}”` : `${type === "task" ? "a" : "an"} ${type} that’s no longer available`;
+const named = (title: string | null | undefined, type: "task" | "event" | "link" | "item") =>
+  title ? `“${title}”` : `${type === "task" || type === "link" ? "a" : "an"} ${type} that’s no longer available`;
 const quoted = (names: string[]) => listed(names.map((name) => `“${name}”`));
 
 /** A time that isn't saved yet, on this device's clock. */
@@ -98,10 +103,8 @@ function describeWhen(input: NewEvent["when"], today: string): string {
         endsAt: momentIn(input.end, input.timeZone),
         timeZone: input.timeZone,
       };
-  const { first, last } = eventDays({ when });
-  const time = eventTime({ when }, today);
   const elsewhere = when.allDay ? "" : originalTime(when.startsAt, when.timeZone);
-  return `${first === last ? `${formatDay(first, today)}, ${when.allDay ? "all day" : time}` : time}${elsewhere && ` (${elsewhere})`}`;
+  return `${dayAndTime(when, today)}${elsewhere && ` (${elsewhere})`}`;
 }
 
 type Held = Confirmation["changes"][number];
@@ -204,6 +207,12 @@ const DID: Record<Activity["action"], string> = {
   undo: "undid a change to",
 };
 
+const DID_LINK: Partial<typeof DID> = {
+  create: "linked",
+  delete: "unlinked",
+  undo: "undid a change to the link between",
+};
+
 /** For example: who "Claude, for you", did "changed", title, and detail "due date". */
 export function describeActivity(entry: Activity, members: Member[]) {
   const actor = members.find((member) => member.id === entry.actorId);
@@ -211,7 +220,7 @@ export function describeActivity(entry: Activity, members: Member[]) {
   return {
     actor,
     who: entry.source === "claude" ? `Claude, for ${person === "You" ? "you" : person},` : person,
-    did: DID[entry.action],
+    did: (entry.itemType === "link" && DID_LINK[entry.action]) || DID[entry.action],
     detail: entry.action === "update" ? fields(entry.changed) : "",
   };
 }

@@ -99,6 +99,13 @@ describe("what a message changed", () => {
     ).toEqual(["Added", "Changed due date and tags, Completed", "Deleted"]);
   });
 
+  it("says linked and unlinked for links", () => {
+    const link = { itemType: "link" as const, title: "Dentist and Find card" };
+    expect(lines(entry("create", "1", link))).toEqual(["Linked"]);
+    expect(lines(entry("delete", "1", link))).toEqual(["Unlinked"]);
+    expect(lines(entry("create", "1", link), entry("undo", "1", link))).toEqual(["(undone) Linked"]);
+  });
+
   it("marks a task undone, unless something was approved after the undo", () => {
     expect(lines(entry("create", "1"), entry("undo", "1"))).toEqual(["(undone) Added"]);
     expect(lines(entry("update", "1", { changed: ["title"] }), entry("undo", "1"), entry("delete", "1"))).toEqual(["Deleted"]);

@@ -12,6 +12,7 @@ import * as chat from "./chat";
 import * as events from "./events";
 import * as household from "./household";
 import type { Days } from "./items";
+import * as links from "./links";
 import * as tags from "./tags";
 import * as tasks from "./tasks";
 import { undoBatch } from "./undo";
@@ -113,6 +114,18 @@ export const eventApi = {
     asViewer((v) => events.restoreEvent(getDb(), v, id, version as number)),
 };
 
+export const linkApi = {
+  list: (item: links.ItemRef) => asViewer((v) => links.listLinks(getDb(), v, item)),
+  /** Answers with the links as they are now, so the screen needn't ask again. */
+  set: (item: links.ItemRef, other: unknown, linked: unknown) =>
+    asViewer(async (v) => {
+      const result = await links.setLinked(getDb(), v, item, other as links.ItemRef, linked as boolean);
+      return result.ok ? links.listLinks(getDb(), v, item) : result;
+    }),
+  find: (item: links.ItemRef, text: unknown) =>
+    asViewer((v) => links.findToLink(getDb(), v, item, text as string)),
+};
+
 export const tagApi = {
   list: () => asViewer(async (v) => ({ ok: true as const, tags: await tags.listTags(getDb(), v) })),
   create: (input: unknown) => asViewer((v) => tags.createTag(getDb(), v, input as tags.NewTag)),
@@ -159,6 +172,7 @@ export type {
 } from "./events";
 export type { Member } from "./household";
 export type { Days } from "./items";
+export type { ItemRef, LinkedItem, LinkRefusal } from "./links";
 export type { NewTag, Tag, TagRefusal } from "./tags";
 export type { Assignee, NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
 export type { BatchUndo } from "./undo";

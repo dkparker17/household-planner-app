@@ -1,4 +1,4 @@
-import type { Days, EventSummary, TaskSummary } from "@/server/data";
+import type { Days, EventSummary, EventWhen, TaskSummary } from "@/server/data";
 import { addDays, formatDay, localDate } from "./dates";
 import { eventInView, hasAnyTag, inView } from "./today";
 
@@ -243,4 +243,11 @@ export function eventTime({ when }: Pick<EventSummary, "when">, today: string): 
     return localDate(end) === first ? time.formatRange(start, end) : `${time.format(start)} – ${time.format(end)}`;
   }
   return `${formatDay(first, today)}, ${time.format(start)} – ${formatDay(localDate(end), today)}, ${time.format(end)}`;
+}
+
+/** An event's day and time on this device, for places that show no day of their own. */
+export function dayAndTime(when: EventWhen, today: string): string {
+  const { first, last } = eventDays({ when });
+  const time = eventTime({ when }, today);
+  return first === last ? `${formatDay(first, today)}, ${when.allDay ? "all day" : time}` : time;
 }

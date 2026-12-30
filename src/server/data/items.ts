@@ -278,6 +278,14 @@ export async function checkTags(tx: Tx, viewer: Viewer, tagIds: string[] = []) {
   return found.length === tagIds.length ? null : { ok: false as const, reason: "unknown_tag" as const };
 }
 
+/** What a chat message did to one item. Changes approved after an earlier undo can still be undone, so start after the last one. */
+export const sinceUndo = (entries: Entry[]) =>
+  entries.slice(entries.findLastIndex((entry) => entry.action === "undo") + 1);
+
+/** Every change adds one to the version, so a gap or a higher number means someone else changed it. */
+export const isUntouched = (made: Entry[], version: number) =>
+  made.every((entry, i) => entry.version === version - (made.length - 1 - i));
+
 export type BatchUndo<Item> =
   | {
       ok: true;
@@ -330,8 +338,7 @@ export async function undoItems<Item>(
       const rows = await store.withTags(tx, locked);
       for (const id of ids) {
         const all = entries.filter((entry) => entry.itemType === store.type && entry.itemId === id);
-        // Changes approved after an earlier undo can still be undone, so start after the last one.
-        const made = all.slice(all.findLastIndex((entry) => entry.action === "undo") + 1);
+        const made = sinceUndo(all);
         if (made.length === 0) {
           undone.push(id); // Already done by an earlier press.
           continue;
@@ -341,9 +348,7 @@ export async function undoItems<Item>(
           skipped.push({ id, latest: null });
           continue;
         }
-        // Every change adds one to the version, so a gap or a higher number means someone else changed it.
-        const untouched = made.every((entry, i) => entry.version === row.version - (made.length - 1 - i));
-        if (!untouched) {
+        if (!isUntouched(made, row.version)) {
           skipped.push({ id, latest: row.deletedAt ? null : store.toItem(row) });
           continue;
         }
