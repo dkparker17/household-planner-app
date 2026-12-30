@@ -121,7 +121,7 @@ const KINDS: Record<ItemType, Kind> = {
 
 /** An item says for itself which dates it stands for: one, or every date of an event that repeats. */
 function datesOf(item: Item): Which | undefined {
-  if (!("repeats" in item) || !item.repeats) return undefined;
+  if (!("when" in item) || !item.repeats) return undefined;
   return item.date ? { scope: "one", date: item.date } : { scope: "all" };
 }
 
@@ -142,7 +142,7 @@ async function addNewTags(tx: Database, viewer: Viewer, type: ItemType, item: It
 export const oneDate = (change: HeldChange) =>
   "dates" in change && change.dates?.scope === "one" ? change.dates.date : undefined;
 
-async function make(tx: Tx, viewer: Viewer, change: HeldChange, origin: Origin): Promise<Applied> {
+async function make(tx: Tx, viewer: Viewer, change: HeldChange, origin: Origin, today: unknown): Promise<Applied> {
   const { type } = change;
   switch (change.action) {
     case "create": {
@@ -167,7 +167,7 @@ async function make(tx: Tx, viewer: Viewer, change: HeldChange, origin: Origin):
     case "complete":
       // Only tasks can be completed, and the tools have no way to ask for it.
       if (type !== "task") return { ok: false, reason: "invalid" };
-      return toApplied(await setTaskCompleted(tx, viewer, change.id, change.completed, origin));
+      return toApplied(await setTaskCompleted(tx, viewer, change.id, change.completed, origin, today));
     case "delete":
       return toApplied(await KINDS[type].remove(tx, viewer, change.id, origin, change.dates));
   }
@@ -176,19 +176,20 @@ async function make(tx: Tx, viewer: Viewer, change: HeldChange, origin: Origin):
 /**
  * Makes one change, with the same checks as on screen. All of it or none: a refused change
  * leaves no new tag behind. A rehearsal takes it back, to learn whether it would be allowed.
+ * `today` is the person's date, for finishing a task that repeats.
  */
 export async function applyChange(
   db: Database,
   viewer: Viewer,
   change: HeldChange,
   origin: Origin,
-  { rehearse = false } = {},
+  { rehearse = false, today }: { rehearse?: boolean; today?: unknown } = {},
 ): Promise<Applied> {
   let result: Applied | undefined;
   const takeBack = new Error("take back");
   try {
     await db.transaction(async (tx) => {
-      result = await make(tx, viewer, change, origin);
+      result = await make(tx, viewer, change, origin, today);
       if (rehearse || !result.ok) throw takeBack;
     });
   } catch (error) {

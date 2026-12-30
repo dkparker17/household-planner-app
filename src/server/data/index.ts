@@ -113,8 +113,9 @@ export const taskApi = {
   create: (input: unknown) => asViewer((v) => tasks.createTask(getDb(), v, input as tasks.NewTask)),
   update: (id: string, version: unknown, changes: unknown) =>
     asViewer((v) => tasks.updateTask(getDb(), v, id, version as number, changes as tasks.TaskChanges)),
-  setCompleted: (id: string, completed: unknown) =>
-    asViewer((v) => tasks.setTaskCompleted(getDb(), v, id, completed as boolean)),
+  /** `today` is the date on the device, for the next date of a task that repeats. */
+  setCompleted: (id: string, completed: unknown, today: unknown) =>
+    asViewer((v) => tasks.setTaskCompleted(getDb(), v, id, completed as boolean, FROM_USER, today)),
   remove: (id: string) => asViewer((v) => tasks.deleteTask(getDb(), v, id)),
   undo: (id: string, action: unknown, version: unknown) =>
     asViewer((v) => tasks.undoTask(getDb(), v, id, action as tasks.UndoAction, version as number)),
@@ -237,7 +238,8 @@ export const chatApi = {
       const deps = { db: getDb(), claude: connectToClaude(settings) };
       return answerMessage(deps, v, { id, text } as chat.NewMessage, timeZone, emit);
     }),
-  decide: (id: string, approve: unknown) => asViewer((v) => chat.decide(getDb(), v, id, approve as boolean)),
+  decide: (id: string, approve: unknown, today: unknown) =>
+    asViewer((v) => chat.decide(getDb(), v, id, approve as boolean, today)),
   /** Everything one message changed, including what was approved later. */
   undo: (id: string) => asViewer((v) => undoBatch(getDb(), v, id)),
 };

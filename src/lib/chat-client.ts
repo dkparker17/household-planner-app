@@ -1,4 +1,5 @@
 import type { Activity, BatchUndo, ChatEvent, Decision, Exchange, SendRefusal } from "@/server/data";
+import { localDate } from "./dates";
 import { send, type SignedOut } from "./task-client";
 
 type Refused<T> = Extract<T, { ok: false }>;
@@ -22,7 +23,10 @@ export const chatClient = {
   list: () => send<{ available: boolean; exchanges: Exchange[] }, never>("GET", "/chat"),
   activity: () => send<{ activity: Activity[] }, never>("GET", "/activity"),
   decide: (id: string, approve: boolean) =>
-    send<Omit<Extract<Decision, { ok: true }>, "ok">, Refused<Decision>>("POST", `/chat/confirmations/${id}`, { approve }),
+    send<Omit<Extract<Decision, { ok: true }>, "ok">, Refused<Decision>>("POST", `/chat/confirmations/${id}`, {
+      approve,
+      today: localDate(new Date()), // It may finish a task that repeats.
+    }),
   undo: (id: string) =>
     send<Omit<Extract<BatchUndo, { ok: true }>, "ok">, Refused<BatchUndo>>("POST", `/chat/${id}/undo`, {}),
 

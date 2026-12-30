@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { DashboardIcon } from "../../lib/dashboard-icons";
 import type { Repeats } from "../../lib/repeats";
@@ -247,6 +247,36 @@ export async function setLinked(
     await log(tx, viewer, origin, saved, { action: linked ? "create" : "delete", visibility, was: !linked, is: linked });
     return { ok: true, changed: true };
   });
+}
+
+/**
+ * Gives a task the links of the one it follows, also those the viewer can't see. They are part of
+ * the new task, so they aren't logged one by one, and nothing mentions them to the viewer.
+ */
+export async function copyLinks(tx: Tx, viewer: Viewer, fromId: string, toId: string) {
+  const rows = await tx
+    .select()
+    .from(links)
+    .where(and(eq(links.householdId, viewer.householdId), isNull(links.removedAt), or(eq(links.aId, fromId), eq(links.bId, fromId))))
+    .orderBy(asc(links.id));
+  if (rows.length === 0) return;
+  const copies = rows.map((link) => {
+    const other = link.aId === fromId ? { type: link.bType, id: link.bId } : { type: link.aType, id: link.aId };
+    const [a, b] = [{ type: "task" as const, id: toId }, other].sort((x, y) => (x.id < y.id ? -1 : 1));
+    return { householdId: viewer.householdId, aType: a.type, aId: a.id, bType: b.type, bId: b.id };
+  });
+  await tx.insert(links).values(copies);
+}
+
+/** Whether anyone linked or unlinked a task since it was made. Links it was made with share its exact time. */
+export async function hasNewLinks(tx: Tx, task: { id: string }): Promise<boolean> {
+  const rows = await tx
+    .select({ id: links.id })
+    .from(links)
+    .innerJoin(tasks, eq(tasks.id, task.id))
+    .where(and(or(eq(links.aId, task.id), eq(links.bId, task.id)), or(gt(links.version, 1), ne(links.createdAt, tasks.createdAt))))
+    .limit(1);
+  return rows.length > 0;
 }
 
 /**

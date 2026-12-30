@@ -25,7 +25,8 @@ const CHANGES: { [Action in Held["action"]]: Fields<Extract<Held, { action: Acti
   tag: { type: true, action: true, title: true, id: true, newTags: true, dates: true, about: true },
 };
 
-const TASK: NotYet<NewTask | TaskChanges> = {
+/** Claude can't set how a task repeats yet. */
+const TASK: Omit<NotYet<NewTask | TaskChanges>, "repeats"> = {
   title: true,
   page: true,
   edits: true,

@@ -3,7 +3,8 @@ import { and, asc, between, desc, eq, getTableColumns, gt, inArray, isNotNull, i
 import { z } from "zod";
 import { tasks, taskTags } from "../db/schema";
 import type { Database } from "../db/types";
-import type { SavedPage } from "../../lib/page";
+import { uncheckAll, type SavedPage } from "../../lib/page";
+import { MAX_INTERVAL, nextDueDate, REPEATS, repeatDayOf, type TaskRepeats } from "../../lib/repeats";
 import { storedPage } from "../page/stored";
 import { accessibleTo } from "./access";
 import { FROM_USER, type Origin, type Tx } from "./activity";
@@ -15,6 +16,7 @@ import {
   isMember,
   itemFields,
   itemStore,
+  lockTags,
   toItemPage,
   type ItemPage,
   onlyGiven,
@@ -26,6 +28,7 @@ import {
   type PlaceRefusal,
   type Tagged,
 } from "./items";
+import { copyLinks, hasNewLinks } from "./links";
 import { checkPlace, homeColumn, lockPlaces } from "./places";
 import type { Viewer } from "./viewer";
 
@@ -40,6 +43,8 @@ export type Task = Pick<Row, "id" | "ownerId" | "visibility" | "title" | "dueDat
   ItemPage & {
     assigneeId: Assignee;
     completedAt: string | null;
+    /** How often it comes back, or null if it happens once. */
+    repeats: TaskRepeats | null;
     tagIds: string[];
     /** Its home dashboard, if it has one that the viewer can open. */
     dashboardId: string | null;
@@ -48,7 +53,12 @@ export type Task = Pick<Row, "id" | "ownerId" | "visibility" | "title" | "dueDat
 /** A task in a list. Its page can be long, so it is loaded only when the task is opened. */
 export type TaskSummary = Omit<Task, keyof ItemPage> & { hasPage: boolean };
 
-export type Refusal = ItemRefusal<Task> | PlaceRefusal | { ok: false; reason: "must_be_shared" | "unknown_assignee" };
+export type Refusal =
+  | ItemRefusal<Task>
+  | PlaceRefusal
+  | { ok: false; reason: "must_be_shared" | "unknown_assignee" }
+  /** `ends_before_start`: its last date is before its due date. */
+  | { ok: false; reason: "needs_due_date" | "ends_before_start" };
 
 export type Result = { ok: true; task: Task } | Refusal;
 /** `changed` is false when there was nothing to do, and so nothing to undo. */
@@ -61,6 +71,13 @@ const fields = {
   priority: z.enum(["normal", "high"]),
   assigneeId: z.union([z.literal("both"), z.uuid()]).nullable(),
   dashboardId: homeField,
+  repeats: z
+    .strictObject({
+      every: z.enum(REPEATS),
+      interval: z.int().min(1).max(MAX_INTERVAL).default(1),
+      until: plainDate.nullable().default(null),
+    })
+    .nullable(),
 };
 
 // Strict, so a caller that sends an owner or household is refused rather than ignored.
@@ -72,6 +89,7 @@ const newTask = z.strictObject({
   assigneeId: fields.assigneeId.default(null),
   tagIds: fields.tagIds.default([]),
   dashboardId: fields.dashboardId.default(null),
+  repeats: fields.repeats.default(null),
 });
 const taskChanges = z.strictObject({ ...fields, edits }).partial().transform(onlyGiven);
 const taskId = z.uuid();
@@ -99,17 +117,33 @@ const summaryColumns = (viewer: Viewer) => ({
   hasPage: sql<boolean>`case when ${tasks.blocks} is null then ${tasks.notes} <> '' else ${tasks.blocks} <> '[]' end`,
   tagIds: tagIdsColumn,
   dashboardId: homeColumn(viewer, tasks.dashboardId),
+  repeats: tasks.repeats,
+  repeatInterval: tasks.repeatInterval,
+  repeatUntil: tasks.repeatUntil,
 });
 
 const toAssignee = (row: Pick<Row, "assigneeId" | "forBoth">): Assignee => (row.forBoth ? "both" : row.assigneeId);
 
-/** Always sets both columns, so changing one can't leave the other behind. */
-const toColumns = <T extends { assigneeId?: Assignee; page?: SavedPage }>({ assigneeId, page, ...rest }: T) => ({
+const toRepeats = (row: Pick<Row, "repeats" | "repeatInterval" | "repeatUntil">): TaskRepeats | null =>
+  row.repeats && { every: row.repeats, interval: row.repeatInterval!, until: row.repeatUntil };
+
+/** Always sets every column of a value, so changing one can't leave another behind. */
+const toColumns = <T extends { assigneeId?: Assignee; page?: SavedPage; repeats?: TaskRepeats | null }>({
+  assigneeId,
+  page,
+  repeats,
+  ...rest
+}: T) => ({
   ...rest,
   ...page,
   ...(assigneeId !== undefined && {
     assigneeId: assigneeId === "both" ? null : assigneeId,
     forBoth: assigneeId === "both",
+  }),
+  ...(repeats !== undefined && {
+    repeats: repeats?.every ?? null,
+    repeatInterval: repeats?.interval ?? null,
+    repeatUntil: repeats?.until ?? null,
   }),
 });
 
@@ -118,7 +152,7 @@ function toTask(row: TaggedRow): Task {
   const completedAt = row.completedAt?.toISOString() ?? null;
   const assigneeId = toAssignee(row);
   const page = toItemPage(storedPage(row, row.notes), row.notes);
-  return { id, ownerId, assigneeId, visibility, title, ...page, dueDate, priority, version, tagIds, dashboardId: row.home ?? null, completedAt };
+  return { id, ownerId, assigneeId, visibility, title, ...page, dueDate, priority, version, tagIds, dashboardId: row.home ?? null, completedAt, repeats: toRepeats(row) };
 }
 
 async function list(db: Database, viewer: Viewer, which: SQL | undefined): Promise<TaskSummary[]> {
@@ -132,8 +166,9 @@ async function list(db: Database, viewer: Viewer, which: SQL | undefined): Promi
       asc(tasks.createdAt),
       asc(tasks.id),
     );
-  return rows.map(({ forBoth, ...row }) => ({
+  return rows.map(({ forBoth, repeats, repeatInterval, repeatUntil, ...row }) => ({
     ...row,
+    repeats: toRepeats({ repeats, repeatInterval, repeatUntil }),
     assigneeId: toAssignee({ ...row, forBoth }),
     completedAt: row.completedAt?.toISOString() ?? null,
   }));
@@ -175,7 +210,7 @@ export const taskStore = itemStore<Row, Task>({
   table: tasks,
   tagPairs: { table: taskTags, itemKey: "taskId" },
   original: "notes",
-  fields: ["title", "notes", "blocks", "blocksFormat", "blocksText", "dueDate", "priority", "assigneeId", "forBoth", "completedAt", "dashboardId"],
+  fields: ["title", "notes", "blocks", "blocksFormat", "blocksText", "dueDate", "priority", "assigneeId", "forBoth", "completedAt", "dashboardId", "repeats", "repeatInterval", "repeatDay", "repeatUntil"],
   home: "dashboardId",
   toItem: toTask,
 });
@@ -195,6 +230,24 @@ async function checkAssignment(
   return null;
 }
 
+type Rule = Pick<Row, "dueDate" | "repeats" | "repeatDay" | "repeatUntil">;
+
+/**
+ * Checks a repeating task has the dates it needs, and works out the day of the month it comes back
+ * to. That stays the original one until the due date or the pattern changes.
+ */
+function checkRepeats(
+  next: Omit<Rule, "repeatDay">,
+  before?: Rule,
+): { ok: true; repeatDay: number | null } | { ok: false; reason: "needs_due_date" | "ends_before_start" } {
+  const { dueDate, repeats, repeatUntil } = next;
+  if (!repeats) return { ok: true, repeatDay: null };
+  if (!dueDate) return { ok: false, reason: "needs_due_date" };
+  if (repeatUntil && repeatUntil < dueDate) return { ok: false, reason: "ends_before_start" };
+  const same = before?.dueDate === dueDate && before.repeats === repeats;
+  return { ok: true, repeatDay: same ? before.repeatDay : repeatDayOf(repeats, dueDate) };
+}
+
 export async function createTask(
   db: Database,
   viewer: Viewer,
@@ -205,6 +258,8 @@ export async function createTask(
   if (!parsed.success) return refuseInput(parsed.error);
   const { tagIds, ...rest } = parsed.data;
   const values = toColumns(rest);
+  const rule = checkRepeats({ dueDate: values.dueDate, repeats: values.repeats ?? null, repeatUntil: values.repeatUntil ?? null });
+  if (!rule.ok) return rule;
 
   return db.transaction(async (tx): Promise<Result> => {
     if (values.dashboardId) await lockPlaces(tx, viewer);
@@ -214,7 +269,7 @@ export async function createTask(
       (place.ok ? null : place) ??
       (await checkTags(tx, viewer, tagIds));
     if (refusal) return refusal;
-    return { ok: true, task: await taskStore.insert(tx, values, tagIds, { viewer, origin }) };
+    return { ok: true, task: await taskStore.insert(tx, { ...values, repeatDay: rule.repeatDay }, tagIds, { viewer, origin }) };
   });
 }
 
@@ -236,30 +291,98 @@ export async function updateTask(
     const changes = toColumns(edited.changes);
     const next = { ...row, ...changes };
     const place = await checkPlace(tx, viewer, "dashboardId", next, "dashboardId" in changes, { visibility: row.visibility, home: row.home ?? null });
+    const rule = checkRepeats(next, row);
     const refusal =
       checkOwner(viewer, row, next) ??
       (await checkAssignment(tx, viewer, next)) ??
       (place.ok ? null : place) ??
+      (rule.ok ? null : rule) ??
       (await checkTags(tx, viewer, changes.tagIds));
     if (refusal) return refusal;
-    return { ok: true, task: await taskStore.save(tx, row, { ...changes, ...(place.ok && place.changes) }, { viewer, origin, action: "update" }) };
+    const worked = { ...(place.ok && place.changes), ...(rule.ok && { repeatDay: rule.repeatDay }) };
+    return { ok: true, task: await taskStore.save(tx, row, { ...changes, ...worked }, { viewer, origin, action: "update" }) };
   });
 }
 
-/** Needs no version: "this is done" stays true whatever else was edited. */
+/**
+ * The person's date, from their device, because the server doesn't know where they are. Every time
+ * zone is within a day of the server's own date, so anything else is a wrong clock and is ignored.
+ */
+function dateFor(today: unknown): string {
+  const here = new Date().toISOString().slice(0, 10);
+  const given = plainDate.safeParse(today);
+  return given.success && Math.abs(Date.parse(given.data) - Date.parse(here)) <= 86_400_000 ? given.data : here;
+}
+
+/** The next one that finishing this task made, locked. Null if there is none, or it was deleted since. */
+async function lockNext(tx: Tx, viewer: Viewer, row: Row): Promise<Row | null> {
+  if (!row.nextTaskId) return null;
+  // Without the access filter: the owner may have made it private, and there must still be only one.
+  const [next] = await tx
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.id, row.nextTaskId), eq(tasks.householdId, viewer.householdId), isNull(tasks.deletedAt)))
+    .for("update");
+  return next ?? null;
+}
+
+/**
+ * Makes the next one of a repeating task that is being finished, and returns its ID. The locks on
+ * the task and on places are held, so it can happen only once.
+ */
+async function makeNext(tx: Tx, viewer: Viewer, row: TaggedRow, today: string, origin: Origin): Promise<string | null> {
+  const repeats = toRepeats(row);
+  const dueDate = repeats && nextDueDate(repeats, row.repeatDay, row.dueDate!, today);
+  if (!dueDate || (await lockNext(tx, viewer, row))) return null;
+  const { visibility, title, priority, assigneeId, forBoth, dashboardId, repeatInterval, repeatDay, repeatUntil } = row;
+  const page = storedPage(row, row.notes);
+  const next = await taskStore.insert(
+    tx,
+    {
+      ...{ visibility, title, priority, assigneeId, forBoth, dashboardId, dueDate },
+      ...{ repeats: row.repeats, repeatInterval, repeatDay, repeatUntil },
+      ...page,
+      blocks: uncheckAll(page.blocks),
+    },
+    await lockTags(tx, viewer, row.tagIds),
+    { viewer, origin },
+    row.ownerId,
+  );
+  await copyLinks(tx, viewer, row.id, next.id);
+  return next.id;
+}
+
+/** When a finished task is opened again, its next one goes, unless someone has done anything with it. */
+async function removeNext(tx: Tx, viewer: Viewer, row: Row, origin: Origin) {
+  const next = await lockNext(tx, viewer, row);
+  if (!next || next.version !== 1 || (await hasNewLinks(tx, next))) return;
+  const [tagged] = await taskStore.withTags(tx, viewer, [next]);
+  await taskStore.save(tx, tagged, { deletedAt: new Date() }, { viewer, origin, action: "delete" });
+}
+
+/**
+ * Needs no version: "this is done" stays true whatever else was edited. Finishing a task that
+ * repeats creates the next one. `today` is the date on the person's device.
+ */
 export async function setTaskCompleted(
   db: Database,
   viewer: Viewer,
   id: string,
   completed: boolean,
   origin: Origin = FROM_USER,
+  today?: unknown,
 ): Promise<ToggleResult> {
   if (typeof completed !== "boolean") return { ok: false, reason: "invalid" };
-  return taskStore.withLocked(db, viewer, id, {}, async (tx, row): Promise<ToggleResult> => {
+  return taskStore.withLocked(db, viewer, id, { places: true }, async (tx, row): Promise<ToggleResult> => {
     // Both people ticking the same task is fine. The first time is kept.
     if ((row.completedAt !== null) === completed) return { ok: true, task: toTask(row), changed: false };
-    const action = completed ? "complete" : "reopen";
-    const task = await taskStore.save(tx, row, { completedAt: completed ? new Date() : null }, { viewer, origin, action });
+    if (!completed) {
+      await removeNext(tx, viewer, row, origin);
+      return { ok: true, task: await taskStore.save(tx, row, { completedAt: null }, { viewer, origin, action: "reopen" }), changed: true };
+    }
+    const nextTaskId = await makeNext(tx, viewer, row, dateFor(today), origin);
+    const changes = { completedAt: new Date(), ...(nextTaskId && { nextTaskId }) };
+    const task = await taskStore.save(tx, row, changes, { viewer, origin, action: "complete" });
     return { ok: true, task, changed: true };
   });
 }
@@ -290,8 +413,9 @@ export async function undoTask(
 ): Promise<Result> {
   if (!undoAction.safeParse(action).success) return { ok: false, reason: "invalid" };
   const deleted = action === "delete";
-  const expected = { seen: { version: seenVersion }, state: deleted ? "deleted" : "current" } as const;
+  const expected = { seen: { version: seenVersion }, state: deleted ? "deleted" : "current", places: !deleted } as const;
   return taskStore.withLocked(db, viewer, id, expected, async (tx, row): Promise<Result> => {
+    if (!deleted) await removeNext(tx, viewer, row, FROM_USER);
     const undone = deleted ? { deletedAt: null } : { completedAt: null };
     const by = { viewer, origin: FROM_USER, action: deleted ? "restore" : "reopen" } as const;
     return { ok: true, task: await taskStore.save(tx, row, undone, by) };

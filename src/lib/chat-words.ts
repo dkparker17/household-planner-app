@@ -56,6 +56,7 @@ const FIELDS: Record<string, string> = {
   startDate: "time",
   endDate: "time",
   repeats: "how it repeats",
+  repeatInterval: "how it repeats",
   repeatUntil: "how it repeats",
   dashboardId: "dashboard",
   parentId: "dashboard it is in",

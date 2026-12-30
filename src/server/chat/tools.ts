@@ -43,6 +43,7 @@ const PROBLEMS: Record<string, string> = {
   inside_itself: "A dashboard can't go inside itself, or inside one that is in it.",
   must_be_shared: "An item for the other person, or for both, has to be shared.",
   unknown_assignee: "That person isn't in this household.",
+  needs_due_date: "A task that repeats needs a due date.",
   unknown_person: "That person isn't in this household.",
   page_too_long: "Notes can hold 100,000 characters and 2,000 blocks. That would be too long.",
   unknown_block: "One of those blocks is no longer there. Open the item again and use the blocks it shows.",
@@ -407,7 +408,7 @@ export function createToolbox({ db, viewer, members, messageId, timeZone, today 
     let result = checked;
     if (!hold && planned.action !== "tag" && checked?.ok !== false) {
       const { newTags: _, ...now } = planned as Extract<HeldChange, { action: "create" | "update" }>;
-      result = await applyChange(db, viewer, now, origin);
+      result = await applyChange(db, viewer, now, origin, { today });
     }
     if (planned.action === "update" && planned.dates?.scope === "all" && !result!.ok && result!.reason === "resets_dates") {
       // Nothing was saved. The card says how many, and the button is the person's yes.

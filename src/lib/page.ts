@@ -63,6 +63,13 @@ const words = (content: Inline[]): string =>
 export const formatOf = (page: Block[]): number =>
   page.some((block) => isLive(block) || formatOf(block.children) === 2) ? 2 : 1;
 
+/** The same page with every checkbox empty, for the next one of a repeating task. */
+export const uncheckAll = (page: Block[]): Block[] =>
+  page.map((block) => {
+    const children = uncheckAll(block.children);
+    return block.type === "checkListItem" ? { ...block, children, props: { ...block.props, checked: false } } : { ...block, children };
+  });
+
 /** One line for each block or table row, without any formatting. Live blocks have no words of their own. */
 export function plainText(page: Block[], { nameLive = false } = {}): string {
   const lines = (list: Block[]): string[] =>

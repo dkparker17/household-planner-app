@@ -335,7 +335,7 @@ export type Decision =
  * The button press. Only the person who sent the message can decide, once, within a day.
  * Each change is checked again now, exactly as if they had made it on screen.
  */
-export async function decide(db: Database, viewer: Viewer, id: string, approve: boolean): Promise<Decision> {
+export async function decide(db: Database, viewer: Viewer, id: string, approve: boolean, today?: unknown): Promise<Decision> {
   if (!z.uuid().safeParse(id).success || typeof approve !== "boolean") return { ok: false, reason: "invalid" };
   return db.transaction(async (tx): Promise<Decision> => {
     const [held] = await tx
@@ -377,7 +377,7 @@ export async function decide(db: Database, viewer: Viewer, id: string, approve: 
       const earlier = "id" in change ? moved.get(change.id) : undefined;
       const expected =
         change.action === "update" && earlier?.from === change.version ? { ...change, version: earlier.to } : change;
-      const result = await applyChange(tx, viewer, expected, origin);
+      const result = await applyChange(tx, viewer, expected, origin, { today });
       if (!result.ok) refused.push({ index, reason: result.reason });
       else if (result.before !== null) {
         moved.set(result.item.id, { from: earlier?.from ?? result.before, to: result.item.version });

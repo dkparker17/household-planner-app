@@ -10,6 +10,8 @@ import type {
   UndoAction,
 } from "@/server/data";
 
+import { localDate } from "./dates";
+
 export type SignedOut = { ok: false; reason: "signed_out" };
 type Answer<T, R = Refusal> = ({ ok: true } & T) | R | SignedOut;
 
@@ -38,7 +40,10 @@ export const taskClient = {
   update: (id: string, version: number, changes: TaskChanges) =>
     send<{ task: Task }>("PATCH", `/tasks/${id}`, { version, changes }),
   setCompleted: (id: string, completed: boolean) =>
-    send<{ task: Task; changed: boolean }>("PUT", `/tasks/${id}/completed`, { completed }),
+    send<{ task: Task; changed: boolean }>("PUT", `/tasks/${id}/completed`, {
+      completed,
+      today: localDate(new Date()), // For the next date of a task that repeats.
+    }),
   remove: (id: string) => send<{ task: Task }>("DELETE", `/tasks/${id}`, {}),
   undo: (id: string, action: UndoAction, version: number) =>
     send<{ task: Task }>("POST", `/tasks/${id}/undo`, { action, version }),
@@ -63,6 +68,8 @@ const EXPLANATIONS: Record<AnyRefusal["reason"], string> = {
   private_dashboard: "Something shared can’t be in a private dashboard. Take it out first, or keep it private.",
   inside_itself: "A dashboard can’t be inside itself.",
   must_be_shared: "Only a task for you or nobody can be private.",
+  needs_due_date: "A task that repeats needs a due date.",
+  ends_before_start: "Check the dates: the last one can’t be before the due date.",
   unknown_assignee: "That person isn’t in this household.",
   unknown_tag: "One of those tags has been deleted. Check the tags and save again.",
   name_taken: "You already have a tag with that name.",

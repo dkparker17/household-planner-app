@@ -5,6 +5,7 @@ import { z } from "zod";
 import { activityLog, householdMembers, tags, type Snapshot } from "../db/schema";
 import type { Database } from "../db/types";
 import type { Block, BlockEdit, SavedPage } from "../../lib/page";
+import { LAST_DATE } from "../../lib/repeats";
 import { checkPage } from "../page/check";
 import { editBlocks } from "../page/stored";
 import { accessibleTo, type ItemTable } from "./access";
@@ -92,7 +93,7 @@ export const toItemPage = ({ blocks, blocksFormat }: SavedPage, original: string
   original,
 });
 /** A day with no time, such as "2027-01-14". */
-export const plainDate = z.iso.date().refine((d) => d >= "2000-01-01" && d <= "2100-12-31");
+export const plainDate = z.iso.date().refine((d) => d >= "2000-01-01" && d <= LAST_DATE);
 const itemId = z.uuid();
 const versionNumber = z.int().positive();
 
@@ -270,9 +271,18 @@ export function itemStore<Row extends ItemRow, Item>(kind: Kind<Row, Item>) {
       });
     },
 
-    /** The only way a new item is added, so none can be saved without being logged. */
-    async insert(tx: Tx, values: Record<string, unknown>, tagIds: string[], by: Omit<By, "action">): Promise<Item> {
-      const owner = { householdId: by.viewer.householdId, ownerId: by.viewer.userId };
+    /**
+     * The only way a new item is added, so none can be saved without being logged. It belongs to the
+     * person adding it, except the next one of a repeating task, which keeps its owner.
+     */
+    async insert(
+      tx: Tx,
+      values: Record<string, unknown>,
+      tagIds: string[],
+      by: Omit<By, "action">,
+      ownerId = by.viewer.userId,
+    ): Promise<Item> {
+      const owner = { householdId: by.viewer.householdId, ownerId };
       const [saved] = await tx
         .insert(table as PgTable)
         .values({ ...values, ...owner })
@@ -392,7 +402,7 @@ export async function isMember(db: Pick<Database, "select">, viewer: Viewer, use
 }
 
 /** Which of these tags belong to this household. Stops anyone deleting them until this save finishes. */
-async function lockTags(tx: Tx, viewer: Viewer, tagIds: string[]): Promise<string[]> {
+export async function lockTags(tx: Tx, viewer: Viewer, tagIds: string[]): Promise<string[]> {
   if (tagIds.length === 0) return [];
   const found = await tx
     .select({ id: tags.id })

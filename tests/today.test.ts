@@ -10,6 +10,7 @@ const task = (values: Partial<TaskSummary> = {}): TaskSummary => ({
   id: crypto.randomUUID(),
   ownerId: "me",
   assigneeId: null,
+  repeats: null,
   visibility: "shared",
   title: "Task",
   dueDate: null,

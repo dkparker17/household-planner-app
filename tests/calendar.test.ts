@@ -60,6 +60,7 @@ const task = (id: string, dueDate: string | null, completedAt: string | null = n
   id,
   ownerId: "me",
   assigneeId: null,
+  repeats: null,
   visibility: "shared",
   title: id,
   dueDate,
