@@ -180,12 +180,12 @@ function Approval({ confirmation, working, enter }: ApprovalProps) {
           <h3 className="font-semibold">Needs your approval</h3>
           {list}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button className="flex-1" busy={decide.isPending && !decide.variables} disabled={working || decide.isPending} onClick={() => void press(false)}>
+            <Button className="shrink-0 grow" busy={decide.isPending && !decide.variables} disabled={working || decide.isPending} onClick={() => void press(false)}>
               Don’t
             </Button>
             <Button
               look="primary"
-              className="flex-1"
+              className="shrink-0 grow"
               busy={decide.isPending && decide.variables}
               disabled={working || decide.isPending}
               onClick={() => void press(true)}
