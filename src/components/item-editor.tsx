@@ -284,10 +284,12 @@ export function EditorForm<T extends Item, D extends Fields>({
     else void save();
   }
 
-  function pressDelete() {
+  /** True once it is deleted. */
+  async function pressDelete(): Promise<boolean> {
     const scopes = kind.dates?.(saved, {});
-    if (scopes) setAsking({ act: "delete", scopes });
-    else void deleteItem();
+    if (!scopes) return deleteItem();
+    setAsking({ act: "delete", scopes });
+    return false;
   }
 
   function answer(scope: Dates["scope"]) {
@@ -330,11 +332,14 @@ export function EditorForm<T extends Item, D extends Fields>({
     }
   }
 
-  async function deleteItem(dates?: Dates) {
+  async function deleteItem(dates?: Dates): Promise<boolean> {
     setProblem("");
     try {
       const refusal = await kind.remove(saved, dates);
-      if (!refusal) return finish(onClose);
+      if (!refusal) {
+        finish(onClose);
+        return true;
+      }
       setAsking(null);
       if (refusal.reason === "not_found") finish(() => setUnavailable(true));
       else setProblem(kind.explain(refusal));
@@ -342,6 +347,7 @@ export function EditorForm<T extends Item, D extends Fields>({
       setAsking(null);
       setProblem(NO_CONNECTION);
     }
+    return false;
   }
 
   async function exportFile() {
@@ -468,12 +474,10 @@ export function EditorForm<T extends Item, D extends Fields>({
         <div className={`flex flex-wrap items-center justify-end gap-3 ${page ? `border-t border-line ${PAGE_BAR}` : ""}`}>
           {kind.holdToDelete ? (
             <span className="mr-auto">
-              <HoldButton busy={kind.removing} onConfirm={() => !busy && pressDelete()}>
-                Hold to delete
-              </HoldButton>
+              <HoldButton busy={kind.removing} onConfirm={() => !busy && pressDelete()} />
             </span>
           ) : (
-            <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={pressDelete}>
+            <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={() => void pressDelete()}>
               Delete
             </Button>
           )}

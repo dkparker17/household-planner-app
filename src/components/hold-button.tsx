@@ -5,60 +5,74 @@ import { Button } from "./button";
 
 const HOLD_FOR = 900; // The same as --motion-hold, which fills the button.
 
-type Props = { onConfirm: () => void; busy: boolean; children: React.ReactNode };
+/** What it says in each phase. */
+const WORDS = { idle: "Hold to delete", filling: "Keep holding", full: "Let go to delete", sent: "Let go to delete" };
+type Phase = keyof typeof WORDS;
+
+type Props = {
+  /** Answers true once it is gone, so the button stays filled until it leaves the screen. */
+  onConfirm: () => boolean | Promise<boolean>;
+  busy: boolean;
+};
 
 /**
- * For things that can't be undone. Press and hold until it fills; letting go early
- * drains it. The keyboard and screen readers confirm with one press, because the
- * question beside this button is already their second step.
+ * For things that hold a lot or can't be undone. Hold until it fills, then let go to delete. Letting
+ * go early or sliding off drains it, so there is a way out until the last moment. The keyboard and
+ * screen readers confirm with one press.
  */
-export function HoldButton({ onConfirm, busy, children }: Props) {
+export function HoldButton({ onConfirm, busy }: Props) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [holding, setHolding] = useState(false);
-  const [short, setShort] = useState(false);
-
-  function release() {
-    clearTimeout(timer.current);
-    setHolding(false);
-  }
+  const [phase, setPhase] = useState<Phase>("idle");
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  function drain() {
+    clearTimeout(timer.current);
+    setPhase((now) => (now === "sent" ? now : "idle"));
+  }
+  async function confirm() {
+    if (phase === "sent") return;
+    setPhase("sent");
+    if (!(await onConfirm())) setPhase("idle");
+  }
+
   return (
-    <span className="flex flex-wrap items-center justify-end gap-x-3">
-      {/* Without words, it doesn't take the gap beside the button either. */}
-      <span role="status" className="text-sm text-muted empty:-mr-3">
-        {short && !holding && !busy && "Keep holding"}
+    <Button
+      look="danger"
+      busy={busy || phase === "sent"}
+      aria-label={WORDS.idle}
+      className="touch-manipulation border border-danger select-none [-webkit-touch-callout:none]"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        // A finger otherwise belongs to the button wherever it goes, and sliding off couldn't cancel.
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+        clearTimeout(timer.current);
+        setPhase("filling");
+        timer.current = setTimeout(() => setPhase("full"), HOLD_FOR);
+      }}
+      onPointerUp={() => {
+        if (phase === "full") void confirm();
+        else drain();
+      }}
+      onPointerLeave={drain}
+      onPointerCancel={drain}
+      onContextMenu={(event) => event.preventDefault()}
+      onClick={(event) => {
+        if (event.detail === 0) void confirm(); // Not a pointer.
+      }}
+    >
+      <span
+        aria-hidden="true"
+        data-filled={phase !== "idle" || undefined}
+        className={`absolute inset-0 origin-left scale-x-0 bg-danger/25 transition-transform data-filled:scale-x-100 ${phase === "filling" ? "duration-(--motion-hold) ease-linear" : "duration-(--motion-quick) ease-out"}`}
+      />
+      {/* All in one place, so the button never changes size or moves away from a finger. */}
+      <span className="relative grid">
+        {(["idle", "filling", "full"] as const).map((each) => (
+          <span key={each} className={`col-start-1 row-start-1 ${WORDS[each] === WORDS[phase] ? "" : "invisible"}`}>
+            {WORDS[each]}
+          </span>
+        ))}
       </span>
-      <Button
-        look="danger"
-        busy={busy}
-        className="touch-manipulation border border-danger select-none [-webkit-touch-callout:none]"
-        onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          setHolding(true);
-          timer.current = setTimeout(() => {
-            release();
-            onConfirm();
-          }, HOLD_FOR);
-        }}
-        onPointerUp={() => {
-          if (holding) setShort(true);
-          release();
-        }}
-        onPointerLeave={release}
-        onPointerCancel={release}
-        onContextMenu={(event) => event.preventDefault()}
-        onClick={(event) => {
-          if (event.detail === 0) onConfirm(); // Not a pointer.
-        }}
-      >
-        <span
-          aria-hidden="true"
-          data-holding={holding || undefined}
-          className="absolute inset-0 origin-left scale-x-0 bg-danger/25 transition-transform duration-(--motion-quick) ease-out data-holding:scale-x-100 data-holding:duration-(--motion-hold) data-holding:ease-linear"
-        />
-        <span className="relative">{children}</span>
-      </Button>
-    </span>
+    </Button>
   );
 }

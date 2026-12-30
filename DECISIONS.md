@@ -312,6 +312,8 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Chosen:** deleting a tag needs a press and hold, because it can't be undone. The keyboard and screen readers confirm with one press, since they have already passed the question beside it. Deleting a task stays a single press with Undo.
 
+**Changed on 2026-12-30:** it used to delete by itself once the button was full, and the bar drained at that moment, which looked as if nothing had happened. Now it stays full until the person lets go, and that deletes. Sliding off the button still cancels, so there is a way out until the last moment.
+
 **Rejected:** holding for every delete, which slows down something that is easy to reverse.
 
 **Cost:** two ways of deleting to learn.

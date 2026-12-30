@@ -74,13 +74,17 @@ function ConfirmDelete({ tag, onClose }: { tag: Tag; onClose: () => void }) {
   const change = useChangeTag();
   const [problem, setProblem] = useState("");
 
+  /** True once it is gone. */
   async function remove() {
     try {
       const answer = await change.mutateAsync({ kind: "delete", id: tag.id });
-      if (answer.ok || answer.reason === "not_found") onClose();
+      const gone = answer.ok || answer.reason === "not_found";
+      if (gone) onClose();
       else setProblem(explain(answer));
+      return gone;
     } catch {
       setProblem(NO_CONNECTION);
+      return false;
     }
   }
 
@@ -93,9 +97,7 @@ function ConfirmDelete({ tag, onClose }: { tag: Tag; onClose: () => void }) {
       {problem && <p className="text-sm text-danger">{problem}</p>}
       <div className="flex justify-end gap-3">
         <Button onClick={onClose}>Keep</Button>
-        <HoldButton busy={change.isPending} onConfirm={remove}>
-          Hold to delete
-        </HoldButton>
+        <HoldButton busy={change.isPending} onConfirm={remove} />
       </div>
     </div>
   );
