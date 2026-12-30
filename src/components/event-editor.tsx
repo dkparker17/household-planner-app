@@ -1,6 +1,6 @@
 "use client";
 
-import type { PlannerEvent } from "@/server/data";
+import type { ItemRef, PlannerEvent } from "@/server/data";
 import { formatDay } from "@/lib/dates";
 import { explainEvent } from "@/lib/event-client";
 import { toEventDraft, toWhen, type EventDraft, type EventTimes } from "@/lib/event-draft";
@@ -13,7 +13,14 @@ import { ItemEditor } from "./item-editor";
 import { useMembers } from "./planner-provider";
 import { Field, NotesField } from "./task-fields";
 
-type Props = { id: string; today: string; from: Element | null; onClose: () => void };
+type Props = {
+  id: string;
+  today: string;
+  from: Element | null;
+  onClose: () => void;
+  /** Opens a linked item instead. */
+  onOpen: (item: ItemRef) => void;
+};
 
 function describeTimes({ allDay, start, end }: EventTimes, today: string): string {
   const say = (clock: string) => {
@@ -25,7 +32,7 @@ function describeTimes({ allDay, start, end }: EventTimes, today: string): strin
   return `${allDay ? "All day, " : ""}${say(start)} – ${say(end)}`;
 }
 
-export function EventEditor({ id, today, from, onClose }: Props) {
+export function EventEditor({ id, today, from, onClose, onOpen }: Props) {
   const { members } = useMembers();
   const { data: answer, isError } = useEvent(id);
   const update = useUpdateEvent();
@@ -39,6 +46,8 @@ export function EventEditor({ id, today, from, onClose }: Props) {
       unopened={answer && !answer.ok ? explainEvent(answer) : isError ? NO_CONNECTION : ""}
       from={from}
       onClose={onClose}
+      today={today}
+      onOpen={onOpen}
       toDraft={toEventDraft}
       labels={LABELS}
       describe={{

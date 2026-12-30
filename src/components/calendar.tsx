@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { TaskSummary } from "@/server/data";
+import type { ItemRef, TaskSummary } from "@/server/data";
 import { useCalendarFilter, useCalendarView, useToday } from "@/lib/browser-state";
 import {
   datedTasks,
@@ -24,9 +24,9 @@ import { Agenda, DayList } from "./agenda";
 import { assigneeName } from "./avatar";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
-import { EventEditor } from "./event-editor";
 import { Icon } from "./icon";
 import { MonthView } from "./month-view";
+import { OpenedItem } from "./opened-item";
 import { useMembers } from "./planner-provider";
 import { AddDialog } from "./quick-add";
 import { LoadProblem } from "./screen";
@@ -34,7 +34,6 @@ import { SkeletonList } from "./skeleton";
 import { Slide } from "./slide";
 import { Switch } from "./switch";
 import { TagFilter } from "./tag-filter";
-import { TaskEditor } from "./task-editor";
 import { WeekView } from "./week-view";
 
 /** `data-wide` lets the page use the full width. The month needs it. */
@@ -105,7 +104,7 @@ function CalendarView({ today, initialTasks }: { today: string; initialTasks: Ta
 
   // What was pressed to open each dialog, so it can grow out of it.
   const [openDay, setOpenDay] = useState<{ day: string; from: Element } | null>(null);
-  const [opened, setOpened] = useState<{ entry: Entry; from: Element | null } | null>(null);
+  const [opened, setOpened] = useState<{ item: ItemRef; from: Element | null } | null>(null);
   const [adding, setAdding] = useState<{ day: string | null; hour?: number; from: Element } | null>(null);
 
   const actions = {
@@ -114,7 +113,7 @@ function CalendarView({ today, initialTasks }: { today: string; initialTasks: Ta
       eventSeen(id);
       taskSeen(id);
     },
-    onOpen: (entry: Entry, from: Element | null) => setOpened({ entry, from }),
+    onOpen: (entry: Entry, from: Element | null) => setOpened({ item: { type: entry.kind, id: entry.id }, from }),
   };
   const shared = { today, entries, loading: calendar.isPending, ...actions };
   const showDay = (day: string, from: Element) => setOpenDay({ day, from });
@@ -204,12 +203,7 @@ function CalendarView({ today, initialTasks }: { today: string; initialTasks: Ta
           </div>
         </Dialog>
       )}
-      {opened?.entry.kind === "event" && (
-        <EventEditor key={opened.entry.id} id={opened.entry.id} from={opened.from} today={today} onClose={() => setOpened(null)} />
-      )}
-      {opened?.entry.kind === "task" && (
-        <TaskEditor key={opened.entry.id} id={opened.entry.id} from={opened.from} today={today} onClose={() => setOpened(null)} />
-      )}
+      {opened && <OpenedItem {...opened} today={today} onClose={() => setOpened(null)} />}
       {adding && <AddDialog initialKind="event" {...adding} onClose={() => setAdding(null)} />}
     </div>
   );

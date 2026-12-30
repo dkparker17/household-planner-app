@@ -1,6 +1,6 @@
 "use client";
 
-import type { Task } from "@/server/data";
+import type { ItemRef, Task } from "@/server/data";
 import { formatDay } from "@/lib/dates";
 import { toDraft, type Draft } from "@/lib/draft";
 import { explain, NO_CONNECTION } from "@/lib/task-client";
@@ -12,9 +12,16 @@ import { useMembers } from "./planner-provider";
 import { TagPicker } from "./tag-picker";
 import { AssigneeField, DueDateField, Field, NotesField, OwnerVisibility } from "./task-fields";
 
-type Props = { id: string; today: string; from: Element | null; onClose: () => void };
+type Props = {
+  id: string;
+  today: string;
+  from: Element | null;
+  onClose: () => void;
+  /** Opens a linked item instead. */
+  onOpen: (item: ItemRef) => void;
+};
 
-export function TaskEditor({ id, today, from, onClose }: Props) {
+export function TaskEditor({ id, today, from, onClose, onOpen }: Props) {
   const { members } = useMembers();
   const { data: answer, isError } = useTask(id);
   const update = useUpdateTask();
@@ -28,6 +35,8 @@ export function TaskEditor({ id, today, from, onClose }: Props) {
       unopened={answer && !answer.ok ? explain(answer) : isError ? NO_CONNECTION : ""}
       from={from}
       onClose={onClose}
+      today={today}
+      onOpen={onOpen}
       toDraft={toDraft}
       labels={LABELS}
       describe={{

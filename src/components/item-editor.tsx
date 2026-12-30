@@ -1,11 +1,13 @@
 "use client";
 
 import { useImperativeHandle, useRef, useState } from "react";
+import type { ItemRef } from "@/server/data";
 import { changedFields, knownTags, unsavedEdits } from "@/lib/draft";
 import { NO_CONNECTION } from "@/lib/task-client";
 import { useTags } from "@/lib/use-tags";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
+import { LinksField } from "./links-field";
 import { SkeletonForm } from "./skeleton";
 
 type Item = { id: string; version: number };
@@ -29,6 +31,7 @@ type Kind<T extends Item, D extends Fields> = {
   fields: (draft: D, set: (values: Partial<D>) => void, item: T) => React.ReactNode;
 };
 
+type LinkProps = { today: string; onOpen: (item: ItemRef) => void };
 type Props<T extends Item, D extends Fields> = Kind<T, D> & {
   /** Undefined while it loads. */
   item: T | undefined;
@@ -36,11 +39,19 @@ type Props<T extends Item, D extends Fields> = Kind<T, D> & {
   unopened: string;
   from: Element | null;
   onClose: () => void;
-};
+} & LinkProps;
 type Closer = { requestClose: () => void };
 
 /** Opens one item for editing: loading, conflicts, unsaved text and deleting, for every type. */
-export function ItemEditor<T extends Item, D extends Fields>({ item, unopened, from, onClose, ...kind }: Props<T, D>) {
+export function ItemEditor<T extends Item, D extends Fields>({
+  item,
+  unopened,
+  from,
+  onClose,
+  today,
+  onOpen,
+  ...kind
+}: Props<T, D>) {
   const form = useRef<Closer>(null); // The form may want to ask about unsaved text first.
   return (
     <Dialog
@@ -49,7 +60,7 @@ export function ItemEditor<T extends Item, D extends Fields>({ item, unopened, f
       onClose={() => (form.current ? form.current.requestClose() : onClose())}
     >
       {item ? (
-        <EditorForm ref={form} item={item} kind={kind} onClose={onClose} />
+        <EditorForm ref={form} item={item} kind={kind} onClose={onClose} today={today} onOpen={onOpen} />
       ) : unopened ? (
         <Message onClose={onClose}>{unopened}</Message>
       ) : (
@@ -73,9 +84,16 @@ type FormProps<T extends Item, D extends Fields> = {
   item: T;
   kind: Kind<T, D>;
   onClose: () => void;
-};
+} & LinkProps;
 
-function EditorForm<T extends Item, D extends Fields>({ ref, item, kind, onClose }: FormProps<T, D>) {
+function EditorForm<T extends Item, D extends Fields>({
+  ref,
+  item,
+  kind,
+  onClose,
+  today,
+  onOpen,
+}: FormProps<T, D>) {
   const { noun, toDraft, labels, describe } = kind;
   const tags = useTags();
 
@@ -86,7 +104,8 @@ function EditorForm<T extends Item, D extends Fields>({ ref, item, kind, onClose
   const [conflict, setConflict] = useState("");
   const [problem, setProblem] = useState("");
   const [unavailable, setUnavailable] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  /** Where to go once unsaved changes are discarded. */
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
 
   const set = (values: Partial<D>) => setDraft((current) => ({ ...current, ...values }));
   const changes = changedFields(toDraft(saved), draft);
@@ -94,10 +113,11 @@ function EditorForm<T extends Item, D extends Fields>({ ref, item, kind, onClose
   const hasKept = Object.keys(kept).length > 0;
   const busy = kind.saving || kind.removing;
 
-  function requestClose() {
-    if ((hasChanges || hasKept) && !confirming && !unavailable) setConfirming(true);
-    else onClose();
+  function leave(go: () => void) {
+    if ((hasChanges || hasKept) && !leaving && !unavailable) setLeaving({ go });
+    else go();
   }
+  const requestClose = () => leave(onClose);
   useImperativeHandle(ref, () => ({ requestClose }));
 
   async function save(event: React.FormEvent) {
@@ -179,19 +199,20 @@ function EditorForm<T extends Item, D extends Fields>({ ref, item, kind, onClose
       )}
 
       {kind.fields(draft, set, saved)}
+      <LinksField item={{ type: noun, id: saved.id }} today={today} onOpen={(link) => leave(() => onOpen(link))} />
 
       {problem && (
         <p role="alert" className="text-sm text-danger">
           {problem}
         </p>
       )}
-      {confirming ? (
+      {leaving ? (
         <div role="alert" className="flex flex-wrap items-center justify-end gap-3">
           <p className="mr-auto">Discard your changes?</p>
-          <Button look="danger" onClick={onClose}>
+          <Button look="danger" onClick={leaving.go}>
             Discard
           </Button>
-          <Button look="primary" onClick={() => setConfirming(false)}>
+          <Button look="primary" onClick={() => setLeaving(null)}>
             Keep editing
           </Button>
         </div>

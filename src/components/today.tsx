@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { EventSummary, TaskSummary } from "@/server/data";
+import type { EventSummary, ItemRef, TaskSummary } from "@/server/data";
 import { useToday, useTodayView } from "@/lib/browser-state";
 import { onDay, toEntries } from "@/lib/calendar";
 import { formatDay } from "@/lib/dates";
@@ -11,8 +11,8 @@ import { useCalendar } from "@/lib/use-events";
 import { useFresh } from "@/lib/use-fresh";
 import { useTags } from "@/lib/use-tags";
 import { useTaskList } from "@/lib/use-tasks";
-import { EventEditor } from "./event-editor";
 import { EventRow } from "./event-row";
+import { OpenedItem } from "./opened-item";
 import { useMembers } from "./planner-provider";
 import { EmptyState, LoadProblem } from "./screen";
 import { SkeletonList } from "./skeleton";
@@ -20,7 +20,6 @@ import { Slide } from "./slide";
 import { Switch } from "./switch";
 import { TagFilter } from "./tag-filter";
 import { TagManager } from "./tag-manager";
-import { TaskEditor } from "./task-editor";
 import { TaskRow } from "./task-row";
 
 const VIEWS = { mine: "Mine", everyone: "Everyone" };
@@ -48,9 +47,8 @@ export function Today({ initialTasks, initialEvents }: Props) {
   const [chosen, setChosen] = useState<string[]>([]);
   // What was pressed to open each dialog, so it can grow out of it.
   const [managing, setManaging] = useState<{ from: Element } | null>(null);
-  const [opened, setOpened] = useState<{ id: string; from: Element | null } | null>(null);
+  const [opened, setOpened] = useState<{ item: ItemRef; from: Element | null } | null>(null);
   const [leaving, setLeaving] = useState<string[]>([]);
-  const [openedEvent, setOpenedEvent] = useState<{ id: string; from: Element | null } | null>(null);
   const [fresh, seen] = useFresh(tasks);
   const [freshEvents, eventSeen] = useFresh(events, today ?? "");
 
@@ -110,7 +108,7 @@ export function Today({ initialTasks, initialEvents }: Props) {
                   today={today}
                   fresh={freshEvents.includes(event.id)}
                   onSeen={() => eventSeen(event.id)}
-                  onOpen={(from) => setOpenedEvent({ id: event.id, from })}
+                  onOpen={(from) => setOpened({ item: { type: "event", id: event.id }, from })}
                 />
               ))}
             </ul>
@@ -142,7 +140,7 @@ export function Today({ initialTasks, initialEvents }: Props) {
                         fresh={fresh.includes(id)}
                         onSeen={() => seen(id)}
                         onDone={() => finish(id)}
-                        onOpen={(from) => setOpened({ id, from })}
+                        onOpen={(from) => setOpened({ item: { type: "task", id }, from })}
                       />
                     );
                   })}
@@ -169,10 +167,7 @@ export function Today({ initialTasks, initialEvents }: Props) {
         )}
       </Slide>
       {managing && <TagManager from={managing.from} onClose={() => setManaging(null)} />}
-      {opened && <TaskEditor key={opened.id} {...opened} today={today} onClose={() => setOpened(null)} />}
-      {openedEvent && (
-        <EventEditor key={openedEvent.id} {...openedEvent} today={today} onClose={() => setOpenedEvent(null)} />
-      )}
+      {opened && <OpenedItem {...opened} today={today} onClose={() => setOpened(null)} />}
     </div>
   );
 }
