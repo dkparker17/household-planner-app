@@ -488,6 +488,28 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** linking many items takes more than one message.
 
+## 56. Save the repeat rule, not copies of the event
+
+**Status:** approved, not built yet.
+
+**Chosen:** a repeating event is one row with a rule. The server works out the dates for the days on screen, at most 100 days at a time. Each date is counted from the first one, so January 31 becomes February 28 and then March 31.
+
+**Rejected:** saving a row for every date. It needs an artificial end, and changing all of them rewrites every row. Counting each date from the one before, which would never return to the 31st. Skipping months without the date, because a reminder could be missed.
+
+**Cost:** one event can appear many times, so screens identify it by event and date.
+
+## 57. One changed date gets its own row
+
+**Status:** approved, not built yet.
+
+**Chosen:** changing or deleting "this one" saves a row tied to the event and its original date, holding only what changed. The database allows one per date, so two people can't create duplicates. If the day or pattern changes, those rows no longer line up, so they are reset after a warning that says how many.
+
+**Always for all dates:** who can see the event. If one date could be private, the gap would show that something was hidden.
+
+**Rejected:** splitting the event in two at each change, because "all" would then miss some. Keeping changed dates on their old days after the pattern changes, which leaves strays.
+
+**Cost:** changing the pattern discards those single changes.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
