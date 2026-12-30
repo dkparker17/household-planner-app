@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { listLinks, setLinked, type ItemRef } from "@/server/data/links";
 import { createNote, deleteNote, getNote, listNotes, updateNote } from "@/server/data/notes";
+import { searchText } from "@/server/data/search";
 import type { Viewer } from "@/server/data/viewer";
 import { activityLog } from "@/server/db/schema";
 import type { Database } from "@/server/db/types";
@@ -60,4 +61,17 @@ it("lists the last changed note first, with times as text", async () => {
   const listed = (await listNotes(b, owner)).filter((note) => [first, second].includes(note.id));
   expect(listed.map((note) => note.title)).toEqual(["First", "Second"]);
   expect(listed[0]).toMatchObject({ excerpt: "Café 👩‍👧", tagIds: [], updatedAt: expect.stringMatching(/Z$/) });
+});
+
+it("searches titles and text the same way on real Postgres", async () => {
+  const id = await add("Boiler ÉTÉ");
+  await updateNote(a, owner, id, 1, { page: page(`${"x ".repeat(500)}code 0000 at the café 50%`) });
+  const search = async (words: string, viewer = other) => {
+    const result = await searchText(b, viewer, words);
+    return result.ok ? result.found.map((item) => [item.type, item.id, item.part.includes("0000")]) : result.reason;
+  };
+  expect(await search("CAFÉ boiler")).toEqual([["note", id, true]]);
+  expect(await search("été 50%")).toEqual([["note", id, true]]);
+  await updateNote(a, owner, id, 2, { visibility: "private" });
+  expect(await search("boiler")).toEqual([]);
 });
