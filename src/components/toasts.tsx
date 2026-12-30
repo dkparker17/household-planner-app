@@ -40,13 +40,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={id}
             style={{ "--toast-time": `${SHOWN_FOR}ms` } as React.CSSProperties}
-            className="toast pointer-events-auto flex min-h-target max-w-md items-center gap-4 rounded-panel bg-ink pr-2 pl-4 text-sm text-surface shadow-raised"
+            className="toast pointer-events-auto flex min-h-target max-w-md items-center gap-4 rounded-panel border border-toast-line bg-toast pr-2 pl-4 text-sm text-on-toast shadow-raised"
           >
             <span className="line-clamp-2 py-2 wrap-anywhere">{message}</span>
             {undo && (
               <button
                 type="button"
-                className="min-h-target shrink-0 cursor-pointer rounded-control px-3 font-semibold underline underline-offset-4 focus-visible:outline-surface"
+                className="min-h-target shrink-0 cursor-pointer rounded-control px-3 font-semibold underline underline-offset-4 focus-visible:outline-on-toast"
                 onClick={() => {
                   dismiss(id);
                   undo();

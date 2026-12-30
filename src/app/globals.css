@@ -61,6 +61,10 @@
   --color-action: light-dark(#241d16, #f6efe6);
   --color-on-action: light-dark(#fffaf3, #241d16);
   --color-soft: light-dark(#ece3d6, #40372f);
+  /* Messages at the bottom are dark in light mode too, so they always look the same. */
+  --color-toast: #2b231d;
+  --color-on-toast: #f6efe6;
+  --color-toast-line: #473d35;
   /* Teal means shared and nothing else, in every theme. */
   --color-shared: #107f77;
   --color-on-shared: #ffffff;
@@ -129,6 +133,9 @@
   --color-action: light-dark(#2c1720, #fdeef2);
   --color-on-action: light-dark(#fff6f8, #2c1720);
   --color-soft: light-dark(#f6dfe6, #573343);
+  --color-toast: #3c202e;
+  --color-on-toast: #fdeef2;
+  --color-toast-line: #573a48;
   --color-danger: light-dark(#97290a, #ffb08e);
   --color-danger-soft: light-dark(#fbe3d8, #5c2c20);
   --shadow-panel: 0 0.5rem 2rem light-dark(rgb(120 40 72 / 0.14), rgb(0 0 0 / 0.35));
