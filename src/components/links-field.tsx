@@ -124,7 +124,7 @@ function Finder({ item, today, busy, onChoose, onCancel }: FinderProps) {
   const { data: found, isError } = useFindToLink(item, text);
   return (
     <div className="unfold grid gap-3 rounded-panel border border-line p-panel">
-      <Field label="Find a task, event or note">
+      <Field label="Find something to link">
         {(id) => (
           <input
             id={id}
@@ -186,7 +186,7 @@ function Choice({ item, today, disabled, onChoose }: ChoiceProps) {
       onClick={onChoose}
       className="flex min-h-target min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2 text-left hover:bg-accent-soft disabled:cursor-default disabled:opacity-50"
     >
-      <Icon name={item.type === "event" ? "calendar" : item.type === "note" ? "note" : item.type === "dashboard" ? "table" : done ? "check" : "circle"} className="size-5 text-accent" />
+      <Icon name={item.type === "event" ? "calendar" : item.type === "note" ? "note" : item.type === "dashboard" ? item.icon : done ? "check" : "circle"} className="size-5 text-accent" />
       <span className="min-w-0">
         <span className={`block wrap-anywhere ${done ? "text-muted line-through" : ""}`}>{item.title}</span>
         <span className="flex flex-wrap items-center gap-x-2 text-sm text-muted">

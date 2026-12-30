@@ -9,6 +9,7 @@ import { keepDraft, readDraft } from "@/lib/text-draft";
 import { useTags } from "@/lib/use-tags";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
+import { HoldButton } from "./hold-button";
 import { LinksField } from "./links-field";
 import { useMembers } from "./planner-provider";
 import { SkeletonForm } from "./skeleton";
@@ -34,6 +35,10 @@ export type Kind<T extends Item, D extends Fields> = {
   removing: boolean;
   /** For a repeating event, which dates these changes can be for. The person is always asked. */
   dates?: (item: T, changes: Partial<D>) => Dates["scope"][] | null;
+  /** What to ask when saving would also do something to other items. The answer comes back as `reset`. */
+  warn?: (count: number) => { text: string; yes: string };
+  /** Deleting takes a longer press, for something that holds a lot. */
+  holdToDelete?: boolean;
   explain: (refusal: Refused) => string;
   /** Anything else worth saying when it changed while open. */
   news?: (before: T, latest: T) => string;
@@ -49,7 +54,12 @@ type Props<T extends Item, D extends Fields> = Kind<T, D> & {
   from: Element | null;
   onClose: () => void;
 } & LinkProps;
-export type Closer = { requestClose: () => void; clickOutside: () => void };
+export type Closer = {
+  requestClose: () => void;
+  clickOutside: () => void;
+  /** Goes somewhere else, after asking about unsaved changes. */
+  leave: (go: () => void) => void;
+};
 
 /** Opens one item for editing in a window. */
 export function ItemEditor<T extends Item, D extends Fields>({
@@ -113,9 +123,15 @@ function Question({ text, page, children }: { text: string; page: boolean; child
 }
 
 /** What is waiting for an answer. `reset` counts the dates that would go back to normal. */
-type Asking = { act: "save" | "delete"; scopes: Dates["scope"][]; reset?: number };
+type Asking = {
+  act: "save" | "delete";
+  scopes: Dates["scope"][];
+  reset?: number;
+  warning?: { text: string; yes: string };
+};
 
-function askWhich({ act, scopes, reset }: Asking): string {
+function askWhich({ act, scopes, reset, warning }: Asking): string {
+  if (warning) return warning.text;
   if (reset) {
     return `${reset === 1 ? "1 date" : `${reset} dates`} changed or deleted separately will be reset.`;
   }
@@ -125,7 +141,8 @@ function askWhich({ act, scopes, reset }: Asking): string {
     : "This deletes all dates, including past ones.";
 }
 
-function answerLabel({ act, scopes, reset }: Asking, scope: Dates["scope"]): string {
+function answerLabel({ act, scopes, reset, warning }: Asking, scope: Dates["scope"]): string {
+  if (warning) return warning.yes;
   if (reset) return "Reset and save";
   if (scopes.length > 1) return scope === "one" ? "Only this one" : "All dates";
   return act === "save" ? "Change all" : "Delete all";
@@ -240,6 +257,7 @@ export function EditorForm<T extends Item, D extends Fields>({
 
   /** On a page, once there is nothing left to decide. */
   function settle() {
+    setAsking(null);
     setKept({});
     setConflict("");
     setRestored(false);
@@ -255,7 +273,7 @@ export function EditorForm<T extends Item, D extends Fields>({
   const clickOutside = () => {
     if (!leaving) requestClose();
   };
-  useImperativeHandle(ref, () => ({ requestClose, clickOutside }));
+  useImperativeHandle(ref, () => ({ requestClose, clickOutside, leave }));
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -293,7 +311,8 @@ export function EditorForm<T extends Item, D extends Fields>({
       }
       setAsking(null);
       if (!("latest" in answer)) {
-        if (answer.count) return setAsking({ act: "save", scopes: ["all"], reset: answer.count });
+        const { count } = answer;
+        if (count) return setAsking({ act: "save", scopes: ["all"], reset: count, warning: kind.warn?.(count) });
         return answer.reason === "not_found" ? finish(() => setUnavailable(true)) : setProblem(kind.explain(answer));
       }
 
@@ -447,9 +466,17 @@ export function EditorForm<T extends Item, D extends Fields>({
         </Question>
       ) : (
         <div className={`flex flex-wrap items-center justify-end gap-3 ${page ? `border-t border-line ${PAGE_BAR}` : ""}`}>
-          <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={pressDelete}>
-            Delete
-          </Button>
+          {kind.holdToDelete ? (
+            <span className="mr-auto">
+              <HoldButton busy={kind.removing} onConfirm={() => !busy && pressDelete()}>
+                Hold to delete
+              </HoldButton>
+            </span>
+          ) : (
+            <Button look="danger" className="mr-auto" busy={kind.removing} disabled={busy} onClick={pressDelete}>
+              Delete
+            </Button>
+          )}
           {page ? (
             <p role="status" className="text-sm text-muted">
               {hasChanges ? "Not saved yet" : justSaved ? "Saved" : ""}

@@ -1,7 +1,7 @@
 "use client";
 
 import type { EventSummary } from "@/server/data";
-import { EVERY, eventTime } from "@/lib/calendar";
+import { dayAndTime, EVERY, eventTime, repeatText } from "@/lib/calendar";
 import { originalTime } from "@/lib/time-zone";
 import { Icon } from "./icon";
 import { ItemDetails, ItemPeople, Pulse } from "./item-details";
@@ -9,12 +9,14 @@ import { ItemDetails, ItemPeople, Pulse } from "./item-details";
 type Props = {
   event: EventSummary;
   today: string;
+  /** Listed once with its date, instead of under a day. */
+  whole?: boolean;
   fresh: boolean;
   onSeen: () => void;
   onOpen: (row: Element | null) => void;
 };
 
-export function EventRow({ event, today, fresh, onSeen, onOpen }: Props) {
+export function EventRow({ event, today, whole = false, fresh, onSeen, onOpen }: Props) {
   const { when } = event;
   const planned = when.allDay ? "" : originalTime(when.startsAt, when.timeZone);
   return (
@@ -33,9 +35,9 @@ export function EventRow({ event, today, fresh, onSeen, onOpen }: Props) {
             {event.title}
           </button>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-            <span className="font-medium text-ink">{eventTime(event, today)}</span>
+            <span className="font-medium text-ink">{whole ? (event.repeats ? repeatText(event.repeats, today) : dayAndTime(when, today)) : eventTime(event, today)}</span>
             {planned && <span>{planned}</span>}
-            {event.repeats && (
+            {event.repeats && !whole && (
               <span className="flex items-center gap-1">
                 <Icon name="repeat" />
                 {EVERY[event.repeats.every]}

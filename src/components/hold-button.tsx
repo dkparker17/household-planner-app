@@ -25,7 +25,8 @@ export function HoldButton({ onConfirm, busy, children }: Props) {
 
   return (
     <span className="flex flex-wrap items-center justify-end gap-x-3">
-      <span role="status" className="text-sm text-muted">
+      {/* Without words, it doesn't take the gap beside the button either. */}
+      <span role="status" className="text-sm text-muted empty:-mr-3">
         {short && !holding && !busy && "Keep holding"}
       </span>
       <Button
