@@ -500,7 +500,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 56. Save the repeat rule, not copies of the event
 
-**Status:** built on the server. No screen or chat tool uses it yet.
+**Status:** built, except in chat.
 
 **Chosen:** a repeating event is one row with a rule. The server works out the dates for the days on screen, at most 100 days at a time. Each date is counted from the first one, so January 31 becomes February 28 and then March 31.
 
@@ -512,7 +512,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 57. One changed date gets its own row
 
-**Status:** built on the server. No screen or chat tool uses it yet.
+**Status:** built, except in chat.
 
 **Chosen:** changing or deleting "this one" saves a row tied to the event and its original date, holding only what changed. The database allows one per date, so two people can't create duplicates. If the day or pattern changes, those rows no longer line up, so they are reset after a warning that says how many.
 
@@ -525,6 +525,22 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 **Rejected:** a separate version for each date, which would let "all" and "this one" pass each other unnoticed. Splitting the event in two at each change, because "all" would then miss some. Keeping changed dates on their old days after the pattern changes, which leaves strays.
 
 **Cost:** changing the pattern discards those single changes. If two people change different dates at the same moment, the second is asked to look again. Postgres can't check the people and tags inside the JSON, so the code does.
+
+## 58. Ask which dates when saving, not when opening
+
+**Status:** built.
+
+**Chosen:** pressing a date opens that date. Save and Delete then ask "Only this one" or "All dates", in place of the buttons. By then the screen knows what changed, so it leaves out "Only this one" when the change can only be for every date. Editing anything withdraws the question.
+
+**The server still decides.** The browser doesn't work out whether separate changes would be reset. It tries to save, and the server refuses with the number of dates until the person agrees.
+
+**After changing all dates, the calendar is fetched again** before the form closes. Working out the dates in the browser too would show them sooner, but then two places could disagree.
+
+**Highlights compare what is shown.** All dates of an event share one version, so comparing versions would highlight every date when only one changed.
+
+**Rejected:** asking on opening, as some calendars do. It interrupts someone who only wants to look, and they don't know yet what they will change.
+
+**Cost:** one more press for every change to a repeating event, and a short wait when changing all dates.
 
 ## Known issues
 
