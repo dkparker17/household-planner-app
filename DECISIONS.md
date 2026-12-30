@@ -616,7 +616,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 ## 65. The editor's core, with our own toolbar
 
-**Chosen:** only `@blocknote/core`, without BlockNote's React package and menus. The toolbar uses the app's own buttons, with full-size touch targets, and it stays at the top of the dialog while the page scrolls. The editor is loaded only when an item is opened.
+**Chosen:** only `@blocknote/core`, without BlockNote's React package and menus. The toolbar uses the app's own buttons, with full-size touch targets. It is always one line: with a mouse the buttons are narrower so they all fit, and with touch the line slides sideways. It stays at the top of the dialog while the page scrolls. The editor is loaded only when an item is opened.
 
 **`prosemirror-tables` is now listed directly,** at the version BlockNote already installs, for adding and removing table rows and columns.
 

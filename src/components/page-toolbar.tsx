@@ -33,6 +33,7 @@ function toLink(typed: string): string {
 
 type ToolProps = { label: string; on?: boolean; disabled?: boolean; onPress: () => void; children: React.ReactNode };
 
+/** Narrower with a mouse, so the whole toolbar fits on one line. With touch it slides sideways instead. */
 function Tool({ label, on, disabled, onPress, children }: ToolProps) {
   return (
     <button
@@ -45,7 +46,7 @@ function Tool({ label, on, disabled, onPress, children }: ToolProps) {
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onPress}
-      className="grid size-target shrink-0 cursor-pointer place-items-center rounded-control hover:bg-accent-soft disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:bg-accent-soft aria-pressed:text-accent"
+      className="grid size-target shrink-0 pointer-fine:w-8 cursor-pointer place-items-center rounded-control hover:bg-accent-soft disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:bg-accent-soft aria-pressed:text-accent"
     >
       {children}
     </button>
@@ -93,10 +94,10 @@ export function PageToolbar({ editor }: { editor: Editor }) {
 
   return (
     <div className="sticky -top-gutter z-10 rounded-t-control border-b border-line bg-surface">
-      <div role="toolbar" aria-label="Formatting" className="flex items-center gap-1 overflow-x-auto p-1 sm:flex-wrap">
+      <div role="toolbar" aria-label="Formatting" className="flex items-center gap-1 overflow-x-auto p-1 pointer-fine:gap-0.5">
         <select
           aria-label="Kind of text"
-          className="min-h-target shrink-0 cursor-pointer rounded-control bg-surface px-2 disabled:opacity-40"
+          className="min-h-target w-28 shrink-0 cursor-pointer rounded-control bg-surface px-2 disabled:opacity-40"
           value={kind in KINDS ? kind : ""}
           disabled={!(kind in KINDS)}
           onChange={(event) => setKind(event.target.value)}
