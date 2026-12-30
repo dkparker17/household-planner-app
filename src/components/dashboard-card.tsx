@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { DashboardSummary, Progress } from "@/server/data";
 import type { DashboardIcon } from "@/lib/dashboard-icons";
+import { useFresh } from "@/lib/use-fresh";
 import { Icon } from "./icon";
 import { ItemDetails, Pulse } from "./item-details";
 
@@ -73,5 +74,31 @@ export function DashboardCard({ dashboard, inside, unsaved = false, fresh, onSee
         </p>
       </div>
     </li>
+  );
+}
+
+type CardsProps = {
+  dashboards: DashboardSummary[];
+  /** Every dashboard, to count what is in each. */
+  list: DashboardSummary[];
+  onVisit: (dashboard: DashboardSummary) => void;
+};
+
+/** The dashboards inside another one. */
+export function DashboardCards({ dashboards, list, onVisit }: CardsProps) {
+  const [fresh, seen] = useFresh(dashboards);
+  return (
+    <ul className="panel overflow-hidden">
+      {dashboards.map((each) => (
+        <DashboardCard
+          key={each.id}
+          dashboard={each}
+          inside={list.filter((other) => other.parentId === each.id).length}
+          fresh={fresh.includes(each.id)}
+          onSeen={() => seen(each.id)}
+          onVisit={() => onVisit(each)}
+        />
+      ))}
+    </ul>
   );
 }

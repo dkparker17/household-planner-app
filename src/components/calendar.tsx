@@ -7,24 +7,21 @@ import {
   datedTasks,
   matching,
   movePeriod,
-  onDay,
   periodOf,
   toEntries,
   weekOf,
   type CalendarView as View,
   type Entry,
 } from "@/lib/calendar";
-import { formatDay } from "@/lib/dates";
 import { knownTags } from "@/lib/draft";
 import { useCalendar, useCalendarAhead } from "@/lib/use-events";
 import { useFresh } from "@/lib/use-fresh";
 import { useTags } from "@/lib/use-tags";
 import { useTaskList } from "@/lib/use-tasks";
-import { Agenda, DayList } from "./agenda";
+import { Agenda } from "./agenda";
 import { assigneeName } from "./avatar";
 import { Button } from "./button";
-import { Dialog } from "./dialog";
-import { Icon } from "./icon";
+import { DayDialog, MovePeriod, type OpenDay } from "./calendar-parts";
 import { MonthView } from "./month-view";
 import { OpenedItem, type OpenItem } from "./opened-item";
 import { useMembers } from "./planner-provider";
@@ -103,7 +100,7 @@ function CalendarView({ today, initialTasks }: { today: string; initialTasks: Ta
   const [freshTasks, taskSeen] = useFresh(tasks.data);
 
   // What was pressed to open each dialog, so it can grow out of it.
-  const [openDay, setOpenDay] = useState<{ day: string; from: Element } | null>(null);
+  const [openDay, setOpenDay] = useState<OpenDay | null>(null);
   const [opened, setOpened] = useState<{ item: OpenItem; from: Element | null } | null>(null);
   const [adding, setAdding] = useState<{ day: string | null; hour?: number; from: Element } | null>(null);
 
@@ -124,7 +121,6 @@ function CalendarView({ today, initialTasks }: { today: string; initialTasks: Ta
   const shared = { today, entries, loading: calendar.isPending, ...actions };
   const showDay = (day: string, from: Element) => setOpenDay({ day, from });
   const error = calendar.error ?? tasks.error;
-  const inDay = openDay ? onDay(entries, openDay.day) : [];
 
   return (
     <div className="@container">
@@ -136,17 +132,7 @@ function CalendarView({ today, initialTasks }: { today: string; initialTasks: Ta
         <div className={view === "month" ? "hidden @min-[40rem]:block" : ""}>
           <Switch label="Calendar view" options={VIEWS} value={view} onChange={setView} />
         </div>
-        <div className="flex gap-2">
-          <Button disabled={current} onClick={() => setChosen(null)}>
-            Today
-          </Button>
-          <Button aria-label={`Previous ${view}`} look="icon" onClick={() => move(-1)}>
-            <Icon name="back" className="size-5" />
-          </Button>
-          <Button aria-label={`Next ${view}`} look="icon" onClick={() => move(1)}>
-            <Icon name="forward" className="size-5" />
-          </Button>
-        </div>
+        <MovePeriod view={view} current={current} onToday={() => setChosen(null)} onMove={move} />
         {/* On a phone, the round Add button does this. */}
         <Button
           look="primary"
@@ -192,22 +178,15 @@ function CalendarView({ today, initialTasks }: { today: string; initialTasks: Ta
       </Slide>
 
       {openDay && (
-        <Dialog label={formatDay(openDay.day, today)} from={openDay.from} onClose={() => setOpenDay(null)} onClickOutside={() => setOpenDay(null)}>
-          <div className="grid gap-4">
-            <h2 className="text-lg font-semibold">{formatDay(openDay.day, today)}</h2>
-            {inDay.length > 0 ? (
-              <DayList entries={inDay} day={openDay.day} today={today} {...actions} />
-            ) : (
-              <p className="text-muted">{filtered ? "Nothing on this day matches your filters." : "Nothing on this day."}</p>
-            )}
-            <div className="flex flex-wrap justify-end gap-3">
-              <Button onClick={() => setOpenDay(null)}>Close</Button>
-              <Button look="primary" onClick={(event) => setAdding({ day: openDay.day, from: event.currentTarget })}>
-                Add to this day
-              </Button>
-            </div>
-          </div>
-        </Dialog>
+        <DayDialog
+          open={openDay}
+          entries={entries}
+          filtered={filtered}
+          today={today}
+          {...actions}
+          onClose={() => setOpenDay(null)}
+          onAdd={(from) => setAdding({ day: openDay.day, from })}
+        />
       )}
       {opened && <OpenedItem {...opened} today={today} onClose={() => setOpened(null)} />}
       {adding && <AddDialog initialKind="event" {...adding} onClose={() => setAdding(null)} />}

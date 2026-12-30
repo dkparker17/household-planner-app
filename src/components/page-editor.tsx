@@ -7,12 +7,14 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { cleanPage } from "@/lib/clean-page";
 import { same } from "@/lib/draft";
 import { isSafeLink, type Block } from "@/lib/page";
+import { LiveBlocks } from "./live-blocks";
+import { liveSpecs } from "./live-specs";
 import { PageToolbar } from "./page-toolbar";
 
 // Left out here, so nothing pasted can bring them in: pictures, files, foldable items and colors.
 const { image: _i, video: _v, audio: _a, file: _f, toggleListItem: _t, ...blockSpecs } = defaultBlockSpecs;
 const { textColor: _c, backgroundColor: _b, ...styleSpecs } = defaultStyleSpecs;
-const schema = BlockNoteSchema.create({ blockSpecs, styleSpecs });
+const schema = BlockNoteSchema.create({ blockSpecs: { ...blockSpecs, ...liveSpecs }, styleSpecs });
 
 const createEditor = (start: Block[]) =>
   BlockNoteEditor.create({
@@ -48,7 +50,7 @@ export default function PageEditor({ start, onChange }: Props) {
 
   /** Tab indents a list item. Anywhere else it moves on, so nobody is stuck in here with a keyboard. */
   function onKeyDownCapture(event: React.KeyboardEvent) {
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab" || (event.target as Element).closest(".live-block")) return;
     const { type } = editor.getTextCursorPosition().block;
     const indents = type.endsWith("ListItem") && (event.shiftKey ? editor.canUnnestBlock() : editor.canNestBlock());
     if (!indents && type !== "table") event.stopPropagation();
@@ -58,6 +60,7 @@ export default function PageEditor({ start, onChange }: Props) {
     <div className="rounded-control border border-line bg-surface focus-within:border-accent">
       <PageToolbar editor={editor} />
       <div ref={place} onKeyDownCapture={onKeyDownCapture} />
+      <LiveBlocks editor={editor} />
     </div>
   );
 }

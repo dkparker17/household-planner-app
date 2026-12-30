@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import type { Dashboard, ItemRef } from "@/server/data";
 import { useToday } from "@/lib/browser-state";
 import { explainDashboard, toDashboardDraft, type DashboardDraft } from "@/lib/dashboard-client";
+import { shownInText } from "@/lib/dashboards";
 import { plainText } from "@/lib/page";
 import { NO_CONNECTION } from "@/lib/task-client";
 import { useDashboard, useDashboardNames, useDashboards, useDeleteDashboard, useUpdateDashboard } from "@/lib/use-dashboards";
@@ -15,6 +16,7 @@ import { DashboardField, useHome } from "./dashboard-field";
 import { Icon } from "./icon";
 import { IconPicker } from "./icon-picker";
 import { EditorForm, Message, type Closer, type Kind } from "./item-editor";
+import { LivePageProvider, type LivePage } from "./live-page";
 import { OpenedItem, type OpenItem } from "./opened-item";
 import { PageField } from "./page-field";
 import { AddDialog, type Kind as Addable } from "./quick-add";
@@ -45,12 +47,23 @@ export function DashboardPage({ id }: { id: string }) {
   const form = useRef<Closer>(null); // The form may want to ask about unsaved changes first.
   // Outside the form, because each has a form of its own.
   const [opened, setOpened] = useState<{ item: OpenItem; from: Element | null } | null>(null);
-  const [adding, setAdding] = useState<{ kind: Addable; from: Element } | null>(null);
+  const [adding, setAdding] = useState<{ kind: Addable; from: Element; day?: string } | null>(null);
 
   // One level up, which may be another dashboard.
   const self = list?.find((each) => each.id === id);
   const parent = list?.find((each) => each.id === self?.parentId);
   const goUp = () => router.push(parent ? `/dashboards/${parent.id}` : "/pages");
+
+  // For what is in the dashboard, both in its list and in its text.
+  const live: LivePage = {
+    id,
+    today: today ?? "",
+    onOpen: (item, from) => setOpened({ item, from }),
+    onAdd: (kind, from, day) => setAdding({ kind, from, day }),
+    onVisit: (inside) => form.current?.leave(() => router.push(`/dashboards/${inside.id}`)),
+    onFollow: (item) =>
+      item.type === "note" || item.type === "dashboard" ? form.current?.leave(() => open(item)) : open(item),
+  };
 
   const kind: Kind<Dashboard, DashboardDraft> = {
     noun: "dashboard",
@@ -61,7 +74,7 @@ export function DashboardPage({ id }: { id: string }) {
       title: (v) => v.title,
       icon: (v) => v.icon,
       goal: (v) => v.goal || "No goal",
-      page: (v) => plainText(v.page) || "No text",
+      page: (v) => plainText(v.page, { nameLive: true }) || "No text",
       visibility: (v) => (v.visibility === "shared" ? "Shared" : "Private"),
       tagIds: (v) => tagNames(v.tagIds),
       parentId: (v) => dashboardName(v.parentId),
@@ -88,9 +101,10 @@ export function DashboardPage({ id }: { id: string }) {
           <DashboardContents
             dashboard={dashboard}
             today={today}
-            onOpen={(item, from) => setOpened({ item, from })}
-            onAdd={(kind, from) => setAdding({ kind, from })}
-            onVisit={(inside) => form.current?.leave(() => router.push(`/dashboards/${inside.id}`))}
+            shown={shownInText(draft.page)}
+            onOpen={live.onOpen}
+            onAdd={live.onAdd}
+            onVisit={live.onVisit}
           />
         )}
       </Fields>
@@ -124,7 +138,9 @@ export function DashboardPage({ id }: { id: string }) {
         <span className="truncate">{parent ? parent.title : "All pages"}</span>
       </button>
       {answer?.ok ? (
-        <EditorForm ref={form} page item={answer.dashboard} kind={kind} onClose={goUp} today={today ?? ""} onOpen={open} />
+        <LivePageProvider value={today ? live : null}>
+          <EditorForm ref={form} page item={answer.dashboard} kind={kind} onClose={goUp} today={today ?? ""} onOpen={open} />
+        </LivePageProvider>
       ) : unopened ? (
         <Message onClose={goUp}>{unopened}</Message>
       ) : (
@@ -135,6 +151,7 @@ export function DashboardPage({ id }: { id: string }) {
         <AddDialog
           from={adding.from}
           initialKind={adding.kind}
+          day={adding.day}
           home={{ id, visibility: self?.visibility ?? answer.dashboard.visibility }}
           onClose={() => setAdding(null)}
         />

@@ -390,4 +390,24 @@ input[type="time"]::-webkit-date-and-time-value {
     background: var(--color-canvas);
     font-weight: 600;
   }
+  /* What is in a live block looks as it does outside the text. */
+  & .live-block {
+    width: 100%;
+    white-space: normal;
+    cursor: auto;
+
+    /* The editor's own rules for text would win over our classes. */
+    & :is(p, h3, h4, li) {
+      margin: revert-layer;
+      padding: revert-layer;
+      font-size: revert-layer;
+    }
+    & > div {
+      scroll-margin-top: 5rem; /* Below the toolbar. */
+    }
+    & a {
+      color: inherit;
+      text-decoration: none;
+    }
+  }
 }

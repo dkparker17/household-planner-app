@@ -2,9 +2,12 @@
 
 import { addColumnAfter, addRowAfter, deleteColumn, deleteRow } from "prosemirror-tables";
 import { useEffect, useReducer, useState } from "react";
+import { isLive, LIVE_NAMES, type LiveType } from "@/lib/live-blocks";
 import { isSafeLink } from "@/lib/page";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { useLivePage } from "./live-page";
+import { placesIn } from "./live-specs";
 import type { Editor } from "./page-editor";
 
 const KINDS = {
@@ -56,6 +59,8 @@ function Tool({ label, on, disabled, onPress, children }: ToolProps) {
 export function PageToolbar({ editor }: { editor: Editor }) {
   const [, refresh] = useReducer((count: number) => count + 1, 0);
   const [link, setLink] = useState<{ address: string; saved?: string; problem?: string } | null>(null);
+  const onDashboard = useLivePage() !== null;
+  const [addingLive, setAddingLive] = useState(false);
   useEffect(() => {
     const stops = [editor.onChange(refresh), editor.onSelectionChange(refresh)];
     refresh();
@@ -71,7 +76,7 @@ export function PageToolbar({ editor }: { editor: Editor }) {
     const [type, level] = kind.split(" ");
     const chosen = editor.getSelection()?.blocks ?? [block];
     for (const { id, type: before } of chosen) {
-      if (before === "table" || before === "divider") continue;
+      if (before === "table" || before === "divider" || isLive({ type: before })) continue;
       editor.updateBlock(id, { type, props: level ? { level: Number(level) } : {} } as never);
     }
     editor.focus();
@@ -81,6 +86,17 @@ export function PageToolbar({ editor }: { editor: Editor }) {
     const [{ id }] = editor.insertBlocks([added as never], block, "after");
     editor.setTextCursorPosition(editor.getNextBlock(id) && !("content" in added) ? editor.getNextBlock(id)! : id);
     editor.focus();
+  }
+
+  /** In place of an empty line, so none is left above it. */
+  function insertLive(type: LiveType) {
+    const isEmpty = block.type === "paragraph" && (block.content as unknown[]).length === 0 && block.children.length === 0;
+    const [{ id }] = editor.insertBlocks([{ type } as never], block, isEmpty ? "before" : "after");
+    const next = editor.getNextBlock(id);
+    if (next) editor.setTextCursorPosition(next);
+    setAddingLive(false);
+    // Once the list above it, which it can replace, is gone.
+    requestAnimationFrame(() => placesIn(editor).all().find((place) => place.id === id)?.at.scrollIntoView({ block: "nearest" }));
   }
 
   function saveLink() {
@@ -109,6 +125,12 @@ export function PageToolbar({ editor }: { editor: Editor }) {
             </option>
           ))}
         </select>
+        {/* First, because on a phone the end of this line is out of sight. */}
+        {onDashboard && (
+          <Tool label="Add tasks, a calendar, links or dashboards" on={addingLive} disabled={inTable} onPress={() => setAddingLive(!addingLive)}>
+            <Icon name="board" />
+          </Tool>
+        )}
         <Tool label="Bold" on={!!styles.bold} onPress={() => editor.toggleStyles({ bold: true })}>
           <b>B</b>
         </Tool>
@@ -147,6 +169,15 @@ export function PageToolbar({ editor }: { editor: Editor }) {
           <Icon name="redo" />
         </Tool>
       </div>
+      {addingLive && !inTable && (
+        <div role="toolbar" aria-label="Add to the text" className="flex gap-2 overflow-x-auto border-t border-line p-1 text-sm *:shrink-0">
+          {(Object.keys(LIVE_NAMES) as LiveType[]).map((type) => (
+            <Button key={type} onClick={() => insertLive(type)}>
+              {LIVE_NAMES[type]}
+            </Button>
+          ))}
+        </div>
+      )}
       {inTable && (
         <div role="toolbar" aria-label="Table" className="flex gap-2 overflow-x-auto *:shrink-0 border-t border-line p-1 text-sm">
           <Button onClick={() => editor.exec(addRowAfter)}>Add row</Button>

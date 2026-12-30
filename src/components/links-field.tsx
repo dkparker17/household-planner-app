@@ -163,9 +163,10 @@ function Finder({ item, today, busy, onChoose, onCancel }: FinderProps) {
   );
 }
 
+/** One item to press, with what it is. */
 type ChoiceProps = { item: LinkedItem; today: string; disabled?: boolean; onChoose: () => void };
 
-function Choice({ item, today, disabled, onChoose }: ChoiceProps) {
+export function Choice({ item, today, disabled, onChoose }: ChoiceProps) {
   const done = item.type === "task" && item.completed;
   const about =
     item.type === "event"

@@ -5,7 +5,9 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type DefinedUseQueryResult,
   type QueryClient,
+  type UseQueryResult,
 } from "@tanstack/react-query";
 import { useToast } from "@/components/toasts";
 import type { Contents, NewTask, Task, TaskChanges, TaskSummary, UndoAction } from "@/server/data";
@@ -24,8 +26,10 @@ async function fetchList(client: QueryClient): Promise<TaskSummary[]> {
   return answer.tasks;
 }
 
-/** The task list, kept fresh while someone is looking at it. */
-export function useTaskList(initialData: TaskSummary[]) {
+/** The task list, kept fresh while someone is looking at it. Undefined until it loads, unless it comes with the page. */
+export function useTaskList(initialData: TaskSummary[]): DefinedUseQueryResult<TaskSummary[]>;
+export function useTaskList(): UseQueryResult<TaskSummary[]>;
+export function useTaskList(initialData?: TaskSummary[]): UseQueryResult<TaskSummary[]> {
   const client = useQueryClient();
   const inUse = useInUse(() => {
     void client.refetchQueries({ queryKey: TASKS }, { cancelRefetch: false });
