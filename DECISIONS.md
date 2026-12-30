@@ -318,7 +318,7 @@ Refusals redirect with `error=not_allowed` and log `[auth] sign-in refused by al
 
 **Cost:** two ways of deleting to learn.
 
-After letting go of a full button, nothing on it moves. It doesn't show the bar that other buttons show while they wait, because that would run over the full one. The cost is that a slow delete shows no progress.
+After letting go of a full button, nothing on it moves. No other button has a bar any more either. They used to show one while they waited for the server, but most answers are so quick that it only flickered part of the way, and it looked like a hold to delete. Now a waiting button stays still and fades after half a second. The cost is that a slow save looks less busy than before.
 
 ## 37. One copy of the safety code for every item type
 
