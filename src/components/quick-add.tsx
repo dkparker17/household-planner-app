@@ -131,14 +131,14 @@ function AddTaskForm({ title, setTitle, day, home, onDone, onCancel }: FormProps
   return (
     <form onSubmit={submit} className="grid gap-4">
       <TitleField kind="task" value={title} onChange={setTitle} />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr]">
+      <div className="grid gap-4 sm:grid-cols-2">
         <DueDateField
           value={draft.dueDate}
           required={draft.repeats !== null}
           onChange={(dueDate) => setDraft((current) => ({ ...current, dueDate }))}
         />
         <AssigneeField value={draft.assigneeId} onChange={assign} />
-        <div className="sm:col-span-2 lg:col-span-1">
+        <div className="sm:col-span-2">
           <VisibilityField
             value={draft.visibility}
             mustShare={other !== undefined}
