@@ -9,6 +9,7 @@ import { knownTags } from "@/lib/draft";
 import { eventInView, groupTasks, hasAnyTag, inView, type Section } from "@/lib/today";
 import { useCalendar } from "@/lib/use-events";
 import { useFresh } from "@/lib/use-fresh";
+import { useLeaving } from "@/lib/use-leaving";
 import { useTags } from "@/lib/use-tags";
 import { useTaskList } from "@/lib/use-tasks";
 import { EventRow } from "./event-row";
@@ -23,7 +24,6 @@ import { TagManager } from "./tag-manager";
 import { TaskRow } from "./task-row";
 
 const VIEWS = { mine: "Mine", everyone: "Everyone" };
-const LEAVE_AFTER = 900; // The same as --motion-leave, which folds the row away.
 const SECTIONS: { key: Section; title: string; collapsed?: boolean }[] = [
   { key: "overdue", title: "Overdue" },
   { key: "today", title: "Today" },
@@ -48,14 +48,9 @@ export function Today({ initialTasks, initialEvents }: Props) {
   // What was pressed to open each dialog, so it can grow out of it.
   const [managing, setManaging] = useState<{ from: Element } | null>(null);
   const [opened, setOpened] = useState<{ item: OpenItem; from: Element | null } | null>(null);
-  const [leaving, setLeaving] = useState<string[]>([]);
+  const { finish, isLeaving, asBefore } = useLeaving();
   const [fresh, seen] = useFresh(tasks);
   const [freshEvents, eventSeen] = useFresh(events, today ?? "");
-
-  function finish(id: string) {
-    setLeaving((ids) => [...ids, id]);
-    setTimeout(() => setLeaving((ids) => ids.filter((other) => other !== id)), LEAVE_AFTER);
-  }
 
   // The server doesn't know this device's date or saved view, so it can't draw the list.
   if (!today || !viewer) return <SkeletonList label="Loading your tasks…" />;
@@ -69,12 +64,7 @@ export function Today({ initialTasks, initialEvents }: Props) {
   );
   const inThisView = tasks.filter((task) => inView(task, view, viewer.id));
   const visible = inThisView.filter((task) => hasAnyTag(task, filter));
-  // A task just ticked off keeps its place for a moment, so the tick can be seen.
-  const isLeaving = (task: TaskSummary) => task.completedAt !== null && leaving.includes(task.id);
-  const sections = groupTasks(
-    visible.map((task) => (isLeaving(task) ? { ...task, completedAt: null } : task)),
-    today,
-  );
+  const sections = groupTasks(asBefore(visible), today);
   const current = new Map(visible.map((task) => [task.id, task]));
   const open = (list: TaskSummary[]) => list.filter((task) => !task.completedAt).length;
   const othersOnly = open(inThisView) === 0 && open(tasks) > 0;

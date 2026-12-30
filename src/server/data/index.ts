@@ -82,6 +82,11 @@ export async function getNotes() {
   return notes.listNotes(getDb(), viewer);
 }
 
+export async function getDashboards() {
+  const viewer = await requireViewer();
+  return dashboards.listDashboards(getDb(), viewer);
+}
+
 export async function getTags() {
   const viewer = await requireViewer();
   return tags.listTags(getDb(), viewer);

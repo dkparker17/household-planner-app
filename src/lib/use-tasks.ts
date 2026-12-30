@@ -8,10 +8,10 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { useToast } from "@/components/toasts";
-import type { NewTask, Task, TaskChanges, TaskSummary, UndoAction } from "@/server/data";
+import type { Contents, NewTask, Task, TaskChanges, TaskSummary, UndoAction } from "@/server/data";
 import { useInUse } from "./browser-state";
 import type { CalendarItems } from "./event-client";
-import { CALENDAR, saveOptions, SAVING, TASKS } from "./refresh";
+import { CALENDAR, CONTENTS, saveOptions, SAVING, TASKS } from "./refresh";
 import { explain, NO_CONNECTION, SignedOutError, taskClient } from "./task-client";
 import { TAGS } from "./use-tags";
 
@@ -60,8 +60,9 @@ function toSummary({ page, pageFormat: _format, original: _original, ...rest }: 
   return { ...rest, hasPage: page.length > 0 };
 }
 
-/** The calendar has its own copy of finished tasks. */
-function changeFinished(client: QueryClient, change: (tasks: TaskSummary[]) => TaskSummary[]) {
+/** The calendar has its own copy of finished tasks, and an open dashboard one of everything in it. */
+function changeCopies(client: QueryClient, change: (tasks: TaskSummary[]) => TaskSummary[]) {
+  client.setQueriesData<Contents>({ queryKey: CONTENTS }, (items) => items && { ...items, tasks: change(items.tasks) });
   client.setQueriesData<CalendarItems>({ queryKey: CALENDAR }, (items) =>
     items && { ...items, finished: change(items.finished) },
   );
@@ -72,13 +73,13 @@ function putInList(client: QueryClient, summary: TaskSummary) {
   client.setQueryData<TaskSummary[]>(TASKS, (list) =>
     list?.some((t) => t.id === summary.id) ? swap(list) : list && [...list, summary],
   );
-  changeFinished(client, swap);
+  changeCopies(client, swap);
 }
 
 function removeFromList(client: QueryClient, id: string) {
   const without = (list: TaskSummary[]) => list.filter((t) => t.id !== id);
   client.setQueryData<TaskSummary[]>(TASKS, (list) => list && without(list));
-  changeFinished(client, without);
+  changeCopies(client, without);
 }
 
 export function useCreateTask() {
@@ -135,10 +136,13 @@ export function useCompleteTask(id: string) {
     mutationFn: (completed: boolean) => taskClient.setCompleted(id, completed),
     onMutate: async (completed) => {
       await client.cancelQueries({ queryKey: TASKS });
+      await client.cancelQueries({ queryKey: CONTENTS });
       const finished = client.getQueriesData<CalendarItems>({ queryKey: CALENDAR });
+      const held = client.getQueriesData<Contents>({ queryKey: CONTENTS });
       const known = [
         ...(client.getQueryData<TaskSummary[]>(TASKS) ?? []),
         ...finished.flatMap(([, items]) => items?.finished ?? []),
+        ...held.flatMap(([, items]) => items?.tasks ?? []),
       ];
       const before = known.find((t) => t.id === id);
       if (before) putInList(client, { ...before, completedAt: completed ? new Date().toISOString() : null });

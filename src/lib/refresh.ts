@@ -4,6 +4,9 @@ export const TASKS = ["tasks"];
 /** One entry for each range of days. */
 export const CALENDAR = ["calendar"];
 export const NOTES = ["notes"];
+export const DASHBOARDS = ["dashboards"];
+/** One entry for what each open dashboard holds. */
+export const CONTENTS = ["contents"];
 /** One entry for the note that is open, if any. */
 export const OPEN_NOTE = ["note"];
 /** One entry for each item whose links are on screen. */
@@ -16,6 +19,8 @@ export function refreshItems(client: QueryClient) {
   void client.invalidateQueries({ queryKey: TASKS });
   void client.invalidateQueries({ queryKey: CALENDAR });
   void client.invalidateQueries({ queryKey: NOTES });
+  void client.invalidateQueries({ queryKey: DASHBOARDS });
+  void client.invalidateQueries({ queryKey: CONTENTS });
   void client.invalidateQueries({ queryKey: LINKS });
 }
 
