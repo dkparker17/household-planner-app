@@ -40,6 +40,7 @@ export function PageField({ value, onChange, item, label = "Notes" }: Props) {
         <Contain>
           <PageEditor
             key={editor.key}
+            label={label}
             start={editor.start}
             onChange={(page) => {
               setEditor((current) => ({ ...current, latest: page }));

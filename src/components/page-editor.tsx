@@ -16,21 +16,21 @@ const { image: _i, video: _v, audio: _a, file: _f, toggleListItem: _t, ...blockS
 const { textColor: _c, backgroundColor: _b, ...styleSpecs } = defaultStyleSpecs;
 const schema = BlockNoteSchema.create({ blockSpecs: { ...blockSpecs, ...liveSpecs }, styleSpecs });
 
-const createEditor = (start: Block[]) =>
+const createEditor = (start: Block[], label: string) =>
   BlockNoteEditor.create({
     schema,
     initialContent: start.length > 0 ? (start as never) : undefined,
     dictionary: { ...en, placeholders: { emptyDocument: "Write something" } },
     links: { isValidLink: isSafeLink },
-    domAttributes: { editor: { class: "page", "aria-label": "Notes" } },
+    domAttributes: { editor: { class: "page", "aria-label": label } },
   });
 export type Editor = ReturnType<typeof createEditor>;
 
-type Props = { start: Block[]; onChange: (page: Block[]) => void };
+type Props = { start: Block[]; label: string; onChange: (page: Block[]) => void };
 
 /** BlockNote with our own toolbar. Loaded on its own, through `PageField`. */
-export default function PageEditor({ start, onChange }: Props) {
-  const [editor] = useState(() => createEditor(start));
+export default function PageEditor({ start, label, onChange }: Props) {
+  const [editor] = useState(() => createEditor(start, label));
   const place = useRef<HTMLDivElement>(null);
   const report = useEffectEvent(onChange);
 
@@ -57,7 +57,7 @@ export default function PageEditor({ start, onChange }: Props) {
   }
 
   return (
-    <div className="rounded-control border border-line bg-surface focus-within:border-action">
+    <div className="rounded-control border border-line bg-surface outline-offset-2 outline-action focus-within:border-action has-[.bn-editor:focus]:outline-2">
       <PageToolbar editor={editor} />
       <div ref={place} onKeyDownCapture={onKeyDownCapture} />
       <LiveBlocks editor={editor} />

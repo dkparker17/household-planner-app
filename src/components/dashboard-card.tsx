@@ -16,7 +16,7 @@ export function ProgressBar({ progress: { done, total }, label = "" }: { progres
       {/* The words above say the same. */}
       <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-pill bg-line">
         <div
-          className="h-full origin-left rounded-pill bg-action transition-transform duration-(--motion-base)"
+          className="h-full origin-left rounded-pill bg-action transition-transform duration-(--motion-base) motion-reduce:transition-none"
           style={{ transform: `scaleX(${done / total})` }}
         />
       </div>
