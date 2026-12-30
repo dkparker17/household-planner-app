@@ -16,6 +16,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { DashboardIcon } from "../../lib/dashboard-icons";
 import type { Block, SavedPage } from "../../lib/page";
 import { REPEATS, type Repeats } from "../../lib/repeats";
 import { TAG_COLORS } from "../../lib/tag-colors";
@@ -144,6 +145,90 @@ const pageChecks = (table: string, t: Record<"blocks" | "blocksFormat" | "blocks
   check(`${table}_blocks_text_length`, sql`char_length(${t.blocksText}) <= 100000`),
 ];
 
+/**
+ * A page that tasks, events and other dashboards can be placed in.
+ *
+ * What is placed in one points at it twice. The first key says the dashboard is in the same
+ * household. The second only applies to a shared item, and points at `shared_id`, which a private
+ * dashboard doesn't have. So Postgres itself refuses a shared item in a private dashboard.
+ * The migration makes that second key wait until the end of the transaction, because making a
+ * dashboard private and taking out its shared items are separate steps.
+ */
+export const dashboards = pgTable(
+  "dashboards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    // No default: code has to say which one it means.
+    visibility: text("visibility", { enum: ["private", "shared"] }).notNull(),
+    /** Its name. Called a title here, like every other item's, so shared code works on it. */
+    title: text("title").notNull(),
+    icon: text("icon").$type<DashboardIcon>().notNull(),
+    goal: text("goal").notNull().default(""),
+    blocks: jsonb("blocks").$type<Block[]>().notNull(),
+    blocksFormat: integer("blocks_format").notNull(),
+    blocksText: text("blocks_text").notNull(),
+    /** The dashboard it was placed in, which may be deleted or hidden since. Never send it out as it is: see `homeOf`. */
+    parentId: uuid("parent_id"),
+    sharedId: uuid("shared_id").generatedAlwaysAs(sql`case when visibility = 'shared' then id end`),
+    sharedParentId: uuid("shared_parent_id").generatedAlwaysAs(sql`case when visibility = 'shared' then parent_id end`),
+    /** Goes up by one with every change, so a stale edit or undo can be refused. */
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: instant("deleted_at"),
+  },
+  (t) => [
+    foreignKey({
+      name: "dashboards_owner_in_household",
+      columns: [t.householdId, t.ownerId],
+      foreignColumns: [householdMembers.householdId, householdMembers.userId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "dashboards_parent_in_household",
+      columns: [t.householdId, t.parentId],
+      foreignColumns: [t.householdId, t.id],
+    }),
+    foreignKey({
+      name: "dashboards_shared_not_in_private",
+      columns: [t.householdId, t.sharedParentId],
+      foreignColumns: [t.householdId, t.sharedId],
+    }),
+    // Longer loops are refused by the access layer, which moves dashboards one at a time.
+    check("dashboards_not_in_itself", sql`${t.parentId} <> ${t.id}`),
+    check("dashboards_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
+    check("dashboards_title_length", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
+    // The access layer knows the list. Not repeated here, so a new icon needs no migration.
+    check("dashboards_icon_name", sql`${t.icon} ~ '^[a-z-]{1,30}$'`),
+    check("dashboards_goal_length", sql`char_length(${t.goal}) <= 500`),
+    ...pageChecks("dashboards", t),
+    unique("dashboards_household_id_id_unique").on(t.householdId, t.id),
+    unique("dashboards_household_shared_id_unique").on(t.householdId, t.sharedId),
+    index("dashboards_parent_id_idx").on(t.parentId),
+  ],
+);
+
+/** An item's home dashboard. See `dashboards` for why there are two columns. */
+const homeColumns = () => ({
+  /** The one it was placed in, which may be deleted or hidden since. Never send it out as it is: see `homeOf`. */
+  dashboardId: uuid("dashboard_id"),
+  sharedDashboardId: uuid("shared_dashboard_id").generatedAlwaysAs(sql`case when visibility = 'shared' then dashboard_id end`),
+});
+const homeKeys = (table: string, t: Record<"householdId" | "dashboardId" | "sharedDashboardId", AnyPgColumn>) => [
+  foreignKey({
+    name: `${table}_dashboard_in_household`,
+    columns: [t.householdId, t.dashboardId],
+    foreignColumns: [dashboards.householdId, dashboards.id],
+  }),
+  foreignKey({
+    name: `${table}_shared_not_in_private`,
+    columns: [t.householdId, t.sharedDashboardId],
+    foreignColumns: [dashboards.householdId, dashboards.sharedId],
+  }),
+  index(`${table}_dashboard_id_idx`).on(t.dashboardId),
+];
+
 export const tasks = pgTable(
   "tasks",
   {
@@ -165,6 +250,7 @@ export const tasks = pgTable(
     /** Goes up by one with every change, so a stale edit or undo can be refused. */
     version: integer("version").notNull().default(1),
     completedAt: instant("completed_at"),
+    ...homeColumns(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: instant("deleted_at"),
@@ -193,6 +279,7 @@ export const tasks = pgTable(
     check("tasks_title_length", sql`btrim(${t.title}) <> '' and char_length(${t.title}) <= 200`),
     check("tasks_notes_length", sql`char_length(${t.notes}) <= 100000`),
     ...pageChecks("tasks", t),
+    ...homeKeys("tasks", t),
     // Lets tags and links reference a task together with its household.
     unique("tasks_household_id_id_unique").on(t.householdId, t.id),
   ],
@@ -273,6 +360,7 @@ export const events = pgTable(
     repeats: text("repeats", { enum: REPEATS }),
     /** The last day it may fall on. Empty if it never ends. */
     repeatUntil: date("repeat_until", { mode: "string" }),
+    ...homeColumns(),
     /** Goes up by one with every change, so a stale edit or undo can be refused. */
     version: integer("version").notNull().default(1),
     createdAt: createdAt(),
@@ -301,6 +389,7 @@ export const events = pgTable(
     check("events_location_length", sql`char_length(${t.location}) <= 200`),
     check("events_page_length", sql`char_length(${t.page}) <= 100000`),
     ...pageChecks("events", t),
+    ...homeKeys("events", t),
     check(
       "events_all_day_or_timed",
       sql`case when ${t.allDay}
@@ -448,8 +537,32 @@ export const noteTags = pgTable(
   ],
 );
 
+/** Both keys include the household, so a tag can't be put on another household's dashboard. */
+export const dashboardTags = pgTable(
+  "dashboard_tags",
+  {
+    householdId: uuid("household_id").notNull(),
+    dashboardId: uuid("dashboard_id").notNull(),
+    tagId: uuid("tag_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.dashboardId, t.tagId] }),
+    foreignKey({
+      name: "dashboard_tags_dashboard_in_household",
+      columns: [t.householdId, t.dashboardId],
+      foreignColumns: [dashboards.householdId, dashboards.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "dashboard_tags_tag_in_household",
+      columns: [t.householdId, t.tagId],
+      foreignColumns: [tags.householdId, tags.id],
+    }).onDelete("cascade"),
+    index("dashboard_tags_tag_id_idx").on(t.tagId),
+  ],
+);
+
 /** What can be linked. A new type adds its name here, two columns to `links`, and widens one check. */
-export const LINKABLE = ["task", "event", "note"] as const;
+export const LINKABLE = ["task", "event", "note", "dashboard"] as const;
 
 /**
  * One row for each pair of items ever linked. Neither end is first: they are kept in a fixed
@@ -473,6 +586,8 @@ export const links = pgTable(
     bEventId: uuid("b_event_id").generatedAlwaysAs(sql`case when b_type = 'event' then b_id end`),
     aNoteId: uuid("a_note_id").generatedAlwaysAs(sql`case when a_type = 'note' then a_id end`),
     bNoteId: uuid("b_note_id").generatedAlwaysAs(sql`case when b_type = 'note' then b_id end`),
+    aDashboardId: uuid("a_dashboard_id").generatedAlwaysAs(sql`case when a_type = 'dashboard' then a_id end`),
+    bDashboardId: uuid("b_dashboard_id").generatedAlwaysAs(sql`case when b_type = 'dashboard' then b_id end`),
     /** Goes up by one each time it is linked or unlinked, so a stale undo can be refused. */
     version: integer("version").notNull().default(1),
     createdAt: createdAt(),
@@ -511,8 +626,21 @@ export const links = pgTable(
       columns: [t.householdId, t.bNoteId],
       foreignColumns: [notes.householdId, notes.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "links_a_dashboard_in_household",
+      columns: [t.householdId, t.aDashboardId],
+      foreignColumns: [dashboards.householdId, dashboards.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "links_b_dashboard_in_household",
+      columns: [t.householdId, t.bDashboardId],
+      foreignColumns: [dashboards.householdId, dashboards.id],
+    }).onDelete("cascade"),
     // Without this, an unknown type would leave the generated columns empty and skip the foreign keys.
-    check("links_types_known", sql`${t.aType} in ('task', 'event', 'note') and ${t.bType} in ('task', 'event', 'note')`),
+    check(
+      "links_types_known",
+      sql`${t.aType} in ('task', 'event', 'note', 'dashboard') and ${t.bType} in ('task', 'event', 'note', 'dashboard')`,
+    ),
     // Also rules out linking an item to itself. IDs are unique across types.
     check("links_ends_in_order", sql`${t.aId} < ${t.bId}`),
     unique("links_pair_unique").on(t.aId, t.bId),
@@ -540,7 +668,7 @@ export const activityLog = pgTable(
       enum: ["create", "update", "complete", "reopen", "delete", "restore", "undo"],
     }).notNull(),
     /** A link counts as an item here: its changes are logged and undone in the same way. */
-    itemType: text("item_type", { enum: ["task", "event", "note", "link"] }).notNull(),
+    itemType: text("item_type", { enum: ["task", "event", "note", "dashboard", "link"] }).notNull(),
     itemId: uuid("item_id").notNull(),
     itemOwnerId: uuid("item_owner_id").notNull(),
     /** Private if the item was private before or after the change. Never updated later. */
@@ -565,7 +693,7 @@ export const activityLog = pgTable(
     check("activity_log_claude_has_batch", sql`${t.source} = 'user' or ${t.batchId} is not null`),
     check("activity_log_source_known", sql`${t.source} in ('user', 'claude')`),
     check("activity_log_visibility_known", sql`${t.visibility} in ('private', 'shared')`),
-    check("activity_log_item_type_known", sql`${t.itemType} in ('task', 'event', 'note', 'link')`),
+    check("activity_log_item_type_known", sql`${t.itemType} in ('task', 'event', 'note', 'dashboard', 'link')`),
     check(
       "activity_log_action_known",
       sql`${t.action} in ('create', 'update', 'complete', 'reopen', 'delete', 'restore', 'undo')`,
