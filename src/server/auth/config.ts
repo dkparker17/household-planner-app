@@ -1,6 +1,6 @@
 import "server-only";
 import { APIError } from "better-auth/api";
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { eq } from "drizzle-orm";
@@ -13,29 +13,20 @@ export const EMAIL_NOT_VERIFIED = "email_not_verified";
 
 const THIRTY_DAYS = 60 * 60 * 24 * 30;
 
-type AuthDeps = {
-  db: Database;
+export type SharedDeps = { db: Database; baseURL: string; secret: string };
+type AuthDeps = SharedDeps & {
   allowlist: ReadonlySet<string>;
-  baseURL: string;
-  secret: string;
   google: { clientId: string; clientSecret: string };
 };
 
-// We only use Google to prove who someone is, never to call Google's APIs, so
-// there is no reason to keep tokens that could be leaked.
-const withoutTokens = { accessToken: null, refreshToken: null, idToken: null };
-
-export function createAuth({ db, allowlist, baseURL, secret, google }: AuthDeps) {
-  return betterAuth({
+/** How sessions work, the same in the household app and the demo. */
+export const sharedOptions = ({ db, baseURL, secret }: SharedDeps) =>
+  ({
     baseURL,
     secret,
     telemetry: { enabled: false },
     database: drizzleAdapter(db, { provider: "pg", schema, usePlural: true, transaction: true }),
     advanced: { database: { generateId: "uuid" } },
-    socialProviders: {
-      google: { ...google, prompt: "select_account", includeGrantedScopes: false },
-    },
-    account: { accountLinking: { enabled: false } },
     session: {
       expiresIn: THIRTY_DAYS,
       // Fixed lifetime: Server Components can't write the refreshed cookie.
@@ -43,6 +34,19 @@ export function createAuth({ db, allowlist, baseURL, secret, google }: AuthDeps)
       // Every request reads the session from the database, so revoking is immediate.
       cookieCache: { enabled: false },
     },
+  }) satisfies BetterAuthOptions;
+
+// We only use Google to prove who someone is, never to call Google's APIs, so
+// there is no reason to keep tokens that could be leaked.
+const withoutTokens = { accessToken: null, refreshToken: null, idToken: null };
+
+export function createAuth({ db, allowlist, baseURL, secret, google }: AuthDeps) {
+  return betterAuth({
+    ...sharedOptions({ db, baseURL, secret }),
+    socialProviders: {
+      google: { ...google, prompt: "select_account", includeGrantedScopes: false },
+    },
+    account: { accountLinking: { enabled: false } },
     onAPIError: { errorURL: `${baseURL}/sign-in` },
     user: {
       additionalFields: {

@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getAuth } from "@/server/auth";
+import { endSession, getAuth } from "@/server/auth";
 
 export async function signInWithGoogle() {
   const { url } = await getAuth().api.signInSocial({
@@ -14,6 +14,6 @@ export async function signInWithGoogle() {
 }
 
 export async function signOut() {
-  await getAuth().api.signOut({ headers: await headers() });
+  await endSession(await headers());
   redirect("/sign-in");
 }
