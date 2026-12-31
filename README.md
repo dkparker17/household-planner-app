@@ -67,7 +67,8 @@ To put it online:
 1. Make a new Neon project for it. Never use a branch of the household's project.
 2. Run `npm run demo:setup` and paste that project's connection string, with connection pooling off. It applies the migrations, makes the app's login and copies five settings.
 3. Make a second Vercel project from this repository, paste the settings into its environment variables for **Production** only, and deploy.
-4. In its Firewall, add a rule that limits how many requests one address can make.
+4. In its **Settings → Build and Deployment**, set **Ignored Build Step** to build only production. Otherwise every pull request also builds the demo, and fails for lack of a database.
+5. In its Firewall, add a rule that limits how many requests one address can make.
 
 | Limit | Amount |
 |---|---|
