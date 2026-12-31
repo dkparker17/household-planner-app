@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, use, useEffect, useState } from "react";
 import type { Assignee, Member, Tag } from "@/server/data";
+import { DemoContext } from "@/lib/demo";
 import { claimDrafts } from "@/lib/text-draft";
 import { ToastProvider } from "./toasts";
 
@@ -23,10 +24,10 @@ export function useMembers() {
   };
 }
 
-type Props = { members: Member[]; tags: Tag[]; children: React.ReactNode };
+type Props = { members: Member[]; tags: Tag[]; demo: boolean; children: React.ReactNode };
 
 /** Lives inside the signed-in layout, so signing out throws away everything it holds. */
-export function PlannerProvider({ members, tags, children }: Props) {
+export function PlannerProvider({ members, tags, demo, children }: Props) {
   const [client] = useState(
     () =>
       new QueryClient({
@@ -42,7 +43,9 @@ export function PlannerProvider({ members, tags, children }: Props) {
     <QueryClientProvider client={client}>
       <MembersContext value={members}>
         <TagsContext value={tags}>
-          <ToastProvider>{children}</ToastProvider>
+          <DemoContext value={demo}>
+            <ToastProvider>{children}</ToastProvider>
+          </DemoContext>
         </TagsContext>
       </MembersContext>
     </QueryClientProvider>

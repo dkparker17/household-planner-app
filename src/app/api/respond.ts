@@ -1,7 +1,7 @@
 import type { DashboardRefusal, EventRefusal, Refusal, TagRefusal } from "@/server/data";
 
 type ChatReason = "already_sent" | "busy" | "daily_limit" | "chat_off" | "decided" | "expired";
-type PhotoReason = "photo_too_big" | "not_a_photo";
+type PhotoReason = "photo_too_big" | "not_a_photo" | "no_photos_in_demo";
 type Reason = Refusal["reason"] | DashboardRefusal["reason"] | EventRefusal["reason"] | TagRefusal["reason"] | PhotoReason | ChatReason | "signed_out";
 type Result = { ok: true } | { ok: false; reason: Reason };
 
@@ -33,6 +33,7 @@ const STATUS: Record<Reason, number> = {
   busy: 409,
   photo_too_big: 413,
   not_a_photo: 415,
+  no_photos_in_demo: 403,
   decided: 409,
   expired: 410,
   daily_limit: 429,

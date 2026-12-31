@@ -1,5 +1,6 @@
 import { Appearance } from "@/components/appearance";
 import { ChatPanel, ChatProvider } from "@/components/chat-panel";
+import { DemoBar } from "@/components/demo-bar";
 import { NoConnectionPage } from "@/components/install";
 import { Members } from "@/components/members";
 import { Nav, PageSlide, PinnedDashboards } from "@/components/nav";
@@ -8,12 +9,13 @@ import { PlannerProvider } from "@/components/planner-provider";
 import { QuickAdd } from "@/components/quick-add";
 import { Contain } from "@/components/reload";
 import { SignOut } from "@/components/sign-out";
-import { convertOldNotes, getAppearance, getDashboards, getMembers, getTags } from "@/server/data";
+import { convertOldNotes, getAppearance, getDashboards, getMembers, getTags, isDemo } from "@/server/data";
 
 export default async function PlannerLayout({ children }: LayoutProps<"/">) {
   const [members, tags, dashboards, appearance] = await Promise.all([getMembers(), getTags(), getDashboards(), getAppearance(), convertOldNotes()]);
+  const demo = isDemo();
   return (
-    <PlannerProvider members={members} tags={tags}>
+    <PlannerProvider members={members} tags={tags} demo={demo}>
       <NoConnectionPage />
       <ChatProvider>
         <OneBox>
@@ -32,6 +34,7 @@ export default async function PlannerLayout({ children }: LayoutProps<"/">) {
               </div>
             </div>
             <main className="max-lg:has-data-chat-tab:hidden px-gutter pt-section pb-40 lg:overflow-x-clip lg:overflow-y-auto lg:px-8 lg:pt-5 lg:pb-8">
+              {demo && <DemoBar />}
               <div className="mx-auto flex max-w-2xl gap-3 lg:mb-section">
                 <BoxButton />
                 <QuickAdd />

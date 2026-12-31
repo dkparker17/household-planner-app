@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { cache } from "react";
 import { type Appearance, isBrightness, isColorScheme } from "../../lib/appearance";
-import { getAuth } from "../auth";
+import { endSession, getAuth, getDemoAuth } from "../auth";
 import { answerMessage, type ChatEvent } from "../chat/answer";
 import { connectToClaude } from "../chat/claude";
 import { getDb } from "../db/client";
@@ -17,6 +17,7 @@ import { FROM_USER } from "./activity";
 import * as chat from "./chat";
 import { convertOldPages } from "./convert";
 import * as dashboards from "./dashboards";
+import { startDemo } from "./demo";
 import * as events from "./events";
 import { exportItem } from "./export";
 import * as household from "./household";
@@ -28,15 +29,21 @@ import { findItems } from "./search";
 import * as tags from "./tags";
 import * as tasks from "./tasks";
 import { undoBatch } from "./undo";
-import { resolveViewer, type Viewer } from "./viewer";
+import { otherDemoPerson, resolveDemoViewer, resolveViewer, type Viewer } from "./viewer";
 
 // What the UI, and later Claude's tools, may use. Each function finds the viewer
 // itself, so callers can neither forget the check nor choose who they are.
 
 const getViewer = cache(async () => {
   const requestHeaders = await headers(); // First, so Next.js never prerenders these pages.
-  return resolveViewer({ db: getDb(), auth: getAuth(), allowlist: getEnv().allowlist }, requestHeaders);
+  const env = getEnv();
+  return env.demo
+    ? resolveDemoViewer({ db: getDb(), auth: getDemoAuth() }, requestHeaders)
+    : resolveViewer({ db: getDb(), auth: getAuth(), allowlist: env.allowlist }, requestHeaders);
 });
+
+/** Whether this is the public demo. The screens leave out what it doesn't have. */
+export const isDemo = () => getEnv().demo;
 
 /** The signed-in member, or a redirect to sign-in. Call it in every page and action. */
 export async function requireViewer(): Promise<Viewer> {
@@ -73,6 +80,7 @@ const converted = new Set<string>();
 
 /** Converts notes from before pages had blocks, after the page has been sent. Remove it together with the old text. */
 export async function convertOldNotes() {
+  if (isDemo()) return; // Every demo household is newer than that.
   const viewer = await requireViewer();
   if (converted.has(viewer.userId)) return;
   after(async () => {
@@ -252,8 +260,30 @@ export const tagApi = {
 export const photoApi = {
   get: (version: string) => ifSignedIn((v) => photos.getPhoto(getDb(), v, version)),
   /** Always the viewer's own. There is no way to name anyone else. */
-  save: (file: Uint8Array) => ifSignedIn((v) => photos.savePhoto(getDb(), v, file)),
+  save: (file: Uint8Array) =>
+    ifSignedIn(async (v) => (isDemo() ? { ok: false as const, reason: "no_photos_in_demo" as const } : photos.savePhoto(getDb(), v, file))),
   remove: () => ifSignedIn((v) => photos.removePhoto(getDb(), v)),
+};
+
+/** Signing in without an account. `getDemoAuth` throws in the household app, so none of this works there. */
+export const demoApi = {
+  start: async (visitor: unknown) => {
+    const auth = getDemoAuth();
+    const started = await startDemo(getDb(), visitor);
+    if (!started.ok) return started;
+    await auth.api.signInAs({ body: { userId: started.viewer.userId }, headers: await headers() });
+    return { ok: true as const };
+  },
+  switchPerson: () =>
+    ifSignedIn(async (v) => {
+      const auth = getDemoAuth();
+      const other = await otherDemoPerson(getDb(), v);
+      if (!other) return { ok: false as const, reason: "signed_out" as const };
+      const from = await headers();
+      await endSession(from);
+      await auth.api.signInAs({ body: { userId: other }, headers: from });
+      return { ok: true as const };
+    }),
 };
 
 export const appearanceApi = {

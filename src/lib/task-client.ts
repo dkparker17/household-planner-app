@@ -18,12 +18,12 @@ type Answer<T, R = Refusal> = ({ ok: true } & T) | R | SignedOut;
 export class SignedOutError extends Error {}
 
 /** Refusals are returned, because the screen has to explain them. Broken connections throw. */
-export async function send<T, R = Refusal>(method: string, path: string, body?: unknown): Promise<Answer<T, R>> {
+export async function send<T, R = Refusal>(method: string, path: string, body?: unknown, patience = 15_000): Promise<Answer<T, R>> {
   const response = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(patience),
   });
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error(`Unexpected response: ${response.status}`);
