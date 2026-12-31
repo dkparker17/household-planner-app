@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "demo": "tsx scripts/demo.ts",
+    "demo:setup": "tsx scripts/demo-setup.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -24,6 +25,7 @@
     "@tanstack/react-query": "5.109.0",
     "@vercel/functions": "4.0.8",
     "better-auth": "1.7.32",
+    "botid": "1.5.17",
     "drizzle-orm": "0.45.4",
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-gfm": "3.1.0",

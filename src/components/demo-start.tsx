@@ -1,11 +1,14 @@
 "use client";
 
+import { BotIdClient } from "botid/client";
 import { useState } from "react";
 import { demoClient } from "@/lib/demo";
 import { FULL_PAGE_ACTION } from "./full-page";
 
+const PROTECTED = [{ path: "/api/demo", method: "POST", advancedOptions: { checkLevel: "basic" as const } }];
+
 /** The demo's only way in. It makes a household, which takes a moment. */
-export function DemoStart({ message }: { message?: string }) {
+export function DemoStart({ message, checkForBots }: { message?: string; checkForBots: boolean }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(message);
 
@@ -22,6 +25,7 @@ export function DemoStart({ message }: { message?: string }) {
 
   return (
     <>
+      {checkForBots && <BotIdClient protect={PROTECTED} />}
       <ul className="grid list-disc gap-2 pl-5 text-sm text-pretty">
         <li>You get a made-up household of two, Alex and Sam, and can switch between them to see what stays private.</li>
         <li>Nobody else can see it. It ends after 24 hours and is then deleted.</li>

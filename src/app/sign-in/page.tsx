@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { signInWithGoogle } from "@/app/actions";
 import { DemoStart } from "@/components/demo-start";
 import { FULL_PAGE_ACTION, FullPage } from "@/components/full-page";
+import { needsBotCheck } from "@/server/bot-check";
 import { isDemo, isSignedIn } from "@/server/data";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -24,7 +25,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   if (isDemo()) {
     return (
       <FullPage title="Household Planner" text="A calm planner for two people. This is a demo.">
-        <DemoStart message={message || undefined} />
+        <DemoStart message={message || undefined} checkForBots={needsBotCheck()} />
       </FullPage>
     );
   }
