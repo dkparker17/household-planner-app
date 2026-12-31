@@ -22,3 +22,7 @@ next-env.d.ts
 
 # Logs
 *.log
+
+# Written by next dev
+/AGENTS.md
+/CLAUDE.md
