@@ -130,6 +130,18 @@ export const households = pgTable("households", {
   updatedAt: updatedAt(),
 });
 
+/**
+ * Marks a household as a demo one, with the moment it ends. A household without a row here is real,
+ * and nothing that deletes demo households can touch it. Only `start_demo_household()` adds rows, and
+ * the app's role may only read them, so no mistake in the app can turn a real household into a demo one.
+ */
+export const demoHouseholds = pgTable("demo_households", {
+  householdId: uuid("household_id")
+    .primaryKey()
+    .references(() => households.id, { onDelete: "cascade" }),
+  expiresAt: instant("expires_at").notNull(),
+});
+
 export const householdMembers = pgTable(
   "household_members",
   {

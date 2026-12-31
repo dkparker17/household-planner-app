@@ -27,7 +27,7 @@ let secret: string;
 let shared: string;
 
 /** Read before there is a viewer, or by sign-in. Everything else must have rules. */
-const WITHOUT_RULES = ["accounts", "household_members", "households", "profile_photos", "sessions", "users", "verifications"];
+const WITHOUT_RULES = ["accounts", "demo_households", "household_members", "households", "profile_photos", "sessions", "users", "verifications"];
 
 const rowsOf = async (tx: Database, table: string) =>
   ((await tx.execute(sql`select * from ${sql.identifier(table)}`)) as unknown as { rows: Record<string, unknown>[] }).rows;
