@@ -26,6 +26,7 @@ You need Node 24, a Neon project and a Google OAuth client.
 | `npm test` | Unit and permission tests; needs no setup |
 | `npm run test:neon` | Tests of simultaneous sign-ins, task changes and chat messages on the Neon dev branch |
 | `npm run demo` | Runs the public demo on `http://localhost:3001`, in its own database on the dev branch. Stop `npm run dev` first |
+| `npm run demo:setup` | Prepares the online demo's own database, and copies the settings for its Vercel project (macOS) |
 | `npm run typecheck`, `npm run lint` | Static checks |
 | `npm run db:generate` | Creates a migration after a schema change |
 | `npm run db:migrate` | Applies migrations |
@@ -54,6 +55,30 @@ The build stops if a preview points at the production database. Google sign-in w
 - The live site's log says which database role it uses: `[db] signing in as planner_app`. If that is the owner, the database's own permission rules don't apply.
 - Changing an environment variable, including `ALLOWED_EMAILS`, needs a redeploy.
 - Google needs both redirect addresses on the same client: the localhost one and `https://<live address>/api/auth/callback/google`. Changes there can take from minutes to a few hours, and cause `redirect_uri_mismatch` until they apply.
+
+## The public demo
+
+The demo is a second Vercel project with the same code, its own Neon project, and `DEMO_MODE=on`. It has no Google sign-in, chat or photos. Visitors get a made-up household that ends after 24 hours.
+
+To put it online:
+
+1. Make a new Neon project for it. Never use a branch of the household's project.
+2. Run `npm run demo:setup` and paste that project's connection string, with connection pooling off. It applies the migrations, makes the app's login and copies five settings.
+3. Make a second Vercel project from this repository, paste the settings into its environment variables for **Production** only, and deploy.
+4. In its Firewall, add a rule that limits how many requests one address can make.
+
+| Limit | Amount |
+|---|---|
+| Demos at once, which is also the most in a day | 50 |
+| Demos from one network in a day | 5 |
+| New demos in ten minutes | 10 |
+| Changes in one demo | 500 |
+| Tags in one demo | 40 |
+| Size of one change | 100,000 characters |
+| Size of the database | No new demos or changes above 500 MB |
+
+- **Both projects share one Vercel allowance.** If the demo is ever flooded, pause the demo project in its settings. The household planner keeps running.
+- **Merging to `main` deploys both** and applies migrations to both databases.
 
 ## Checking that strangers are refused
 

@@ -1379,6 +1379,41 @@ The rules themselves cost nothing that can be told apart from chance. What costs
 
 **Also different in the demo:** switching person loads a whole new page, so nothing the first person saw stays in memory. Screens never ask for changes by themselves, because nobody else makes any there. Visitors' network addresses aren't saved with their sessions.
 
+## 143. The demo's limits live in the database
+
+**Chosen:** the function that makes a demo household also checks the limits, one visitor at a time. A trigger on the activity log stops a household at 500 changes. Every change to an item writes to that log in the same transaction, so refusing the line undoes the change. The amounts are in the README.
+
+**Rejected:**
+- Counting in the app's memory. Vercel runs several copies, and each would count from zero.
+- A counter service such as Redis. It is one more account and one more thing that can fail.
+- A check in every function that adds something. One would be forgotten.
+
+**Why:** asking many times at once can't slip past a limit, and a new feature is limited without anyone thinking of it.
+
+**Cost:** changing an amount takes a migration. Someone who makes ten demos in ten minutes makes others wait. For a real household, each change does one extra look at an empty table.
+
+**Privacy:** to count per visitor, we keep a keyed fingerprint of their network address, never the address. It is deleted with the household.
+
+## 144. Ended demos are deleted at the next start, and once a day
+
+**Chosen:** access ends exactly after 24 hours. The deleting happens when the next demo starts, or in a daily job. So the data can stay up to about a day longer, but nobody can open it. The job's address needs no password, because it can only delete what is already due. It doesn't exist in the household app.
+
+**Rejected:** a job every hour, which Vercel's free plan doesn't allow. A password for the job, which would be one more secret protecting nothing.
+
+**Why `vercel.ts` instead of `vercel.json`:** both projects build from the same code, and only the demo should have the daily job. A `.ts` file can look at the setting.
+
+**Cost:** a new table that belongs to a household must be added to the function that deletes. A test looks up every such table and fails if one is left with rows.
+
+## 145. Vercel's free bot check, and an honest limit on what it protects
+
+**Chosen:** BotID's basic check on the button that starts a demo. If the check fails or can't run, no demo starts. Only the demo's start page loads its script. A firewall rule in the demo's Vercel project limits requests per address.
+
+**Rejected:** a puzzle to solve, which annoys people and needs another account. Leaving it out, because the limits alone would let one script use up the day's 50 demos.
+
+**What remains:** both projects share the free allowance of one Vercel account. Above it, Vercel can pause everything, including the household planner. The limits, the firewall rule and pausing the demo by hand make that unlikely, not impossible. The household planner's own address can already be flooded in the same way today.
+
+**Cost:** strict content blockers can stop the check, so those visitors are told to turn theirs off for the page.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.
