@@ -29,6 +29,7 @@ You need Node 24, a Neon project and a Google OAuth client.
 | `npm run db:generate` | Creates a migration after a schema change |
 | `npm run db:migrate` | Applies migrations |
 | `npm run db:limited-role` | Signs the app in to the dev database as the limited role, with a new password |
+| `npm run db:limited-role production` | Does the same for production, and copies the connection string for Vercel (macOS) |
 
 GitHub runs the tests, type checks, lint and build on every pull request. It can't block a merge on the free plan, so check for the green tick first.
 
@@ -36,7 +37,8 @@ GitHub runs the tests, type checks, lint and build on every pull request. It can
 
 | Variable | Production | Preview |
 |---|---|---|
-| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | `production` branch | **`dev` branch** |
+| `DATABASE_URL` | `production` branch, pooled, as `planner_app` | **`dev` branch**, pooled |
+| `DATABASE_URL_UNPOOLED` | `production` branch, direct, as the owner | **`dev` branch**, direct, as the owner |
 | `PRODUCTION_DATABASE_HOST` | `production` branch host | `production` branch host |
 | `BETTER_AUTH_SECRET` | Its own value | A different value |
 | `BETTER_AUTH_URL` | The live address | `http://localhost:3000` |
@@ -48,6 +50,7 @@ The build stops if a preview points at the production database. Google sign-in w
 ## Deploying
 
 - **Merging to `main` deploys the live site** and applies any new migrations to the production database. Pushing another branch creates a preview, which applies them to `dev`.
+- The live site's log says which database role it uses: `[db] signing in as planner_app`. If that is the owner, the database's own permission rules don't apply.
 - Changing an environment variable, including `ALLOWED_EMAILS`, needs a redeploy.
 - Google needs both redirect addresses on the same client: the localhost one and `https://<live address>/api/auth/callback/google`. Changes there can take from minutes to a few hours, and cause `redirect_uri_mismatch` until they apply.
 

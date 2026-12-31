@@ -1336,6 +1336,20 @@ The rules themselves cost nothing that can be told apart from chance. What costs
 
 **Cost:** two connection strings with different roles, and running the command again replaces the password, so any other place that uses it must be updated too.
 
+## 140. A member switches production, with a command that never shows the password
+
+**Chosen:** `npm run db:limited-role production` asks for the owner's connection string without showing it, refuses any other database, sets a new password and tries it. It copies the new connection string for Vercel, then empties the clipboard. The server logs the name of the role it uses, so anyone can check that the rules apply.
+
+**Why this is safe to do on a live site:** the running site keeps its old settings until the next deploy, so the switch happens in one moment and all of it can be undone. Vercel keeps the settings of each deployment, so rolling back to the one before also brings back the owner's connection string.
+
+**Rejected:**
+- Setting the password in a migration or in Neon's query editor. Both keep a copy of it.
+- Refusing to start as the owner. It would guarantee the rules, but would also block the quickest way back if something went wrong. The log line is enough for now.
+
+**Cost:** once the site uses the role, running the command again breaks the site until Vercel has the new password. The command says so and asks first.
+
+**Found while rehearsing it:** the question appeared just before the terminal stopped showing input, so a very fast paste was visible. The terminal is now silent before the question appears.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.

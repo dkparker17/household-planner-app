@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { asRole, pooled, withSetting } from "../scripts/roles";
+import { asRole, connectionStringIn, pooled, withSetting } from "../scripts/roles";
 
 const direct = "postgresql://owner:old@ep-calm-river-a1b2c3.us-east-1.aws.neon.tech/planner?sslmode=require";
 
@@ -18,4 +18,10 @@ it("changes only the named setting", () => {
 it("stops if the setting is missing or there twice", () => {
   expect(() => withSetting("OTHER=1\n", "DATABASE_URL", "x")).toThrow("exactly one");
   expect(() => withSetting("DATABASE_URL=1\nDATABASE_URL=2\n", "DATABASE_URL", "x")).toThrow("exactly one");
+});
+
+it("finds the connection string in what Neon copies, and never repeats a wrong paste", () => {
+  expect(connectionStringIn(direct)).toBe(direct);
+  expect(connectionStringIn(`psql '${direct}'`)).toBe(direct);
+  expect(() => connectionStringIn("hunter2")).toThrow(/^That isn't a connection string. It starts with postgresql:\/\/$/);
 });

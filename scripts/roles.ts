@@ -22,3 +22,10 @@ export function withSetting(file: string, name: string, value: string): string {
   if (file.match(line)?.length !== 1) throw new Error(`Expected exactly one ${name} line.`);
   return file.replace(line, () => `${name}="${value}"`);
 }
+
+/** Neon may copy a whole psql command, with the connection string in quotes. */
+export function connectionStringIn(pasted: string): string {
+  const found = /postgres(?:ql)?:\/\/[^\s'"]+/.exec(pasted)?.[0];
+  if (!found || !URL.canParse(found)) throw new Error("That isn't a connection string. It starts with postgresql://");
+  return found;
+}

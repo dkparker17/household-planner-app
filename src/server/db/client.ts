@@ -11,7 +11,10 @@ const store = globalThis as unknown as { plannerDb?: Database };
 
 export function getDb(): Database {
   if (!store.plannerDb) {
-    const pool = createPool(getEnv().DATABASE_URL);
+    const url = getEnv().DATABASE_URL;
+    // The one sign, from outside, of whether the database's own rules apply (decision 140).
+    console.log(`[db] signing in as ${new URL(url).username}`);
+    const pool = createPool(url);
     // Closes idle connections before Vercel suspends the function.
     attachDatabasePool(pool);
     store.plannerDb = drizzle(pool, { schema });
