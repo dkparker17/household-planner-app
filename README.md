@@ -21,7 +21,7 @@ The people and plans in the pictures are made up, and Claude's replies are scrip
 - **An activity list** of who changed what.
 - **Works on phones**, can be installed, and has light and dark themes.
 
-[SPEC.md](SPEC.md) says what it should do. [DECISIONS.md](DECISIONS.md) says why it is built this way, with what was rejected and what each choice costs.
+[DECISIONS.md](DECISIONS.md) says why it is built this way, with what was rejected and what each choice costs.
 
 ## How it fits together
 
