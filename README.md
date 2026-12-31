@@ -1,6 +1,114 @@
 # Household Planner
 
-A calm planner for a two-person household. See [SPEC.md](SPEC.md) for what it does and [DECISIONS.md](DECISIONS.md) for why it is built this way.
+A calm planner for two people who share a home: tasks, events, notes and dashboards, each one either shared or private. You can also ask Claude to plan things for you, and it can never see or do more than you can.
+
+**[Try the demo](https://household-planner-demo-blush.vercel.app)** with a made-up household. No sign-up, and it is deleted after 24 hours. The demo has no chat, so the pictures below show it.
+
+![The Today screen beside the chat, where a drafted dashboard waits for approval](docs/images/today-and-chat.jpg)
+
+| A dashboard mixes text with live lists | The calendar shows events and tasks |
+|---|---|
+| ![A dashboard for repainting the kitchen](docs/images/dashboard.jpg) | ![The calendar for January](docs/images/calendar.jpg) |
+
+The people and plans in the pictures are made up, and Claude's replies are scripted by a test server.
+
+## What it does
+
+- **Tasks and events** that can repeat, belong to one person or both, and carry tags.
+- **Notes and dashboards** with a rich editor. A dashboard can hold live lists, a calendar and other dashboards.
+- **Links** between any two items.
+- **Chat with Claude** that adds, changes and plans. Small changes happen at once and can be undone. Deleting, sharing something private, changing more than 5 items, and whole dashboards wait for you to press a button.
+- **An activity list** of who changed what.
+- **Works on phones**, can be installed, and has light and dark themes.
+
+[SPEC.md](SPEC.md) says what it should do. [DECISIONS.md](DECISIONS.md) says why it is built this way, with what was rejected and what each choice costs.
+
+## How it fits together
+
+```mermaid
+flowchart TB
+  browser["Browser<br/>React"]
+
+  subgraph app["Next.js on Vercel"]
+    direction TB
+    routes["Pages and API routes"]
+    chat["Chat<br/>runs Claude's tools"]
+    data["Data layer: src/server/data<br/>finds out who is asking, and filters every query"]
+    routes --> data
+    routes --> chat
+    chat --> data
+  end
+
+  subgraph neon["Postgres on Neon"]
+    rules["Row-level security<br/>checks the same rule again"]
+    tables[("Tables")]
+    rules --> tables
+  end
+
+  google["Google sign-in"]
+  claude["Claude API"]
+
+  browser --> routes
+  routes <--> google
+  chat <--> claude
+  data -->|"as planner_app, a limited role"| rules
+```
+
+- **One way in.** Screens and Claude's tools use the same functions in `src/server/data`. A lint rule stops UI code importing the database.
+- **Claude never touches the database.** It asks for a tool, such as `create_task`. The app checks the request and runs it as the signed-in person.
+- **The demo is separate.** It runs the same code in its own Vercel project, with its own database and no Google sign-in or Claude key.
+
+## Who can see what
+
+A household has two members. Every task, event, note and dashboard has an **owner** and is either **shared** or **private**.
+
+| | The owner | The other member | Anyone else |
+|---|---|---|---|
+| See and edit a shared item | Yes | Yes | No |
+| Make a shared item private | Yes | No | No |
+| See, edit or share a private item | Yes | No | No |
+| Reach a private item through Claude | Yes | No | No |
+
+Here is the same list, at the same moment, for both people. Each has a private task that the other can't see, and nothing hints that it exists.
+
+| Signed in as Alex | Signed in as Sam |
+|---|---|
+| ![Alex's list, with a private task to order Sam's birthday cake](docs/images/today-as-alex.jpg) | ![Sam's list, with a private task for an easy run](docs/images/today-as-sam.jpg) |
+
+Some rules follow from this:
+
+- **Giving a task to the other person, or to both, means it must be shared.** The database refuses anything else.
+- **Tags, links and dashboards never give access.** If you can't see an item, you get no title, count or empty space for it. Tag names themselves are visible to both people.
+- **A shared item can't be inside a private dashboard.** A private item can be inside a shared one, and only its owner sees it there.
+- **What happened while an item was private stays private** in the activity list, even if the item is shared later.
+- **Chat is personal.** Neither person can read the other's conversation.
+
+### How the rule is enforced
+
+Suppose Sam's browser asks for Alex's private task, using its exact ID.
+
+1. **Who is asking?** The server works that out from the session cookie. A user ID sent by the browser or by Claude is never used. The email must also still be on the household's list, which is checked on every request.
+2. **The app's filter.** Every query includes the same condition, from [`access.ts`](src/server/data/access.ts): it is your household, and the item is shared or yours. Alex's task doesn't match, so Sam gets the same answer as for a task that doesn't exist.
+3. **The database's own rule.** The app signs in to Postgres as `planner_app`, a role that has to obey [row-level security](drizzle/0020_row_security.sql). Before each piece of work, the app tells Postgres who is asking. If a query ever forgot step 2, Postgres would still leave the row out. If nobody is named, the tables look empty.
+
+```sql
+household_id = viewer_household() AND (visibility = 'shared' OR owner_id = viewer_id())
+```
+
+Claude goes through the same three steps. It has no tool for running SQL, so wording a request cleverly gives it nothing more than the person has. Approvals are enforced by the server too: typing "yes" doesn't count, only the button does.
+
+### How we know it works
+
+With two barriers, each can hide a mistake in the other. So the data layer's tests run twice: once with both barriers, and once as the database's owner, where only the app's filter counts. As an experiment, the app's filter was removed. Every test still passed with the database's rule on, and 187 failed without it. Other tests run queries with no filter at all, to check the database's rule by itself.
+
+### What it doesn't protect against
+
+- **Someone who controls the server.** The server tells Postgres who is asking, so the database's rule guards against our mistakes, not against a break-in.
+- **Whoever runs it.** The owner of the database can read everything. Items aren't encrypted from them.
+- **What you send to chat.** Messages, and the items needed to answer them, go to Anthropic's API.
+- **A few tables rely on the app alone:** users, sessions, memberships and profile photos. Sign-in has to read them before it knows who is asking.
+
+More detail: decisions [1](DECISIONS.md#1-one-server-side-access-layer-enforces-permissions), [133](DECISIONS.md#133-postgres-checks-the-permission-rule-as-well) and [134](DECISIONS.md#134-each-barrier-is-tested-without-the-other).
 
 ## Local setup
 
@@ -57,8 +165,6 @@ The build stops if a preview points at the production database. Google sign-in w
 - Google needs both redirect addresses on the same client: the localhost one and `https://<live address>/api/auth/callback/google`. Changes there can take from minutes to a few hours, and cause `redirect_uri_mismatch` until they apply.
 
 ## The public demo
-
-**Try it:** https://household-planner-demo-blush.vercel.app
 
 The demo is a second Vercel project with the same code, its own Neon project, and `DEMO_MODE=on`. It has no Google sign-in, chat or photos. Visitors get a made-up household that ends after 24 hours.
 
