@@ -83,7 +83,9 @@ describe("starting a demo", () => {
   });
 
   it("works as the app's own database role", async () => {
-    const { alex, sam } = await asTheAppsRole(db, startDemoHousehold);
+    const started = await asTheAppsRole(db, (tx) => startDemoHousehold(tx, "a"));
+    if (!started.ok) throw new Error(started.reason);
+    const { alex, sam } = started;
     expect(alex.householdId).toBe(sam.householdId);
     expect((await listMembers(db, alex)).map(({ name, color, isViewer }) => [name, color, isViewer])).toEqual([
       ["Alex", "blue", true],
@@ -93,20 +95,20 @@ describe("starting a demo", () => {
 
   it("is refused by the database itself where a real household lives", async () => {
     await addHousehold(db, "Real");
-    expect(await refusal(asTheAppsRole(db, startDemoHousehold))).toContain("holds a real household");
+    expect(await refusal(asTheAppsRole(db, (tx) => startDemoHousehold(tx, "a")))).toContain("holds a real household");
     expect(await db.$count(households)).toBe(1);
   });
 
   it("is refused where someone has signed in with Google, even without a household yet", async () => {
     await signIn(testAuth(db, parseAllowlist("alex@example.com")), { sub: "g", email: "alex@example.com", name: "Alex" });
-    expect(await refusal(startDemoHousehold(db))).toContain("holds a real household");
+    expect(await refusal(startDemoHousehold(db, "a"))).toContain("holds a real household");
   });
 
   it("is the only way to make a demo household, or to change when it ends", async () => {
     const viewer = await newDemo(db);
     const [real] = await db.insert(households).values({ name: "Real" }).returning();
     for (const change of [
-      sql`insert into demo_households (household_id, expires_at) values (${real.id}, now())`,
+      sql`insert into demo_households (household_id, expires_at, visitor) values (${real.id}, now(), 'a')`,
       sql`update demo_households set expires_at = now()`,
       sql`delete from demo_households`,
     ]) {
@@ -117,7 +119,7 @@ describe("starting a demo", () => {
 
   it("refuses a visitor whose date or time zone makes no sense", async () => {
     for (const visitor of [null, {}, { ...VISITOR, today: "2027-02-30" }, { ...VISITOR, timeZone: "Nowhere/Here" }]) {
-      expect(await startDemo(db, visitor)).toEqual({ ok: false, reason: "invalid" });
+      expect(await startDemo(db, "a", visitor)).toEqual({ ok: false, reason: "invalid" });
     }
     expect(await db.$count(users)).toBe(0);
   });
@@ -128,7 +130,7 @@ describe("starting a demo", () => {
       { today: "2027-03-14", timeZone: "America/New_York" }, // The clocks change.
       { today: "2026-12-31", timeZone: "UTC" },
     ]) {
-      expect(await startDemo(db, visitor)).toMatchObject({ ok: true });
+      expect(await startDemo(db, "a", visitor)).toMatchObject({ ok: true });
     }
   });
 });

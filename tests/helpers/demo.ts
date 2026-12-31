@@ -10,9 +10,9 @@ export const VISITOR = { today: "2027-03-10", timeZone: "America/New_York" };
 export const testDemoAuth = (db: Database): DemoAuth =>
   createDemoAuth({ db, baseURL: BASE_URL, secret: "test-only-secret-that-is-long-enough-0123456789" });
 
-/** A new demo household, as its first person. */
-export async function newDemo(db: Database, visitor: unknown = VISITOR): Promise<Viewer> {
-  const started = await startDemo(db, visitor);
+/** A new demo household, as its first person. Each is for another visitor, unless told otherwise. */
+export async function newDemo(db: Database, visitor: string = crypto.randomUUID()): Promise<Viewer> {
+  const started = await startDemo(db, visitor, VISITOR);
   if (!started.ok) throw new Error(started.reason);
   return started.viewer;
 }
