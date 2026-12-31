@@ -5,7 +5,7 @@ import { useDeferredValue } from "react";
 import type { ItemRef, LinkedItem, LinkRefusal } from "@/server/data";
 import { useInUse } from "./browser-state";
 import { LINKS, SAVING } from "./refresh";
-import { send, SignedOutError, type SignedOut } from "./task-client";
+import { type AnyTime, explain, send, SignedOutError } from "./task-client";
 
 const POLL_EVERY = 5000;
 const pathOf = ({ type, id }: ItemRef) => `/links/${type}/${id}`;
@@ -66,7 +66,5 @@ export function useFindToLink(item: ItemRef, text: string) {
   });
 }
 
-export const explainLink = (refusal: LinkRefusal | SignedOut) =>
-  refusal.reason === "signed_out"
-    ? "You’ve been signed out. Sign in again in another tab, then retry."
-    : "One of these is no longer available.";
+export const explainLink = (refusal: LinkRefusal | AnyTime) =>
+  refusal.reason === "signed_out" || refusal.reason === "demo_limit" ? explain(refusal) : "One of these is no longer available.";

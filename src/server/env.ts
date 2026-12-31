@@ -9,6 +9,10 @@ const forBoth = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url(),
 });
+/** The demo has no Google sign-in that must know its address, so there it can come from Vercel. */
+const forDemo = forBoth.extend({
+  BETTER_AUTH_URL: z.preprocess((given) => given || `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? ""}`, z.url()),
+});
 const forHousehold = forBoth.extend({
   GOOGLE_CLIENT_ID: z.string().min(1),
   GOOGLE_CLIENT_SECRET: z.string().min(1),
@@ -26,7 +30,7 @@ function read<Schema extends z.ZodType>(schema: Schema): z.output<Schema> {
 
 function load() {
   const demo = readDemoMode(process.env);
-  const settings = read(forBoth);
+  const settings = read(demo ? forDemo : forBoth);
   assertDatabaseMatchesEnvironment(settings.DATABASE_URL, process.env);
   if (demo) return { ...settings, demo, claude: null };
   return {

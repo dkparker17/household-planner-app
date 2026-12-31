@@ -7,7 +7,7 @@ import type {
   NewDashboard,
   Tag,
 } from "@/server/data";
-import { explain, send, type SignedOut } from "./task-client";
+import { type AnyTime, explain, send, type SignedOut } from "./task-client";
 
 type One = { dashboard: Dashboard };
 
@@ -37,8 +37,8 @@ const OWN_WORDS: Partial<Record<DashboardRefusal["reason"], string>> = {
   private_dashboard: "A shared dashboard can’t be inside a private one. Take it out first, or keep it private.",
   takes_out_shared: "Making this private takes its shared items out.",
 };
-export const explainDashboard = (refusal: DashboardRefusal | SignedOut) =>
-  (refusal.reason !== "signed_out" && OWN_WORDS[refusal.reason]) || explain(refusal as Parameters<typeof explain>[0]);
+export const explainDashboard = (refusal: DashboardRefusal | AnyTime) =>
+  OWN_WORDS[refusal.reason as keyof typeof OWN_WORDS] ?? explain(refusal as Parameters<typeof explain>[0]);
 
 /** The parts of a dashboard a person can edit. */
 export type DashboardDraft = Pick<Dashboard, "title" | "icon" | "goal" | "page" | "visibility" | "tagIds" | "parentId">;

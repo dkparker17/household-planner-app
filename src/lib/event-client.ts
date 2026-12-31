@@ -8,7 +8,7 @@ import type {
   TaskSummary,
   Which,
 } from "@/server/data";
-import { send, type SignedOut } from "./task-client";
+import { type AnyTime, explain, send } from "./task-client";
 
 /** Finished tasks come with the events. Open ones are in the task list. */
 export type CalendarItems = { events: EventSummary[]; finished: TaskSummary[] };
@@ -27,7 +27,8 @@ export const eventClient = {
     send<{ event: PlannerEvent }, EventRefusal>("POST", `/events/${id}/undo`, { version, date }),
 };
 
-const EXPLANATIONS: Record<(EventRefusal | SignedOut)["reason"], string> = {
+const EXPLANATIONS: Record<(EventRefusal | AnyTime)["reason"], string> = {
+  demo_limit: explain({ ok: false, reason: "demo_limit" }),
   not_found: "This event is unavailable.",
   conflict: "This event has changed since you last saw it.",
   invalid: "That couldn’t be saved. Check what you entered.",
@@ -47,4 +48,4 @@ const EXPLANATIONS: Record<(EventRefusal | SignedOut)["reason"], string> = {
   resets_dates: "Dates you changed on their own would be reset.",
   signed_out: "You’ve been signed out. Sign in again in another tab, then retry.",
 };
-export const explainEvent = (refusal: EventRefusal | SignedOut) => EXPLANATIONS[refusal.reason];
+export const explainEvent = (refusal: EventRefusal | AnyTime) => EXPLANATIONS[refusal.reason];

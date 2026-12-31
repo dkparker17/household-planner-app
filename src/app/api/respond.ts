@@ -1,8 +1,9 @@
-import type { DashboardRefusal, EventRefusal, Refusal, TagRefusal } from "@/server/data";
+import { type DashboardRefusal, type DemoRefusal, type EventRefusal, isDemo, type Refusal, type TagRefusal } from "@/server/data";
 
 type ChatReason = "already_sent" | "busy" | "daily_limit" | "chat_off" | "decided" | "expired";
 type PhotoReason = "photo_too_big" | "not_a_photo" | "no_photos_in_demo";
-type Reason = Refusal["reason"] | DashboardRefusal["reason"] | EventRefusal["reason"] | TagRefusal["reason"] | PhotoReason | ChatReason | "signed_out";
+type DemoReason = DemoRefusal["reason"] | "demo_bot" | "demo_limit";
+type Reason = Refusal["reason"] | DashboardRefusal["reason"] | EventRefusal["reason"] | TagRefusal["reason"] | PhotoReason | DemoReason | ChatReason | "signed_out";
 type Result = { ok: true } | { ok: false; reason: Reason };
 
 const STATUS: Record<Reason, number> = {
@@ -34,6 +35,11 @@ const STATUS: Record<Reason, number> = {
   photo_too_big: 413,
   not_a_photo: 415,
   no_photos_in_demo: 403,
+  demo_bot: 403,
+  demo_limit: 403,
+  demo_visitor_limit: 429,
+  demo_busy: 429,
+  demo_all_taken: 503,
   decided: 409,
   expired: 410,
   daily_limit: 429,
@@ -63,9 +69,22 @@ export function isFromOtherSite(request: Request): boolean {
   return from !== null && from !== "same-origin";
 }
 
+/** Far more than anyone types in a demo, and far less than the longest page of the household app. */
+const MOST_IN_DEMO = 100_000;
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 /** The body of a request that changes something, or the refusal to send back. */
 export async function readChange(request: Request): Promise<Record<string, unknown> | Response> {
   if (isFromOtherSite(request)) return new Response(null, { status: 403 });
-  const body: unknown = await request.json().catch(() => null);
+  const text = await request.text().catch(() => "");
+  if (isDemo() && text.length > MOST_IN_DEMO) return respond(Promise.resolve({ ok: false, reason: "demo_limit" }));
+  const body = parse(text);
   return body && typeof body === "object" ? { ...body } : {};
 }

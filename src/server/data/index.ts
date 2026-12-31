@@ -7,9 +7,11 @@ import { type Appearance, isBrightness, isColorScheme } from "../../lib/appearan
 import { endSession, getAuth, getDemoAuth } from "../auth";
 import { answerMessage, type ChatEvent } from "../chat/answer";
 import { connectToClaude } from "../chat/claude";
+import { looksHuman } from "../bot-check";
 import { getDb } from "../db/client";
 import { inOrder } from "../db/in-order";
 import type { Database } from "../db/types";
+import { visitorKey } from "../demo-visitor";
 import { getEnv } from "../env";
 import { withViewer } from "./access";
 import * as activity from "./activity";
@@ -17,7 +19,7 @@ import { FROM_USER } from "./activity";
 import * as chat from "./chat";
 import { convertOldPages } from "./convert";
 import * as dashboards from "./dashboards";
-import { startDemo } from "./demo";
+import { isDemoFull, removeExpiredDemos, startDemo } from "./demo";
 import * as events from "./events";
 import { exportItem } from "./export";
 import * as household from "./household";
@@ -126,7 +128,12 @@ export async function getTags() {
  * to be told, so the screen can say so without losing what was typed.
  */
 async function asViewer<T>(run: (viewer: Viewer, db: Database) => Promise<T>) {
-  return ifSignedIn((viewer) => withViewer(getDb(), viewer, (db) => run(viewer, db)));
+  try {
+    return await ifSignedIn((viewer) => withViewer(getDb(), viewer, (db) => run(viewer, db)));
+  } catch (error) {
+    if (isDemoFull(error)) return { ok: false as const, reason: "demo_limit" as const }; // The change was undone.
+    throw error;
+  }
 }
 
 /** For what must not hold a transaction open: waiting for Claude, or working on a picture. */
@@ -269,9 +276,15 @@ export const photoApi = {
 export const demoApi = {
   start: async (visitor: unknown) => {
     const auth = getDemoAuth();
-    const started = await startDemo(getDb(), visitor);
+    if (!(await looksHuman())) return { ok: false as const, reason: "demo_bot" as const };
+    const from = await headers();
+    const started = await startDemo(getDb(), visitorKey(from, getEnv().BETTER_AUTH_SECRET), visitor);
     if (!started.ok) return started;
-    await auth.api.signInAs({ body: { userId: started.viewer.userId }, headers: await headers() });
+    await auth.api.signInAs({ body: { userId: started.viewer.userId }, headers: from });
+    return { ok: true as const };
+  },
+  cleanUp: async () => {
+    console.log(`[demo] deleted ${await removeExpiredDemos(getDb())} ended households`);
     return { ok: true as const };
   },
   switchPerson: () =>
@@ -352,6 +365,7 @@ export type { Days } from "./items";
 export type { ItemRef, LinkedItem, LinkRefusal } from "./links";
 export type { NewNote, Note, NoteChanges, NoteRefusal, NoteSummary } from "./notes";
 export type { Match } from "./search";
+export type { DemoRefusal } from "./viewer";
 export type { NewTag, Tag, TagRefusal } from "./tags";
 export type { Assignee, NewTask, Refusal, Task, TaskChanges, TaskSummary, UndoAction } from "./tasks";
 export type { BatchUndo } from "./undo";

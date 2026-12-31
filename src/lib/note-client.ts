@@ -1,6 +1,6 @@
 import type { NewNote, Note, NoteChanges, NoteRefusal, NoteSummary, Tag } from "@/server/data";
 import { EXCERPT, plainText } from "./page";
-import { explain, send, type SignedOut } from "./task-client";
+import { type AnyTime, explain, send, type SignedOut } from "./task-client";
 
 type One = { note: Note };
 
@@ -22,8 +22,8 @@ const OWN_WORDS: Partial<Record<NoteRefusal["reason"], string>> = {
   unknown_block: "Part of this note has been removed since. Open it again.",
   owner_only: "Only the person who added this note can change who sees it.",
 };
-export const explainNote = (refusal: NoteRefusal | SignedOut) =>
-  (refusal.reason !== "signed_out" && OWN_WORDS[refusal.reason]) || explain(refusal as Parameters<typeof explain>[0]);
+export const explainNote = (refusal: NoteRefusal | AnyTime) =>
+  OWN_WORDS[refusal.reason as keyof typeof OWN_WORDS] ?? explain(refusal as Parameters<typeof explain>[0]);
 
 /** The parts of a note a person can edit. */
 export type NoteDraft = Pick<Note, "title" | "page" | "visibility" | "tagIds">;

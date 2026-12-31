@@ -13,7 +13,11 @@ import type {
 import { localDate } from "./dates";
 
 export type SignedOut = { ok: false; reason: "signed_out" };
-type Answer<T, R = Refusal> = ({ ok: true } & T) | R | SignedOut;
+/** Only in the public demo, where each household can hold only so much. */
+type DemoLimit = { ok: false; reason: "demo_limit" };
+/** What any request can be answered with. */
+export type AnyTime = SignedOut | DemoLimit;
+type Answer<T, R = Refusal> = ({ ok: true } & T) | R | AnyTime;
 
 export class SignedOutError extends Error {}
 
@@ -55,7 +59,7 @@ export const taskClient = {
   removeTag: (id: string) => send<{ tag: Tag }, TagRefusal>("DELETE", `/tags/${id}`, {}),
 };
 
-type AnyRefusal = Refusal | TagRefusal | SignedOut;
+type AnyRefusal = Refusal | TagRefusal | AnyTime;
 
 const EXPLANATIONS: Record<AnyRefusal["reason"], string> = {
   not_found: "This task is unavailable.",
@@ -74,6 +78,7 @@ const EXPLANATIONS: Record<AnyRefusal["reason"], string> = {
   unknown_assignee: "That person isn’t in this household.",
   unknown_tag: "One of those tags has been deleted. Check the tags and save again.",
   name_taken: "You already have a tag with that name.",
+  demo_limit: "That’s more than this demo allows. Leave the demo and start a new one to go on.",
   signed_out: "You’ve been signed out. Sign in again in another tab, then retry.",
 };
 

@@ -11,6 +11,8 @@ function databaseId(value: string): string {
   return endpoint[0];
 }
 
+export const isSameDatabase = (one: string, other: string) => databaseId(one) === databaseId(other);
+
 type GuardEnv = Record<string, string | undefined>;
 
 /**
@@ -25,7 +27,7 @@ export function assertDatabaseMatchesEnvironment(connectionString: string, env: 
     if (env.VERCEL_ENV) throw new Error("PRODUCTION_DATABASE_HOST must be set on Vercel.");
     return;
   }
-  const isProductionDatabase = databaseId(connectionString) === databaseId(productionHost);
+  const isProductionDatabase = isSameDatabase(connectionString, productionHost);
   const isProductionDeployment = env.VERCEL_ENV === "production";
   if (isProductionDatabase && !isProductionDeployment) {
     throw new Error("Refusing to use the production database outside production.");
