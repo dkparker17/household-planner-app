@@ -155,6 +155,13 @@
       "when": 1798681506298,
       "tag": "0021_demo_households",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798682204530,
+      "tag": "0022_demo_limits",
+      "breakpoints": true
     }
   ]
 }

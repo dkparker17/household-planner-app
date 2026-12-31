@@ -140,6 +140,8 @@ export const demoHouseholds = pgTable("demo_households", {
     .primaryKey()
     .references(() => households.id, { onDelete: "cascade" }),
   expiresAt: instant("expires_at").notNull(),
+  /** Tells visitors apart without saying who they are, so that one can't make many. See `visitorKey`. */
+  visitor: text("visitor").notNull(),
 });
 
 export const householdMembers = pgTable(

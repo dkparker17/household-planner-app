@@ -1,4 +1,5 @@
 import "server-only";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { addDays } from "../../lib/dates";
 import { LIVE, type LiveType } from "../../lib/live-blocks";
@@ -14,23 +15,39 @@ import { setLinked, type ItemRef } from "./links";
 import { createNote } from "./notes";
 import { createTag } from "./tags";
 import { createTask, setTaskCompleted } from "./tasks";
-import { startDemoHousehold, type Viewer } from "./viewer";
+import { startDemoHousehold, type DemoRefusal, type Viewer } from "./viewer";
 
 /** The visitor's own date and time zone, so that "today" in the sample household is their today. */
-const visitor = z.object({ today: z.iso.date(), timeZone: z.string().refine(isTimeZone) });
+const theirDay = z.object({ today: z.iso.date(), timeZone: z.string().refine(isTimeZone) });
 
 /** Makes a household for one visitor and fills it. Answers with the person they start as. */
-export async function startDemo(db: Database, input: unknown): Promise<{ ok: true; viewer: Viewer } | { ok: false; reason: "invalid" }> {
-  const parsed = visitor.safeParse(input);
+export async function startDemo(
+  db: Database,
+  visitor: string,
+  input: unknown,
+): Promise<{ ok: true; viewer: Viewer } | { ok: false; reason: "invalid" } | DemoRefusal> {
+  const parsed = theirDay.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "invalid" };
-  const { alex, sam } = await startDemoHousehold(db);
+  const started = await startDemoHousehold(db, visitor);
+  if (!started.ok) return started;
+  const { alex, sam } = started;
   // Each half is one transaction. If one fails, what is left simply expires like any other demo.
   const shared = await withViewer(db, alex, (tx) => addAlexsItems(tx, alex, sam, parsed.data));
   await withViewer(db, sam, (tx) => addSamsItems(tx, sam, alex, parsed.data, shared));
   return { ok: true, viewer: alex };
 }
 
-type Visitor = z.infer<typeof visitor>;
+/** Deletes every demo household whose day is over. Answers with how many there were. */
+export async function removeExpiredDemos(db: Database): Promise<number> {
+  const { rows } = (await db.execute(sql`select remove_expired_demos() as removed`)) as unknown as { rows: { removed: number }[] };
+  return rows[0].removed;
+}
+
+/** Whether the database refused a change because this demo household holds as much as it may. */
+export const isDemoFull = (error: unknown): boolean =>
+  error instanceof Error && ((error as { code?: unknown }).code === "DEMO1" || isDemoFull(error.cause));
+
+type Visitor = z.infer<typeof theirDay>;
 type Tags = Record<"home" | "food" | "travel" | "health", string>;
 
 /** The sample is ours, so a refusal is a mistake in it. */

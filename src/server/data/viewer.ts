@@ -70,13 +70,20 @@ export async function resolveDemoViewer({ db, auth }: { db: Database; auth: Demo
   return householdId ? { ok: true, viewer: { userId, householdId } as Viewer } : { ok: false, reason: "demo_over" };
 }
 
-/** A new made-up household. The database makes it, and refuses if it also holds a real one. */
-export async function startDemoHousehold(db: Database): Promise<{ alex: Viewer; sam: Viewer }> {
-  const made = (await db.execute(sql`select household, alex, sam from start_demo_household()`)) as unknown as {
-    rows: { household: string; alex: string; sam: string }[];
+export type DemoRefusal = { ok: false; reason: "demo_visitor_limit" | "demo_all_taken" | "demo_busy" };
+
+/**
+ * A new made-up household. The database makes it, keeps to the limits, and fails if it also holds a
+ * real one. `visitor` tells one visitor from another.
+ */
+export async function startDemoHousehold(db: Database, visitor: string): Promise<{ ok: true; alex: Viewer; sam: Viewer } | DemoRefusal> {
+  const made = (await db.execute(sql`select refused, household, alex, sam from start_demo_household(${visitor})`)) as unknown as {
+    rows: ({ refused: DemoRefusal["reason"] } | { refused: null; household: string; alex: string; sam: string })[];
   };
-  const { household: householdId, alex, sam } = made.rows[0];
-  return { alex: { userId: alex, householdId } as Viewer, sam: { userId: sam, householdId } as Viewer };
+  const [row] = made.rows;
+  if (row.refused !== null) return { ok: false, reason: row.refused };
+  const { household: householdId, alex, sam } = row;
+  return { ok: true, alex: { userId: alex, householdId } as Viewer, sam: { userId: sam, householdId } as Viewer };
 }
 
 /** The other of the two. Nothing in the request can name anyone else. */
