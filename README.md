@@ -58,6 +58,8 @@ The build stops if a preview points at the production database. Google sign-in w
 
 ## The public demo
 
+**Try it:** https://household-planner-demo-blush.vercel.app
+
 The demo is a second Vercel project with the same code, its own Neon project, and `DEMO_MODE=on`. It has no Google sign-in, chat or photos. Visitors get a made-up household that ends after 24 hours.
 
 To put it online:
