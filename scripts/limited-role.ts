@@ -1,17 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { Client } from "pg";
 import { assertDatabaseMatchesEnvironment } from "../src/server/db/guard";
 import { ask, askSecretly } from "./ask";
-import { asRole, connectionStringIn, letSignIn, pooled, withSetting } from "./roles";
+import { canSignIn, makeLogin, ROLE } from "./login";
+import { connectionStringIn, withSetting } from "./roles";
 
 // Lets the app sign in as `planner_app`, the role that has to obey the database's rules. Makes a new
 // password and tries it. For dev it saves the result in .env.local. For production it copies it, to be
 // pasted into Vercel. It never shows a password.
 
 const FILE = ".env.local";
-const ROLE = "planner_app";
 
 async function main() {
   const target = process.argv[2] ?? "dev";
@@ -52,35 +50,6 @@ async function switchProduction() {
   await ask("Press Return here afterwards, to empty the clipboard. ");
   if (execFileSync("pbpaste", { encoding: "utf8" }) === url) execFileSync("pbcopy", { input: "" });
   console.log("The clipboard no longer holds it. The live site changes at its next deploy.");
-}
-
-async function connected<T>(url: string, run: (client: Client) => Promise<T>): Promise<T> {
-  const client = new Client({ connectionString: url });
-  await client.connect();
-  try {
-    return await run(client);
-  } finally {
-    await client.end();
-  }
-}
-
-const canSignIn = (owner: string) =>
-  connected(owner, async (client) => {
-    const { rows } = await client.query("select rolcanlogin from pg_roles where rolname = $1", [ROLE]);
-    if (!rows[0]) throw new Error(`This database has no ${ROLE} role yet. Apply the migrations first.`);
-    return rows[0].rolcanlogin as boolean;
-  });
-
-/** Sets a new password and returns a connection string that uses it, once it is known to work. */
-async function makeLogin(owner: string): Promise<string> {
-  const password = randomBytes(32).toString("hex");
-  await connected(owner, (client) => letSignIn(client, ROLE, password));
-  const url = pooled(asRole(owner, ROLE, password));
-  await connected(url, async (client) => {
-    const { rows } = await client.query("select current_user as name, row_security_active('tasks') as limited");
-    if (rows[0].name !== ROLE || !rows[0].limited) throw new Error("The new login doesn't have to obey the rules.");
-  });
-  return url;
 }
 
 main().catch((error: unknown) => {
