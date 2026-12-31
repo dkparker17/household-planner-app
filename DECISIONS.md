@@ -1350,6 +1350,35 @@ The rules themselves cost nothing that can be told apart from chance. What costs
 
 **Found while rehearsing it:** the question appeared just before the terminal stopped showing input, so a very fast paste was visible. The terminal is now silent before the question appears.
 
+## 141. The demo is the same code with one setting, and the database has the last word
+
+**Chosen:** `DEMO_MODE=on` turns the app into the demo. Three separate things keep it out of the household app:
+
+1. **Settings:** the app refuses to start if that setting is beside Google's, the allowlist or a Claude key. The household app can't start without the first three, so there is no working combination of both.
+2. **Code:** the demo has its own sign-in object. The household app's has no function that signs anyone in without Google, instead of one that is switched off.
+3. **Database:** only the database function `start_demo_household()` can make a demo household. It refuses if the database holds a real household or a Google account. The app's role can't write to the table that marks a household as a demo.
+
+**Rejected:**
+- A separate copy of the code for the demo. It would fall behind, and would no longer show the real app.
+- Better Auth's plugin for anonymous users. It adds a public address that makes users, and columns to everyone's table.
+- A column on `households` for when it ends. The app may change that table, so a mistake could give a real household an end.
+
+**Why:** a second way to sign in is the riskiest part of this milestone. If any two of the three fail, the third still holds.
+
+**Cost:** more code for sign-in, and a rule that lives in the database, so changing it takes a migration.
+
+## 142. The sample household is made by the app's own functions
+
+**Chosen:** a new demo adds its tasks, events, notes and dashboards through the same functions as the screens, first as Alex and then as Sam. Dates are counted from the visitor's own today.
+
+**Rejected:** a template household copied by one SQL statement. It is much faster, but skips every check, and would need changes whenever a table does.
+
+**Why:** the sample can't hold anything the app wouldn't allow, and the tests notice if it stops working.
+
+**Cost:** about 250 questions to the database for each visitor. That is well under a second when the server is beside the database, but about 15 seconds from a computer at home.
+
+**Also different in the demo:** switching person loads a whole new page, so nothing the first person saw stays in memory. Screens never ask for changes by themselves, because nobody else makes any there. Visitors' network addresses aren't saved with their sessions.
+
 ## Known issues
 
 - `npm audit` reports a moderate esbuild advisory through `drizzle-kit`. It concerns esbuild's development server, which `drizzle-kit` doesn't run, and the tool isn't part of the deployed app.

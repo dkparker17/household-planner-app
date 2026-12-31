@@ -25,6 +25,7 @@ You need Node 24, a Neon project and a Google OAuth client.
 |---|---|
 | `npm test` | Unit and permission tests; needs no setup |
 | `npm run test:neon` | Tests of simultaneous sign-ins, task changes and chat messages on the Neon dev branch |
+| `npm run demo` | Runs the public demo on `http://localhost:3001`, in its own database on the dev branch. Stop `npm run dev` first |
 | `npm run typecheck`, `npm run lint` | Static checks |
 | `npm run db:generate` | Creates a migration after a schema change |
 | `npm run db:migrate` | Applies migrations |
@@ -37,7 +38,7 @@ GitHub runs the tests, type checks, lint and build on every pull request. It can
 
 | Variable | Production | Preview |
 |---|---|---|
-| `DATABASE_URL` | `production` branch, pooled, as `planner_app` | **`dev` branch**, pooled |
+| `DATABASE_URL` | `production` branch, pooled, as `planner_app` | **`dev` branch**, pooled, as `planner_app` |
 | `DATABASE_URL_UNPOOLED` | `production` branch, direct, as the owner | **`dev` branch**, direct, as the owner |
 | `PRODUCTION_DATABASE_HOST` | `production` branch host | `production` branch host |
 | `BETTER_AUTH_SECRET` | Its own value | A different value |
