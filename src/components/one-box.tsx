@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, use, useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useToday } from "@/lib/browser-state";
+import { useDemo } from "@/lib/demo";
 import { ASK_LENGTH, chosenLine, linesFor, nextLine, type Line, type Moved } from "@/lib/one-box";
 import { searchWords } from "@/lib/search";
 import { SignedOutError } from "@/lib/task-client";
@@ -14,7 +15,7 @@ import { ItemLabel } from "./links-field";
 import { OpenedItem, type OpenItem } from "./opened-item";
 import { AddDialog } from "./quick-add";
 
-const HINT = "Search, add or ask Claude";
+const useHint = () => (useDemo() ? "Search or add" : "Search, add or ask Claude");
 
 type Next = { what: "box" } | { what: "add"; title: string } | { what: "item"; item: OpenItem };
 /** What is open, and what was pressed to open it. */
@@ -58,6 +59,7 @@ export function OneBox({ children }: { children: React.ReactNode }) {
 /** On a computer, at the top of every screen. It looks like the field it turns into. */
 export function BoxButton() {
   const show = use(BoxContext);
+  const hint = useHint();
   const mac = useSyncExternalStore(never, onMac, () => null); // The server can't know.
   return (
     <button
@@ -69,7 +71,7 @@ export function BoxButton() {
       className="panel hidden min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-pill px-5 text-left text-muted hover:text-ink lg:flex"
     >
       <Icon name="search" className="size-5" />
-      <span className="flex-1 truncate">{HINT}</span>
+      <span className="flex-1 truncate">{hint}</span>
       {mac !== null && <kbd className="font-sans text-sm">{mac ? "⌘K" : "Ctrl K"}</kbd>}
     </button>
   );
@@ -77,10 +79,11 @@ export function BoxButton() {
 
 export function BoxIcon() {
   const show = use(BoxContext);
+  const hint = useHint();
   return (
     <button
       type="button"
-      aria-label={HINT}
+      aria-label={hint}
       aria-haspopup="dialog"
       onClick={(event) => show(event.currentTarget)}
       className="panel grid size-target shrink-0 cursor-pointer place-items-center rounded-pill text-ink hover:text-ink lg:hidden"
@@ -102,6 +105,8 @@ type BoxProps = { from: Element | null; today: string; onClose: () => void; onNe
 function Box({ from, today, onClose, onNext }: BoxProps) {
   const id = useId();
   const router = useRouter();
+  const hint = useHint();
+  const demo = useDemo();
   const { chat, setView } = useSharedChat();
   const [text, setText] = useState("");
   const [moved, setMoved] = useState<Moved>(null);
@@ -111,7 +116,7 @@ function Box({ from, today, onClose, onNext }: BoxProps) {
 
   const typed = text.trim();
   const working = isWorking(chat);
-  const available = chat.history.data?.available !== false;
+  const available = !demo && chat.history.data?.available !== false;
   const lines = linesFor({ text, found, canAsk: available && !working });
   const chosen = chosenLine(lines, moved, text, searching);
   const idOf = (line: Line) => `${id}-${line.key}`;
@@ -183,18 +188,18 @@ function Box({ from, today, onClose, onNext }: BoxProps) {
         : more && "There are more. Add a word to narrow it down.";
 
   return (
-    <Dialog label={HINT} from={from} focusFirstField atTop onClose={onClose} onClickOutside={onClose}>
+    <Dialog label={hint} from={from} focusFirstField atTop onClose={onClose} onClickOutside={onClose}>
       <div className="flex flex-col" style={{ maxHeight: height ? `calc(${height}px - var(--spacing-gutter) * 2)` : undefined }}>
         <div className="flex shrink-0 items-center gap-3 pl-4">
           <Icon name="search" className="size-5 text-muted" />
           <input
             role="combobox"
-            aria-label={HINT}
+            aria-label={hint}
             aria-expanded={lines.length > 0}
             aria-controls={`${id}-lines`}
             aria-autocomplete="list"
             aria-activedescendant={chosen ? idOf(chosen) : undefined}
-            placeholder={HINT}
+            placeholder={hint}
             maxLength={ASK_LENGTH}
             autoComplete="off"
             enterKeyHint="go"

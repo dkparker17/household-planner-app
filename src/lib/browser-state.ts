@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import type { CalendarView, Filter } from "./calendar";
 import { localDate } from "./dates";
+import { useDemo } from "./demo";
 import { createIdleWatcher } from "./idle";
 import type { TodayView } from "./today";
 
@@ -89,8 +90,12 @@ export const useInstallDismissed = remembered<boolean>("planner.install.dismisse
 const IDLE_AFTER = 5 * 60_000;
 const ACTIVITY = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];
 
-/** False after five minutes without activity. Calls `onResume` the moment someone returns. */
+/**
+ * Whether to keep asking for changes: false after five minutes without activity. Always false in the demo, where
+ * nobody else changes anything, and tabs left open would use up what the free plan allows. Calls `onResume` the moment someone returns.
+ */
 export function useInUse(onResume: () => void): boolean {
+  const demo = useDemo();
   const [idle, setIdle] = useState(false);
   const resume = useEffectEvent(onResume);
 
@@ -112,5 +117,5 @@ export function useInUse(onResume: () => void): boolean {
     };
   }, []);
 
-  return !idle;
+  return !idle && !demo;
 }

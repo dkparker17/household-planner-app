@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, use, useState } from "react";
+import { useDemo } from "@/lib/demo";
 import { useChat } from "@/lib/use-chat";
 import { ActivityList } from "./activity-list";
 import { ChatExchange } from "./chat-exchange";
@@ -19,7 +20,7 @@ const ChatContext = createContext<Shared | null>(null);
 
 /** Around every screen, so the box at the top can send a message too, and an answer keeps arriving whatever is open. */
 export function ChatProvider({ children }: { children: React.ReactNode }) {
-  const [view, setView] = useState<keyof typeof VIEWS>("chat");
+  const [view, setView] = useState<keyof typeof VIEWS>(useDemo() ? "activity" : "chat");
   const chat = useChat();
   return <ChatContext value={{ chat, view, setView }}>{children}</ChatContext>;
 }
@@ -35,12 +36,18 @@ export const isWorking = ({ sending, exchanges }: Shared["chat"]) => sending || 
 
 export function ChatPanel() {
   const { chat, view, setView } = useSharedChat();
+  const demo = useDemo();
   return (
     <>
       <div className="flex items-center justify-between gap-3 px-gutter border-b border-line py-3">
         <h2 className="font-semibold">{VIEWS[view]}</h2>
-        <Switch label="Panel" options={VIEWS} value={view} onChange={setView} />
+        {!demo && <Switch label="Panel" options={VIEWS} value={view} onChange={setView} />}
       </div>
+      {demo && (
+        <p className="border-b border-line px-gutter py-3 text-sm text-muted text-pretty">
+          In the full app you can also ask Claude here to plan and change things. That is switched off in the demo.
+        </p>
+      )}
       <Slide at={Object.keys(VIEWS).indexOf(view)} className="flex min-h-0 flex-1 flex-col">
         {view === "chat" ? <Conversation chat={chat} /> : <ActivityList />}
       </Slide>

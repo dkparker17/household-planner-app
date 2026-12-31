@@ -6,6 +6,7 @@ import type { ChatEvent, Exchange } from "@/server/data";
 import { useInUse } from "./browser-state";
 import { chatClient } from "./chat-client";
 import { explainRefusal } from "./chat-words";
+import { useDemo } from "./demo";
 import { refreshAll, SAVING } from "./refresh";
 import { NO_CONNECTION, SignedOutError } from "./task-client";
 
@@ -20,6 +21,7 @@ const stopWhenSignedOut = (failures: number, error: Error) => failures < 1 && !(
 /** The conversation, including the answer being written right now. */
 export function useChat() {
   const client = useQueryClient();
+  const demo = useDemo();
   const [draft, setDraft] = useState("");
   const [live, setLive] = useState<Live | null>(null);
   const [problem, setProblem] = useState("");
@@ -28,6 +30,7 @@ export function useChat() {
 
   const history = useQuery({
     queryKey: CHAT,
+    enabled: !demo,
     queryFn: async (): Promise<History> => {
       const answer = await chatClient.list();
       if (!answer.ok) throw new SignedOutError();

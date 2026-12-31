@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { DashboardSummary } from "@/server/data";
+import { useDemo } from "@/lib/demo";
 import { useDashboards } from "@/lib/use-dashboards";
 import { GlidePill } from "./glide-pill";
 import { Icon } from "./icon";
@@ -29,9 +30,13 @@ export function PageSlide({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The demo has no chat, so on a phone that tab holds only the recent changes. */
+const DEMO_LINKS = LINKS.map((link) => (link.href === "/chat" ? { ...link, label: "Activity", icon: "M5 7h14M5 12h14M5 17h9" } : link));
+
 /** Floating tabs on a phone, and a rail of icons from the lg breakpoint up. */
 export function Nav() {
   const tab = tabAt(usePathname());
+  const links = useDemo() ? DEMO_LINKS : LINKS;
   return (
     <nav
       aria-label="Main"
@@ -41,7 +46,7 @@ export function Nav() {
         <li role="presentation" className="contents">
           <GlidePill at={String(tab)} />
         </li>
-        {LINKS.map(({ href, label, icon }, i) => (
+        {links.map(({ href, label, icon }, i) => (
           // Wider names get more room, because equal shares are too narrow for five on a small phone.
           // On large screens chat is docked beside every view, so it needs no link.
           <li key={href} className={`flex-auto ${href === "/chat" ? "lg:hidden" : ""}`}>
